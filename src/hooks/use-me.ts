@@ -98,7 +98,7 @@ export function accessOf(me: Me | null | undefined) {
     isBus: !!me?.isBus,
     isHq: !!me && me.branchId === null,
     transport: !!state?.transportActive,
-    multiBranch: !!state?.multiBranch,
+    multiBranch: !!state?.multiCampus,
   };
 }
 

@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, PhoneCall, Plus, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -12,7 +13,17 @@ import { GateStaff } from "@/components/gate-staff";
 import { SchoolSecurity } from "@/components/school-security";
 import { AppShell } from "@/components/app-shell";
 import { PlanCards } from "@/components/plan-cards";
-import { billingState, type PlanId } from "@/lib/billing";
+import {
+  billingState,
+  EXTRA_BUS_NAIRA,
+  EXTRA_CAMPUS_NAIRA,
+  formatNaira,
+  MIN_PRO_CAMPUSES,
+  PLANS,
+  planFits,
+  quote,
+  type PlanId,
+} from "@/lib/billing";
 import { startCheckout } from "@/lib/payment.functions";
 import { saveOrgEmergencyLine } from "@/lib/org-contact.functions";
 import { format } from "date-fns";
@@ -28,12 +39,14 @@ export const Route = createFileRoute("/_authenticated/settings")({
       { title: "Settings · GoGuard" },
       {
         name: "description",
-        content: "Manage your organisation profile, emergency line and gate staff accounts.",
+        content:
+          "Your school profile, plan and billing, team accounts and security, in one place.",
       },
       { property: "og:title", content: "Settings · GoGuard" },
       {
         property: "og:description",
-        content: "Manage your organisation profile, emergency line and gate staff accounts.",
+        content:
+          "Your school profile, plan and billing, team accounts and security, in one place.",
       },
     ],
   }),
@@ -44,23 +57,162 @@ export const Route = createFileRoute("/_authenticated/settings")({
   ),
 });
 
+/**
+ * Settings is split into categories so a school never scrolls a long page to
+ * find one switch. Links elsewhere in the app point at #billing, which opens the
+ * billing category straight away.
+ */
+const SECTIONS = [
+  { id: "profile", label: "School profile", hint: "Name, classes, parent app" },
+  { id: "billing", label: "Billing", hint: "Plan, campuses, buses" },
+  { id: "team", label: "Team", hint: "Gate and office accounts" },
+  { id: "security", label: "Security", hint: "Password, edit code, campuses" },
+] as const;
+
+type SectionId = (typeof SECTIONS)[number]["id"];
+
+const isSection = (value: string): value is SectionId =>
+  SECTIONS.some((s) => s.id === value);
+
 function SettingsPage() {
+  const [section, setSection] = useState<SectionId>(() => {
+    const hash = typeof window === "undefined" ? "" : window.location.hash.replace("#", "");
+    return isSection(hash) ? hash : "profile";
+  });
+
+  useEffect(() => {
+    const onHash = () => {
+      const hash = window.location.hash.replace("#", "");
+      if (isSection(hash)) setSection(hash);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  const go = (id: SectionId) => {
+    setSection(id);
+    window.history.replaceState(null, "", `#${id}`);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold">Settings</h1>
-        <p className="text-muted-foreground">
-          Your organisation profile and the people who run the gate.
-        </p>
+        <p className="text-muted-foreground">Pick a category to change what you need.</p>
       </div>
-      <OrgProfile />
-      <Classes />
-      <ParentAppSettings />
-      <Transport />
-      <Billing />
-      <SchoolSecurity />
-      <GateStaff />
+
+      <nav aria-label="Settings categories" className="flex gap-2 overflow-x-auto pb-1">
+        {SECTIONS.map((s) => {
+          const active = s.id === section;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => go(s.id)}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "shrink-0 rounded-2xl border px-4 py-2.5 text-left transition-colors",
+                active
+                  ? "border-transparent bg-primary text-primary-foreground"
+                  : "bg-card hover:bg-accent",
+              )}
+            >
+              <span className="block text-sm font-semibold">{s.label}</span>
+              <span
+                className={cn(
+                  "block text-xs",
+                  active ? "text-primary-foreground/80" : "text-muted-foreground",
+                )}
+              >
+                {s.hint}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="space-y-6">
+        {section === "profile" && (
+          <>
+            <OrgProfile />
+            <Classes />
+            <ParentAppSettings />
+            <Transport />
+          </>
+        )}
+        {section === "billing" && <Billing />}
+        {section === "team" && <GateStaff />}
+        {section === "security" && (
+          <>
+            <ChangePassword />
+            <SchoolSecurity />
+          </>
+        )}
+      </div>
     </div>
+  );
+}
+
+/** The signed-in administrator changes their own sign-in password. */
+function ChangePassword() {
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const save = useMutation({
+    mutationFn: async () => {
+      if (password.length < 8) throw new Error("Use at least 8 characters.");
+      if (password !== confirm) throw new Error("The two passwords don't match.");
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw new Error(error.message);
+    },
+    onSuccess: () => {
+      setPassword("");
+      setConfirm("");
+      toast.success("Password changed");
+    },
+    onError: (e) =>
+      toast.error(e instanceof Error ? e.message : "Couldn't change your password."),
+  });
+
+  return (
+    <section className="rounded-3xl border bg-card p-5 sm:p-6">
+      <h2 className="text-lg font-bold">Admin password</h2>
+      <p className="text-sm text-muted-foreground">
+        Your own sign-in password for this account. Other administrators change theirs from their own
+        settings.
+      </p>
+      <form
+        className="mt-4 grid max-w-md gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutate();
+        }}
+      >
+        <Field label="New password" hint="At least 8 characters.">
+          <Input
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </Field>
+        <Field label="Confirm new password">
+          <Input
+            type="password"
+            autoComplete="new-password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+          />
+        </Field>
+        <Button
+          type="submit"
+          className="w-fit"
+          disabled={save.isPending || password.length < 8 || password !== confirm}
+        >
+          {save.isPending && <Loader2 className="animate-spin" />} Change password
+        </Button>
+      </form>
+    </section>
   );
 }
 
@@ -409,9 +561,13 @@ function Transport() {
 function TransportStatus({ org }: { org: NonNullable<Me["org"]> }) {
   const state = billingState(org);
   const text =
-    state.transportActive && org.paid_until
-      ? `Transport plan active until ${format(new Date(org.paid_until), "d MMMM yyyy")}.`
-      : "Upgrade to paid plan to unlock Transport & Multi-Branch features.";
+    state.status === "trial"
+      ? `Buses and extra campuses are on during your Pro trial, until ${format(new Date(org.trial_ends_at), "d MMMM yyyy")}.`
+      : state.transportActive && org.paid_until
+        ? `Transport is on until ${format(new Date(org.paid_until), "d MMMM yyyy")}.`
+        : state.status === "expired"
+          ? "Pay to bring buses, extra campuses and parent alerts back."
+          : "Basic doesn't include school buses. Standard covers 3 buses on one campus.";
   return (
     <div className="mt-4 flex flex-wrap items-center gap-3">
       <p
@@ -445,6 +601,20 @@ function Billing() {
   const start = useServerFn(startCheckout);
   const [busy, setBusy] = useState<PlanId | null>(null);
 
+  // The bill follows what the school actually runs, so the numbers on this page
+  // and the amount Paystack charges both come from the same quote.
+  const fleet = useQuery({
+    queryKey: ["billing-fleet", org.id],
+    queryFn: async () => {
+      const [campuses, buses] = await Promise.all([
+        supabase.from("branches").select("id", { count: "exact", head: true }).eq("org_id", org.id),
+        supabase.from("buses").select("id", { count: "exact", head: true }).eq("org_id", org.id),
+      ]);
+      if (campuses.error || buses.error) throw new Error("Couldn't count your campuses and buses.");
+      return { campuses: Math.max(1, campuses.count ?? 1), buses: buses.count ?? 0 };
+    },
+  });
+
   const pay = async (plan: PlanId) => {
     setBusy(plan);
     try {
@@ -460,12 +630,13 @@ function Billing() {
     setBusy(null);
   };
 
+  const current = quote(state.effectivePlan, fleet.data);
   const summary =
     state.status === "active"
-      ? `Your subscription is active until ${format(new Date(org.paid_until!), "d MMMM yyyy")}.`
+      ? `Your ${PLANS[state.effectivePlan].label} subscription is active until ${format(new Date(org.paid_until!), "d MMMM yyyy")}.`
       : state.status === "trial"
-        ? `Your free trial ends on ${format(new Date(org.trial_ends_at), "d MMMM yyyy")} (${state.daysLeft} ${state.daysLeft === 1 ? "day" : "days"} left). Paying now adds to the end of your trial.`
-        : "Your free trial has ended. Parent emails and spreadsheet downloads are paused until you subscribe.";
+        ? `Your Pro free trial ends on ${format(new Date(org.trial_ends_at), "d MMMM yyyy")} (${state.daysLeft} ${state.daysLeft === 1 ? "day" : "days"} left). Nothing is charged automatically, and paying now keeps every trial day you have left.`
+        : "Your plan isn't running. Parent emails, alerts, downloads, buses and extra campuses are paused until you pay. Scan at the gate as normal.";
   return (
     <section id="billing" className="scroll-mt-24 space-y-4">
       <div>
@@ -478,22 +649,78 @@ function Billing() {
           {summary}
         </p>
       </div>
-      <PlanCards
-        action={(id) => (
-          <Button
-            variant={id === "group" ? "signal" : "default"}
-            size="lg"
-            className="w-full"
-            disabled={busy !== null}
-            onClick={() => pay(id)}
-          >
-            {busy === id && <Loader2 className="animate-spin" />}
-            {state.status === "active" ? "Extend with this plan" : "Pay with Paystack"}
-          </Button>
+
+      <div className="rounded-3xl border bg-card p-5 sm:p-6">
+        <p className="font-display text-lg font-bold">What your school costs</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {fleet.data
+            ? `${fleet.data.campuses} ${fleet.data.campuses === 1 ? "campus" : "campuses"} and ${fleet.data.buses} ${fleet.data.buses === 1 ? "bus" : "buses"} on ${PLANS[state.effectivePlan].label}.`
+            : "Counting your campuses and buses…"}
+        </p>
+        <dl className="mt-4 max-w-md space-y-1.5 text-sm">
+          <div className="flex justify-between gap-4">
+            <dt>{PLANS[state.effectivePlan].label} plan</dt>
+            <dd className="font-medium">{formatNaira(current.baseNaira)}</dd>
+          </div>
+          {current.extraCampuses > 0 && (
+            <div className="flex justify-between gap-4">
+              <dt>
+                {current.extraCampuses} extra {current.extraCampuses === 1 ? "campus" : "campuses"}
+              </dt>
+              <dd className="font-medium">{formatNaira(current.campusNaira)}</dd>
+            </div>
+          )}
+          {current.extraBuses > 0 && (
+            <div className="flex justify-between gap-4">
+              <dt>
+                {current.extraBuses} extra {current.extraBuses === 1 ? "bus" : "buses"}
+              </dt>
+              <dd className="font-medium">{formatNaira(current.busNaira)}</dd>
+            </div>
+          )}
+          <div className="flex justify-between gap-4 border-t pt-2 text-base">
+            <dt className="font-semibold">Monthly</dt>
+            <dd className="font-bold">{formatNaira(current.totalNaira)}</dd>
+          </div>
+        </dl>
+        <p className="mt-3 text-sm text-muted-foreground">
+          {PLANS[state.effectivePlan].label} includes {current.includedBuses}{" "}
+          {current.includedBuses === 1 ? "bus" : "buses"} on {current.includedCampuses}{" "}
+          {current.includedCampuses === 1 ? "campus" : "campuses"}. Each bus beyond that is{" "}
+          {formatNaira(EXTRA_BUS_NAIRA)} a month, and each campus beyond that{" "}
+          {formatNaira(EXTRA_CAMPUS_NAIRA)} a month on Pro.
+        </p>
+        {state.effectivePlan === "pro" && fleet.data && fleet.data.campuses < MIN_PRO_CAMPUSES && (
+          <p className="mt-3 rounded-xl bg-signal/15 p-3 text-sm">
+            Pro is for two campuses or more, so this bill already covers a second campus. Add it
+            under Security, then add its pupils and buses as usual. Moving up from Standard is the
+            same payment: nothing extra to pay for the campus you have just opened.
+          </p>
         )}
+      </div>
+
+      <PlanCards
+        current={state.status === "active" || state.status === "trial" ? state.effectivePlan : null}
+        action={(id) => {
+          const forSchool = quote(id, fleet.data);
+          return (
+            <Button
+              variant={id === "pro" ? "signal" : "default"}
+              size="lg"
+              className="w-full"
+              disabled={busy !== null || !fleet.data || !planFits(id, fleet.data)}
+              onClick={() => pay(id)}
+            >
+              {busy === id && <Loader2 className="animate-spin" />}
+              {!planFits(id, fleet.data)
+                ? "Doesn't fit your school"
+                : `${state.status === "active" ? "Extend" : "Pay"} ${formatNaira(forSchool.totalNaira)}/month`}
+            </Button>
+          );
+        }}
       />
       <p className="text-sm text-muted-foreground">
-        Card, bank transfer or USSD, through Paystack.
+        Card, bank transfer or USSD, through Paystack. Each payment covers one month.
       </p>
     </section>
   );

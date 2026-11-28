@@ -16,10 +16,10 @@ describe("school signup protection", () => {
   });
   it("never puts a client-controlled trial flag in auth metadata", () => {
     expect(signupMetadata("ticket", "basic")).not.toHaveProperty("trial");
-    expect(signupMetadata("ticket", "group")).not.toHaveProperty("trial");
+    expect(signupMetadata("ticket", "pro")).not.toHaveProperty("trial");
   });
-  it("falls back to Basic Gate for unknown plans", () => {
-    expect(signupPlan("group")).toBe("group");
+  it("falls back to Basic for unknown plans", () => {
+    expect(signupPlan("pro")).toBe("pro");
     expect(signupPlan("standard")).toBe("standard");
     expect(signupPlan("free-forever")).toBe("basic");
     expect(signupPlan(undefined)).toBe("basic");

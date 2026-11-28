@@ -83,11 +83,20 @@ export const checkOrgEmail = createServerFn({ method: "POST" })
       }
 
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const { data: ticket, error } = await supabaseAdmin
-        .from("signup_tickets")
-        .insert({ email: data.email.toLowerCase(), plan: signupPlan(data.plan) })
-        .select("id")
-        .single();
+      const chosen = signupPlan(data.plan);
+      const issueTicket = (plan: string) =>
+        supabaseAdmin
+          .from("signup_tickets")
+          .insert({ email: data.email.toLowerCase(), plan })
+          .select("id")
+          .single();
+      let { data: ticket, error } = await issueTicket(chosen);
+      // Older databases only know the previous name for Pro. A check-constraint
+      // rejection is retried under that name so signup still works there; the
+      // app treats the two ids as the same plan.
+      if (error?.code === "23514" && chosen === "pro") {
+        ({ data: ticket, error } = await issueTicket("group"));
+      }
       if (error || !ticket) {
         console.error(
           "[signup] signup_tickets insert failed",

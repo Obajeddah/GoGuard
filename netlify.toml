@@ -1,6 +1,10 @@
 [build]
   command = "bun run build"
   publish = "dist/client"
+  # A push to GitHub must not start a paid Netlify build. Production is uploaded
+  # from the machine that already built and tested the site, so every git build
+  # reports success and Netlify skips it.
+  ignore = "exit 0"
 
 [build.environment]
   VITE_SUPABASE_URL = "https://odzonzxwqlhmcmyqhqcb.supabase.co"

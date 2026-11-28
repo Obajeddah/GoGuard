@@ -113,8 +113,8 @@ export const createBranchAdmin = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { admin, assertBranch, supabaseAdmin } = await adminCtx(context);
     if (admin.branchId) throw new Error("Only headquarters can add branch administrators.");
-    if (!admin.plan.multiBranch)
-      throw new Error("Branch administrators need the Multi-Campus Group plan.");
+    if (!admin.plan.multiCampus)
+      throw new Error("Campus administrators need the Pro plan.");
     const { data: branch } = await supabaseAdmin
       .from("branches")
       .select("id, org_id")
@@ -271,10 +271,8 @@ export const submitGuardInvite = createServerFn({ method: "POST" })
         .eq("id", b.org_id)
         .maybeSingle();
       const { billingState } = await import("@/lib/billing");
-      if (!org || !billingState(org).multiBranch)
-        throw new Error(
-          "Administrator invites need the Multi-Campus Group plan. Ask the school office.",
-        );
+      if (!org || !billingState(org).multiCampus)
+        throw new Error("Administrator invites need the Pro plan. Ask the school office.");
       const adminUid = await createAccount(supabaseAdmin, data);
       await addStaff(
         supabaseAdmin,

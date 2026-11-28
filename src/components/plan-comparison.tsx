@@ -1,59 +1,103 @@
 import { Check, Minus } from "lucide-react";
-import { EXTRA_BRANCH_NAIRA, formatNaira, PLAN_IDS, PLANS, TRIAL_DAYS } from "@/lib/billing";
+import {
+  EXTRA_BUS_NAIRA,
+  EXTRA_CAMPUS_NAIRA,
+  formatNaira,
+  MAX_CAMPUSES,
+  PLAN_IDS,
+  PLANS,
+  quote,
+  TRIAL_DAYS,
+  CAMPUS_BUSES,
+  MAIN_BUSES,
+} from "@/lib/billing";
 
-const ROWS: {
-  group: string;
-  rows: { label: string; values: [string | boolean, string | boolean, string | boolean] }[];
-}[] = [
+type Value = string | boolean;
+
+const price = (plan: (typeof PLAN_IDS)[number]) => formatNaira(quote(plan).totalNaira);
+
+/** Buses a full Pro subscription covers: main campus plus each extra campus. */
+const PRO_BUSES = MAIN_BUSES + CAMPUS_BUSES * (MAX_CAMPUSES - 1);
+/** Pro starts at two campuses, and so does its smallest bill. */
+const PRO_FROM = quote("pro");
+
+const ROWS: { group: string; rows: { label: string; values: [Value, Value, Value] }[] }[] = [
   {
-    group: "Plan limits",
+    group: "Plan size and price",
     rows: [
       {
         label: "Monthly price",
         values: [
-          formatNaira(PLANS.basic.amountNaira),
-          formatNaira(PLANS.standard.amountNaira),
-          formatNaira(PLANS.group.amountNaira),
+          price("basic"),
+          price("standard"),
+          `${formatNaira(PRO_FROM.totalNaira)} for 2 campuses`,
         ],
       },
-      { label: "School branches", values: ["1", "1", "Up to 3"] },
-      { label: "School buses", values: ["0", "Up to 4", "Up to 6"] },
-      { label: "Free trial", values: [`${TRIAL_DAYS} days`, false, false] },
       {
-        label: "Additional branches",
-        values: [false, false, `${formatNaira(EXTRA_BRANCH_NAIRA)}/month each beyond 3`],
+        label: "Campuses",
+        values: ["1", "1", `2 to ${MAX_CAMPUSES}`],
       },
+      {
+        label: "School buses included",
+        values: [
+          "0",
+          `${PLANS.standard.mainBuses}`,
+          `${PRO_FROM.includedBuses} at 2 campuses, ${PRO_BUSES} at ${MAX_CAMPUSES}`,
+        ],
+      },
+      {
+        label: "Additional campus",
+        values: [
+          "Not available",
+          "Not available",
+          `${formatNaira(EXTRA_CAMPUS_NAIRA)}/month each, from your second campus`,
+        ],
+      },
+      {
+        label: "Additional bus",
+        values: [
+          "Not available",
+          `${formatNaira(EXTRA_BUS_NAIRA)}/month each`,
+          `${formatNaira(EXTRA_BUS_NAIRA)}/month each`,
+        ],
+      },
+      { label: "Free trial", values: [false, false, `${TRIAL_DAYS} days`] },
     ],
   },
   {
-    group: "Gate & attendance",
+    group: "School administration",
     rows: [
-      { label: "QR gate scanning", values: [true, true, true] },
-      { label: "Guardian photo verification", values: [true, true, true] },
-      { label: "Gate guard interface", values: [true, true, true] },
-      { label: "Parent & guardian registration link", values: [true, true, true] },
-      { label: "Up to 4 guardians per student", values: [true, true, true] },
-      { label: "Parent email alerts", values: [true, true, true] },
-      { label: "Automatic class attendance", values: [true, true, true] },
-      { label: "CSV & Excel reports", values: [true, true, true] },
+      { label: "Pupil management", values: [true, true, true] },
+      { label: "Parent App for every family", values: [true, true, true] },
+      { label: "Attendance management", values: [true, true, true] },
+      { label: "QR entry and exit scanning", values: [true, true, true] },
+      { label: "Guardian photo verification at the gate", values: [true, true, true] },
+      { label: "Parent notifications", values: [true, true, true] },
+      { label: "Basic reports", values: [true, true, true] },
+      { label: "Up to 4 guardians per pupil", values: [true, true, true] },
+      { label: "CSV and Excel downloads", values: [true, true, true] },
     ],
   },
   {
     group: "School transport",
     rows: [
-      { label: "Fleet management & school map", values: [false, true, true] },
-      { label: "Bus mobile app", values: [false, true, true] },
-      { label: "Offline bus record queue", values: [false, true, true] },
-      { label: "Boarding & drop-off records", values: [false, true, true] },
-      { label: "Bus parent alerts & last-seen page", values: [false, true, true] },
+      { label: "School bus management", values: [false, true, true] },
+      { label: "Bus-to-pupil assignment", values: [false, true, true] },
+      { label: "Parent bus notifications", values: [false, true, true] },
+      { label: "Transport monitoring and fleet map", values: [false, true, true] },
+      { label: "Bus activity records", values: [false, true, true] },
+      { label: "Bus app with offline queue", values: [false, true, true] },
     ],
   },
   {
-    group: "Branch management",
+    group: "Multiple campuses",
     rows: [
-      { label: "Branch-isolated access", values: [false, false, true] },
-      { label: "Headquarters branch switcher", values: [false, false, true] },
-      { label: "Branch & class filtered exports", values: [false, false, true] },
+      { label: "Centralised multi-campus dashboard", values: [false, false, true] },
+      { label: "Independent campus management", values: [false, false, true] },
+      { label: "Separate campus administrators", values: [false, false, true] },
+      { label: "Consolidated reports across campuses", values: [false, false, true] },
+      { label: "Campus-specific pupil and bus management", values: [false, false, true] },
+      { label: "Centralised subscription and billing", values: [false, false, true] },
     ],
   },
 ];

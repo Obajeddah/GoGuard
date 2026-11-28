@@ -71,7 +71,7 @@ export function SchoolSecurity() {
   return (
     <>
       {access.isHq && (
-        <section className="space-y-4 border-t pt-6">
+        <section className="space-y-4 rounded-3xl border bg-card p-5 sm:p-6">
           <h2 className="text-xl font-bold">Branches</h2>
           <ul className="divide-y">
             {branches.map((b) => (
@@ -111,7 +111,7 @@ export function SchoolSecurity() {
           )}
         </section>
       )}
-      <section className="space-y-4 border-t pt-6">
+      <section className="space-y-4 rounded-3xl border bg-card p-5 sm:p-6">
         <h2 className="text-xl font-bold">Account security</h2>
         <p className="text-sm text-muted-foreground">
           Two-step sign-in is required for every administrator.

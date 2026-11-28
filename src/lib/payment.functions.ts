@@ -3,13 +3,13 @@ import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { planAmountKobo } from "@/lib/billing";
+import { PLANS, planAmountKobo, planFits, quote } from "@/lib/billing";
 
 /** Starts a Paystack checkout (card, bank transfer, USSD) for the signed-in school admin. */
 export const startCheckout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) =>
-    z.object({ plan: z.enum(["basic", "standard", "group"]) }).parse(input),
+    z.object({ plan: z.enum(["basic", "standard", "pro"]) }).parse(input),
   )
   .handler(async ({ data, context }): Promise<{ url: string } | { error: string }> => {
     const { requireAdmin } = await import("@/lib/staff-guard.server");
@@ -34,16 +34,38 @@ export const startCheckout = createServerFn({ method: "POST" })
 
     const reference = `gp_${crypto.randomUUID().replace(/-/g, "")}`;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { count: branchCount } = await supabaseAdmin
-      .from("branches")
-      .select("id", { count: "exact", head: true })
-      .eq("org_id", orgId);
-    const branches = branchCount ?? 1;
-    if (data.plan !== "group" && branches > 1)
+    // The bill always follows what the school actually runs: one price for the
+    // plan, then each campus and bus past the allowance, the same numbers the
+    // pricing page shows.
+    const [{ count: branchCount }, { count: busCount }] = await Promise.all([
+      supabaseAdmin
+        .from("branches")
+        .select("id", { count: "exact", head: true })
+        .eq("org_id", orgId),
+      supabaseAdmin
+        .from("buses")
+        .select("id", { count: "exact", head: true })
+        .eq("org_id", orgId),
+    ]);
+    const campuses = Math.max(1, branchCount ?? 1);
+    const buses = busCount ?? 0;
+    const fleet = { campuses, buses };
+    const plan = PLANS[data.plan];
+    if (!planFits(data.plan, fleet)) {
+      if (campuses > plan.campuses)
+        return {
+          error:
+            data.plan === "pro"
+              ? `One Pro subscription covers ${plan.campuses} campuses and your school runs ${campuses}. Please contact us to arrange more.`
+              : `Your school runs ${campuses} campuses, so ${plan.label} doesn't fit. Pro covers up to ${PLANS.pro.campuses}.`,
+        };
       return {
-        error: "Your school has more than one branch, so it needs the Multi-Campus Group plan.",
+        error: `${plan.label} doesn't include school buses and your school has ${buses}. Choose Standard or Pro to keep the buses running.`,
       };
-    const amount = planAmountKobo(data.plan, branches);
+    }
+    const priced = quote(data.plan, fleet);
+    const amount = planAmountKobo(data.plan, fleet);
+    if (amount <= 0) return { error: "That plan could not be priced. Please try again." };
     const { error: insertError } = await supabaseAdmin
       .from("payments")
       .insert({
@@ -51,7 +73,7 @@ export const startCheckout = createServerFn({ method: "POST" })
         plan: data.plan,
         amount_kobo: amount,
         reference,
-        branch_count: branches,
+        branch_count: campuses,
       });
     if (insertError) {
       console.error("[checkout] insert", insertError.message);
@@ -69,7 +91,12 @@ export const startCheckout = createServerFn({ method: "POST" })
           reference,
           callback_url: `${origin}/payment`,
           channels: ["card", "bank_transfer", "ussd", "bank"],
-          metadata: { org_id: orgId, plan: data.plan },
+          metadata: {
+            org_id: orgId,
+            plan: data.plan,
+            campuses: priced.campuses,
+            buses: priced.buses,
+          },
         }),
       });
       return { url: tx.authorization_url };

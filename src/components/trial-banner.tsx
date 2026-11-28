@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, Clock, Lock } from "lucide-react";
+import { AlertTriangle, Clock } from "lucide-react";
 
 import type { Me } from "@/hooks/use-me";
-import { billingState, isPlanId, PLANS, TRIAL_LOCK_MESSAGE } from "@/lib/billing";
+import { billingState, PLANS, planOf, TRIAL_DAYS } from "@/lib/billing";
 import { Button } from "@/components/ui/button";
 
 /** Trial / unpaid notice for school administrators. */
@@ -11,8 +11,7 @@ export function TrialBanner({ org }: { org: NonNullable<Me["org"]> }) {
   if (state.status === "active") return null;
 
   if (state.status === "expired") {
-    const chosen =
-      isPlanId(org.plan) && org.plan !== "basic" && !org.paid_until ? PLANS[org.plan].label : null;
+    const chosen = planOf(org.plan);
     return (
       <div
         role="alert"
@@ -20,12 +19,10 @@ export function TrialBanner({ org }: { org: NonNullable<Me["org"]> }) {
       >
         <AlertTriangle className="size-5 shrink-0" />
         <p className="min-w-0 flex-1 text-sm">
-          <span className="font-semibold">
-            {chosen ? `Pay to start ${chosen}.` : "Your plan isn't active."}
-          </span>{" "}
+          <span className="font-semibold">Pay to start {PLANS[chosen].label}.</span>{" "}
           <span className="opacity-90">
-            Parent emails, downloads, buses and branches are paused until you pay. Scanning still
-            works.
+            Parent emails, alerts, downloads, buses and extra campuses are paused until you pay.
+            Scanning still works.
           </span>
         </p>
         <Button asChild size="sm" variant="secondary">
@@ -37,15 +34,23 @@ export function TrialBanner({ org }: { org: NonNullable<Me["org"]> }) {
     );
   }
 
+  const soon = state.daysLeft <= 7;
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-2xl border bg-card p-4">
       <Clock className="size-5 shrink-0 text-primary" />
       <p className="min-w-0 flex-1 text-sm">
         <span className="font-medium">
-          Basic Gate free trial: {state.daysLeft} {state.daysLeft === 1 ? "day" : "days"} left.
+          Pro free trial: {state.daysLeft} {state.daysLeft === 1 ? "day" : "days"} left.
         </span>{" "}
-        <span className="inline-flex items-center gap-1 text-muted-foreground">
-          <Lock className="size-3.5" /> {TRIAL_LOCK_MESSAGE}
+        <span className="text-muted-foreground">
+          {soon ? "Nothing is charged automatically. " : ""}
+          Your {TRIAL_DAYS}-day trial ends on{" "}
+          {new Date(org.trial_ends_at).toLocaleDateString("en-NG", {
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          })}
+          . After that, paying continues Pro and keeps buses and parent alerts running.
         </span>
       </p>
       <Button asChild size="sm" variant="outline">

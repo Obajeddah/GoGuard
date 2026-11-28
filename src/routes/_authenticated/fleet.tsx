@@ -21,7 +21,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { accessOf, useMe } from "@/hooks/use-me";
 import { useBranch, inBranch } from "@/hooks/use-branch";
-import { billingState } from "@/lib/billing";
+import { billingState, formatNaira, PLANS, quote } from "@/lib/billing";
 import type { Database } from "@/integrations/supabase/types";
 import {
   busPupilGroups,
@@ -570,7 +570,8 @@ function Buses({ orgId, classes }: { orgId: string; classes: string[] }) {
   const defaultBranch = branchId ?? branches.find((b) => b.is_main)?.id ?? branches[0]?.id ?? "";
   const [chosenBranch, setChosenBranch] = useState<string | null>(null);
   const busBranch = me?.branchId ?? chosenBranch ?? defaultBranch;
-  const maxBuses = billingState(me!.org!).maxBuses;
+  const org = me!.org!;
+  const state = billingState(org);
   const total = useQuery({
     queryKey: ["fleet", "count", orgId],
     queryFn: async () => {
@@ -582,13 +583,20 @@ function Buses({ orgId, classes }: { orgId: string; classes: string[] }) {
       return count ?? 0;
     },
   });
-  const atLimit = total.data == null || total.data >= maxBuses;
+  // A bus past the allowance is allowed, it just adds to the monthly bill, so
+  // the only hard stop is a plan without transport.
+  const busBlocked = !state.transportActive;
+  const bill = quote(state.effectivePlan, {
+    campuses: Math.max(1, branches.length),
+    buses: total.data ?? 0,
+  });
   const [form, setForm] = useState({ bus_number: "", plate_number: "", route_axis: "" });
   const [ridersFor, setRidersFor] = useState<BusRow | null>(null);
 
   const add = useMutation({
     mutationFn: async () => {
-      if (atLimit) throw new Error("Your bus limit has been reached.");
+      if (busBlocked)
+        throw new Error("Basic doesn't include school buses. Choose Standard or Pro to run buses.");
       if (!busBranch) throw new Error("Choose a branch.");
       const bus_number = form.bus_number.trim();
       const plate_number = form.plate_number.trim().toUpperCase();
@@ -652,9 +660,25 @@ function Buses({ orgId, classes }: { orgId: string; classes: string[] }) {
           <Plus className="size-5" /> Add bus
         </h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          {total.data ?? "…"} of {maxBuses} buses
+          {total.data ?? "…"} {total.data === 1 ? "bus" : "buses"} · {bill.includedBuses}{" "}
+          included in {PLANS[state.effectivePlan].label}
         </p>
         {total.isError && <p className="text-sm text-destructive">Could not load the bus count.</p>}
+        {busBlocked ? (
+          <div className="mt-3 rounded-xl bg-signal/15 p-3 text-sm">
+            {state.status === "expired"
+              ? "Your plan isn't running, so buses are paused until you pay."
+              : "Basic covers school administration only. Standard adds 3 buses on one campus; Pro adds campuses and buses together."}{" "}
+            <Link to="/settings" hash="billing" className="font-medium underline">
+              See plans
+            </Link>
+          </div>
+        ) : bill.extraBuses > 0 ? (
+          <div className="mt-3 rounded-xl bg-signal/15 p-3 text-sm">
+            {bill.extraBuses} {bill.extraBuses === 1 ? "bus is" : "buses are"} beyond your
+            allowance, so the next payment is {formatNaira(bill.totalNaira)} a month.
+          </div>
+        ) : null}
         <form
           className="mt-4 space-y-3"
           onSubmit={(e) => {
@@ -707,7 +731,7 @@ function Buses({ orgId, classes }: { orgId: string; classes: string[] }) {
             type="submit"
             variant="signal"
             className="w-full"
-            disabled={add.isPending || atLimit}
+            disabled={add.isPending || busBlocked}
           >
             {add.isPending && <Loader2 className="animate-spin" />} Add bus
           </Button>

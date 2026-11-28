@@ -2,8 +2,8 @@ import { isPlanId, type PlanId } from "./billing";
 
 /**
  * The plan is a pricing choice made on the signup form, but the trial decision
- * is never client-controlled: only Basic Gate gets one. The server records the
- * plan on the sign-up ticket and the database derives the entitlement from it.
+ * is never client-controlled: only Pro gets one. The server records the plan on
+ * the sign-up ticket and the database derives the trial from it.
  */
 export function signupPlan(value: unknown): PlanId {
   return typeof value === "string" && isPlanId(value) ? value : "basic";

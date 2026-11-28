@@ -12,7 +12,7 @@ import {
 
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
-import { TRIAL_DAYS } from "@/lib/billing";
+import { EXTRA_BUS_NAIRA, EXTRA_CAMPUS_NAIRA, formatNaira, PLANS, TRIAL_DAYS } from "@/lib/billing";
 import {
   Accordion,
   AccordionContent,
@@ -58,7 +58,7 @@ const FAQS = [
   {
     question: "Do parents need to download an app?",
     answer:
-      "No. Parents register their child and trusted guardians through the school's link. Each child can have up to four guardians.",
+      "No app store and no download. Every family gets the GoGuard Parent App through the link your school sends them, and they can add it to their phone's home screen from the browser. Each pupil can have up to four guardians, and each guardian has their own QR pass with their photo.",
   },
   {
     question: "Does GoGuard work when the internet drops?",
@@ -66,14 +66,16 @@ const FAQS = [
       "The bus app can queue ride records offline and sync them when internet returns. Gate QR verification needs an internet connection before a child is released.",
   },
   {
-    question: "Which plan includes the free trial?",
-    answer:
-      "Basic Gate includes a 14-day free trial with no payment to start. School Standard and Multi-School Group are paid plans, with no free trial.",
+    question: "What does each plan cost?",
+    answer: `Basic is ${formatNaira(PLANS.basic.amountNaira)} a month for one campus with no school buses. Standard is ${formatNaira(PLANS.standard.amountNaira)} a month for one campus with ${PLANS.standard.mainBuses} buses. Pro is ${formatNaira(PLANS.pro.amountNaira)} a month for a main campus with ${PLANS.pro.mainBuses} buses, and it can cover up to ${PLANS.pro.campuses} campuses.`,
   },
   {
-    question: "Can we manage school buses and multiple branches?",
-    answer:
-      "School Standard includes up to four buses for one branch. Multi-School Group includes up to six buses and three branches, with an extra-branch add-on.",
+    question: "Which plan includes the free trial?",
+    answer: `Pro only. Pro is free for ${TRIAL_DAYS} days, and you see the end date in the app the whole time. Nothing is charged automatically when the trial ends. Basic and Standard start when you pay.`,
+  },
+  {
+    question: "Can we add more campuses or buses?",
+    answer: `Yes, on the plans that allow it. Standard and Pro each include ${PLANS.standard.mainBuses} buses on the main campus, and each extra campus on Pro costs ${formatNaira(EXTRA_CAMPUS_NAIRA)} a month and brings 2 buses with it. Any bus beyond your allowance is ${formatNaira(EXTRA_BUS_NAIRA)} a month, on Standard and on Pro. Basic does not include buses, so a school that runs buses needs Standard or Pro.`,
   },
   {
     question: "How is attendance recorded?",
@@ -81,8 +83,14 @@ const FAQS = [
       "Attendance is counted automatically from gate scans and bus rides, grouped by class and ready to download to Excel.",
   },
   {
+    question: "What happens if our plan is not paid?",
+    answer:
+      "The gate keeps scanning and all your records stay safe. Parent emails and phone alerts, spreadsheet downloads, bus management and extra campuses pause until the plan is paid.",
+  },
+  {
     question: "How can our school pay?",
-    answer: "Pay monthly through Paystack using a card, bank transfer or USSD.",
+    answer:
+      "Pay monthly through Paystack using a card, bank transfer or USSD. The amount is worked out from your plan, your campuses and your buses, and you see it in Settings before you pay. Each payment covers one month.",
   },
 ];
 
@@ -177,8 +185,8 @@ function Landing() {
               </Button>
             </div>
             <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
-              <CheckCircle2 className="size-4 text-checkin" /> {TRIAL_DAYS}-day free trial. No
-              payment to start.
+              <CheckCircle2 className="size-4 text-checkin" /> {TRIAL_DAYS}-day free trial on Pro,
+              with no payment to start.
             </p>
           </div>
 

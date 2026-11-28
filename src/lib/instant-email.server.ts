@@ -511,17 +511,25 @@ export async function sendGateEmailNow(logId: string, siteUrl: string) {
     const member = (await loadMembers([log.member_id])).get(log.member_id);
     const guardians = (await loadGuardians([log.member_id])).get(log.member_id) ?? [];
 
+    // Alerts are a paid channel: they go out while a plan is live, paid or in
+    // the Pro trial. A lapsed school keeps scanning; it just stops notifying.
+    const planLive = billingState(org as OrgRow).canSendEmails;
+
     // The phone alert is sent first and on its own: a family with no address on
     // file, or a mail provider that is down, must not stop the parent app from
     // buzzing at the gate.
     try {
-      const { data: pwa } = await supabaseAdmin
-        .from("parent_pwa_tokens")
-        .select("parent_link_token, pwa_token")
-        .eq("member_id", log.member_id)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
+      const pwa = planLive
+        ? (
+            await supabaseAdmin
+              .from("parent_pwa_tokens")
+              .select("parent_link_token, pwa_token")
+              .eq("member_id", log.member_id)
+              .order("created_at", { ascending: false })
+              .limit(1)
+              .maybeSingle()
+          ).data
+        : null;
       if (pwa?.parent_link_token) {
         const { sendPushToParent } = await import("./push-notifications.server");
         await sendPushToParent(pwa.parent_link_token, {
@@ -550,9 +558,9 @@ export async function sendGateEmailNow(logId: string, siteUrl: string) {
       guardians: asRecipients(guardians),
     });
 
-    // Email is the paid channel and needs an address on file. When either is
-    // missing the scan is still recorded and the parent was already alerted.
-    if (!billingState(org as OrgRow).canSendEmails || !emailConfigured() || !recipients.length) {
+    // Email also needs an address on file. When anything is missing the scan is
+    // still recorded and the parent was already alerted on the phone.
+    if (!planLive || !emailConfigured() || !recipients.length) {
       return { sent: 0 };
     }
 
