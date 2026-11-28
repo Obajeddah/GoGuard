@@ -1,6 +1,6 @@
 // Server-only: the "your child is still at school" watch.
 //
-// Two warnings only, 30 minutes after closing, then an hour after closing.
+// Two warnings only, one hour after closing, then two hours after closing.
 // Nothing is sent unless the school's own record still shows the child inside
 // (their last gate action today is a check-in), so a picked-up child never
 // produces a false alarm. Children who ride the school bus are left out
@@ -55,8 +55,8 @@ export async function runPickupWatch(
   const today = schoolDate(new Date());
   const closing = new Date(`${today}T${closesAt}:00+01:00`).getTime();
   const now = Date.now();
-  const firstAt = closing + 30 * 60_000;
-  const secondAt = closing + 60 * 60_000;
+  const firstAt = closing + 60 * 60_000;
+  const secondAt = closing + 120 * 60_000;
   if (now < firstAt) return { sent: 0, stage: 0 };
 
   // If this is the first check of the day and it is already past the hour, the

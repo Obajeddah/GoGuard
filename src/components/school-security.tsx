@@ -15,6 +15,7 @@ export function SchoolSecurity() {
   const client = useQueryClient();
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
+  const [currentPin, setCurrentPin] = useState("");
   const [pin, setPin] = useState("");
   const [confirm, setConfirm] = useState("");
   const code = useQuery({
@@ -54,6 +55,9 @@ export function SchoolSecurity() {
     mutationFn: async () => {
       if (!me?.org || !/^\d{4}$/.test(pin) || pin !== confirm)
         throw new Error("Enter matching 4-digit codes");
+      // Prove the person at the keyboard knows the current code first.
+      if (currentPin !== (code.data?.edit_pin ?? ""))
+        throw new Error("Current edit code is incorrect.");
       const { error } = await supabase
         .from("org_secrets")
         .update({ edit_pin: pin })
@@ -61,6 +65,7 @@ export function SchoolSecurity() {
       if (error) throw new Error(error.message);
     },
     onSuccess: () => {
+      setCurrentPin("");
       setPin("");
       setConfirm("");
       client.invalidateQueries({ queryKey: ["edit-code"] });
@@ -131,6 +136,17 @@ export function SchoolSecurity() {
                 save.mutate();
               }}
             >
+              <Field label="Current 4-digit code">
+                <Input
+                  type="password"
+                  inputMode="numeric"
+                  pattern="[0-9]{4}"
+                  maxLength={4}
+                  required
+                  value={currentPin}
+                  onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, ""))}
+                />
+              </Field>
               <Field label="New 4-digit code">
                 <Input
                   type="password"
@@ -155,7 +171,12 @@ export function SchoolSecurity() {
               </Field>
               <Button
                 type="submit"
-                disabled={save.isPending || pin.length !== 4 || pin !== confirm}
+                disabled={
+                  save.isPending ||
+                  currentPin.length !== 4 ||
+                  pin.length !== 4 ||
+                  pin !== confirm
+                }
               >
                 Change edit code
               </Button>

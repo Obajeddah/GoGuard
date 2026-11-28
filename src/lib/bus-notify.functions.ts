@@ -298,3 +298,59 @@ export const checkBusHealth = createServerFn({ method: "POST" })
     }
     return { alerted };
   });
+
+/* -------------------------------------------------------------------------- */
+/* Trip start warm-up for bus parents (morning pickup only)                    */
+/* -------------------------------------------------------------------------- */
+
+export const notifyTripStart = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z
+      .object({
+        tripId: z.string().uuid(),
+        busId: z.string().uuid(),
+        orgId: z.string().uuid(),
+        direction: z.enum(["to_school", "to_home"]),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const mine = await callerOrg(supabaseAdmin, context.userId);
+    if (!mine || mine.org_id !== data.orgId) return { sent: 0 };
+
+    // Only the morning pick-up ride warms parents up. An afternoon drop-off
+    // ride must never push a "get ready" notice.
+    if (data.direction !== "to_school") return { sent: 0 };
+
+    const { data: org } = await supabaseAdmin
+      .from("organizations")
+      .select("id, name")
+      .eq("id", data.orgId)
+      .maybeSingle();
+
+    const { data: pupils } = await supabaseAdmin
+      .from("members")
+      .select("id, full_name, parent_link_token")
+      .eq("bus_id", data.busId)
+      .eq("org_id", data.orgId);
+
+    const { sendPushToParent, eventPush } = await import("./push-notifications.server");
+    let sent = 0;
+    for (const p of pupils ?? []) {
+      if (!p.parent_link_token) continue;
+      try {
+        await sendPushToParent(p.parent_link_token, {
+          ...eventPush(org?.name, p.full_name, "bus_coming"),
+          icon: "/icons/icon-192x192.png",
+          tag: `trip-start-${data.tripId}-${p.id}`,
+          data: { type: "bus_coming", url: `/parent/app/` },
+        });
+        sent++;
+      } catch {
+        // push is optional
+      }
+    }
+    return { sent };
+  });

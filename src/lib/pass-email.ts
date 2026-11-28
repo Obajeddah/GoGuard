@@ -31,6 +31,9 @@ export interface PassEmailInput {
 const passLink = (siteUrl: string, hash: string) =>
   `${siteUrl.replace(/\/$/, "")}/pass/${hash}`;
 
+const passDownloadLink = (siteUrl: string, hash: string) =>
+  `${siteUrl.replace(/\/$/, "")}/api/qr/${hash}.png?download=1`;
+
 /** The barcode itself, served as a PNG from our own domain so Gmail shows it. */
 export function qrImageUrl(siteUrl: string, hash: string) {
   return `${siteUrl.replace(/\/$/, "")}/api/qr/${hash}.png`;
@@ -96,7 +99,7 @@ export function passEmail(input: PassEmailInput): {
       relationship ? ` as ${relationship.toLowerCase()}` : ""
     } to drop off and pick up ${where} at ${input.orgName}.`,
     body: `${qrBlock(input.siteUrl, input.hash, `QR pass for ${name}`)}
-${emailButton("Open my pass", passLink(input.siteUrl, input.hash))}
+${emailButton("Download pass", passDownloadLink(input.siteUrl, input.hash))}
 ${emailDetails([
   [guardianLabel, input.recipientName.trim() || "Not given"],
   ["Authorised for", where],

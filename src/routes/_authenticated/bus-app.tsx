@@ -39,7 +39,7 @@ import {
   type TripDirection,
 } from "@/lib/bus";
 import { enqueue, loadQueue, newId, saveQueue, sendOrder, type QueueItem } from "@/lib/bus-offline";
-import { alertFleet, notifyRideEvent } from "@/lib/bus-notify.functions";
+import { alertFleet, notifyRideEvent, notifyTripStart } from "@/lib/bus-notify.functions";
 import { drainParentEmails } from "@/lib/email-retry.functions";
 import { checkPass, PASS_REJECTION } from "@/lib/pass-check";
 import { beep, extractPassHash } from "@/lib/beep";
@@ -278,6 +278,7 @@ function BusConsole({
   const queryClient = useQueryClient();
   const notifyRide = useServerFn(notifyRideEvent);
   const alertBus = useServerFn(alertFleet);
+  const notifyStart = useServerFn(notifyTripStart);
   const drain = useServerFn(drainParentEmails);
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const queueRef = useRef<QueueItem[]>([]);
@@ -305,7 +306,9 @@ function BusConsole({
     } catch {
       // ignore
     }
-    setDirection(new Date().getHours() >= 12 ? "to_home" : "to_school");
+    setDirection(
+      morningPickupDone.data || new Date().getHours() >= 12 ? "to_home" : "to_school",
+    );
     const update = () => setOnline(navigator.onLine);
     update();
     window.addEventListener("online", update);
@@ -315,6 +318,30 @@ function BusConsole({
       window.removeEventListener("offline", update);
     };
   }, [bus.id, canOperate]);
+
+  // A morning pick-up that has already been completed today means the driver
+  // can no longer start another pick-up: only the drop-off ride is available,
+  // so parents are never warmed up twice.
+  const morningPickupDone = useQuery({
+    queryKey: ["bus-app", "morning-done", bus.id],
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const today = new Date().toISOString().slice(0, 10);
+      const { data } = await supabase
+        .from("bus_trips")
+        .select("id")
+        .eq("bus_id", bus.id)
+        .eq("direction", "to_school")
+        .eq("status", "completed")
+        .gte("started_at", `${today}T00:00:00`)
+        .limit(1);
+      return (data?.length ?? 0) > 0;
+    },
+  });
+
+  useEffect(() => {
+    if (morningPickupDone.data) setDirection("to_home");
+  }, [morningPickupDone.data]);
 
   const persistQueue = useCallback((next: QueueItem[]) => {
     queueRef.current = next;
@@ -661,6 +688,9 @@ function BusConsole({
     setTab("waiting");
     setListOpen(false);
     toast.success("Ride started");
+    void notifyStart({
+      data: { tripId: t.id, busId: bus.id, orgId, direction },
+    }).catch(() => {});
     void flush();
   }
 
@@ -904,12 +934,14 @@ function BusConsole({
                 <button
                   key={d}
                   type="button"
+                  disabled={d === "to_school" && !!morningPickupDone.data}
                   onClick={() => setDirection(d)}
                   className={cn(
                     "rounded-xl py-2.5 text-sm font-medium transition",
                     direction === d
                       ? "bg-background text-foreground shadow-sm"
                       : "text-muted-foreground",
+                    d === "to_school" && !!morningPickupDone.data && "opacity-40",
                   )}
                 >
                   {DIRECTION_LABEL[d]}

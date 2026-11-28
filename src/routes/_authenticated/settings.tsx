@@ -155,16 +155,28 @@ function SettingsPage() {
 
 /** The signed-in administrator changes their own sign-in password. */
 function ChangePassword() {
+  const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const save = useMutation({
     mutationFn: async () => {
       if (password.length < 8) throw new Error("Use at least 8 characters.");
       if (password !== confirm) throw new Error("The two passwords don't match.");
+      const { data: userData } = await supabase.auth.getUser();
+      const email = userData.user?.email;
+      if (!email) throw new Error("Couldn't find your account.");
+      // Prove the person at the keyboard knows the current password before
+      // changing it.
+      const { error: verifyError } = await supabase.auth.signInWithPassword({
+        email,
+        password: current,
+      });
+      if (verifyError) throw new Error("Current password is incorrect.");
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw new Error(error.message);
     },
     onSuccess: () => {
+      setCurrent("");
       setPassword("");
       setConfirm("");
       toast.success("Password changed");
@@ -187,6 +199,14 @@ function ChangePassword() {
           save.mutate();
         }}
       >
+        <Field label="Current password">
+          <Input
+            type="password"
+            autoComplete="current-password"
+            value={current}
+            onChange={(e) => setCurrent(e.target.value)}
+          />
+        </Field>
         <Field label="New password" hint="At least 8 characters.">
           <Input
             type="password"
@@ -206,7 +226,12 @@ function ChangePassword() {
         <Button
           type="submit"
           className="w-fit"
-          disabled={save.isPending || password.length < 8 || password !== confirm}
+          disabled={
+            save.isPending ||
+            current.length === 0 ||
+            password.length < 8 ||
+            password !== confirm
+          }
         >
           {save.isPending && <Loader2 className="animate-spin" />} Change password
         </Button>
@@ -406,8 +431,8 @@ function ParentAppSettings() {
           />
         </Field>
         <p className="text-xs text-muted-foreground">
-          If a pupil is still at school, parents get one warning 30 minutes after this time and one
-          an hour after, then no more.
+          If a pupil is still at school, parents get one warning an hour after this time and one
+          two hours after, then no more.
         </p>
       </div>
 

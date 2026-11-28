@@ -122,6 +122,9 @@ function MembersPage() {
   const [importing, setImporting] = useState(false);
   const [classFilter, setClassFilter] = useState<string>("all");
   const [dupOnly, setDupOnly] = useState(false);
+  // Classes the office has folded away, so a long directory doesn't take over
+  // the screen. Every class starts open.
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const schoolClasses = org.classes ?? [];
 
 
@@ -285,12 +288,30 @@ function MembersPage() {
         </div>
       ) : (
         <div className="space-y-6">
-          {groups.map((g) => (
-            <section key={g.label ?? "__none"}>
-              <h2 className="mb-2 flex items-baseline gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          {groups.map((g) => {
+            const key = g.label ?? "__none";
+            const isCollapsed = collapsed.has(key);
+            return (
+            <section key={key}>
+              <button
+                type="button"
+                onClick={() =>
+                  setCollapsed((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(key)) next.delete(key);
+                    else next.add(key);
+                    return next;
+                  })
+                }
+                className="mb-2 flex w-full items-baseline gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground"
+              >
+                <ChevronDown
+                  className={cn("size-4 transition", isCollapsed && "-rotate-90")}
+                />
                 {g.label ?? `No ${terms.identifier.toLowerCase()}`}
                 <span className="font-mono text-xs font-medium">{g.members.length}</span>
-              </h2>
+              </button>
+              {!isCollapsed && (
               <ul className="space-y-3">
                 {g.members.map((m) => (
                   <MemberCard
@@ -306,8 +327,10 @@ function MembersPage() {
                   />
                 ))}
               </ul>
+              )}
             </section>
-          ))}
+          );
+        })}
         </div>
       )}
 
@@ -532,7 +555,22 @@ function MemberCard({
                           ? "Receives every update. Tap to limit to own scans"
                           : "Own scans only. Tap to send every update"
                       }
-                      onClick={() => toggleNotify.mutate(g)}
+                      onClick={() => {
+                        if (passUnlocked()) {
+                          toggleNotify.mutate(g);
+                          return;
+                        }
+                        setCode({
+                          title: "Enter your edit code",
+                          description: `Type the 4-digit code from Settings to change ${g.name}'s notification setting.`,
+                          confirm: "Update",
+                          run: async (pin) => {
+                            await checkOnly(pin);
+                            rememberUnlock();
+                            toggleNotify.mutate(g);
+                          },
+                        });
+                      }}
                     >
                       {g.receive_general_notifications ? (
                         <Bell className="text-primary" />

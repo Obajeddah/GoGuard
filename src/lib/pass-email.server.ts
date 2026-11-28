@@ -58,6 +58,11 @@ export async function sendPassEmailsForMember(input: {
 
     for (const g of guardians) {
       try {
+        // Only the parent who registered gets the parent app link and code;
+        // other guardians get their pass only.
+        const registeredParentEmail = member.primary_email?.trim().toLowerCase();
+        const isRegisteredParent =
+          !!registeredParentEmail && g.email.trim().toLowerCase() === registeredParentEmail;
         await sendEmail({
           to: g.email.trim().toLowerCase(),
           ...passEmail({
@@ -69,7 +74,7 @@ export async function sendPassEmailsForMember(input: {
             guardianLabel: terms.guardian,
             hash: g.unique_qr_hash,
             siteUrl: input.siteUrl,
-            parentAppUrl: input.parentAppUrl ?? null,
+            parentAppUrl: isRegisteredParent ? (input.parentAppUrl ?? null) : null,
           }),
         });
         sent++;

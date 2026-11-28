@@ -489,7 +489,7 @@ export const getPass = createServerFn({ method: "GET" })
     const { data: g } = await supabaseAdmin
       .from("guardians")
       .select(
-        "name, relationship, photo_path, unique_qr_hash, member:members(full_name, identifier_code), org:organizations(name, type, emergency_phone, emergency_phone_enc)",
+        "name, relationship, photo_path, unique_qr_hash, member:members(full_name, identifier_code, branch:branches(name)), org:organizations(name, type, emergency_phone, emergency_phone_enc)",
       )
       .eq("unique_qr_hash", data.hash)
       .maybeSingle();
@@ -508,6 +508,7 @@ export const getPass = createServerFn({ method: "GET" })
       photoUrl,
       memberName: g.member?.full_name ?? "",
       identifier: g.member?.identifier_code ?? "",
+      branch: g.member?.branch?.name ?? null,
       orgName: g.org?.name ?? "",
       orgType: g.org?.type ?? "school",
       emergencyPhone: readContact(

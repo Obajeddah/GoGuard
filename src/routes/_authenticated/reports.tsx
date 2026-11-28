@@ -145,6 +145,7 @@ function Reports() {
             { label: "Today", from: new Date(), to: new Date() },
             { label: "Last 7 days", from: subDays(new Date(), 6), to: new Date() },
             { label: "This month", from: startOfMonth(new Date()), to: new Date() },
+            { label: "Last 3 months", from: subDays(new Date(), 90), to: new Date() },
           ].map((p) => {
             const f = format(p.from, "yyyy-MM-dd");
             const t = format(p.to, "yyyy-MM-dd");
