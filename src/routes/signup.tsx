@@ -231,7 +231,7 @@ function SignupPage() {
           variant="signal"
           size="lg"
           className="w-full"
-          disabled={busy || (config.data?.turnstileSiteKey && !captchaToken)}
+          disabled={busy || Boolean(config.data?.turnstileSiteKey && !captchaToken)}
         >
           {busy && <Loader2 className="animate-spin" />}{" "}
           {plan === "basic" ? "Start free trial" : "Register school"}

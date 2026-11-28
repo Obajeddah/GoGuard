@@ -99,7 +99,6 @@ export async function deliverRideNotice(notice: RideNoticeRow): Promise<number> 
   if (!orgRow || !memberRow) return 0;
   const org = decryptOrgRow(orgRow);
   const member = decryptMemberRow(memberRow);
-  if (!billingState(org).canSendEmails) return 0;
 
   // One sender at a time, and never the same address twice for this notice.
   if (!(await claimNotice(notice.id))) return 0;
@@ -129,7 +128,8 @@ export async function deliverRideNotice(notice: RideNoticeRow): Promise<number> 
     console.error("[bus] ride push failed", redactValue(error));
   }
 
-  if (!emailConfigured()) return 0;
+  // Email is the paid channel; the phone alert above went out either way.
+  if (!billingState(org).canSendEmails || !emailConfigured()) return 0;
 
   const { data: guardianRows } = await supabaseAdmin
     .from("guardians")

@@ -226,8 +226,24 @@ export const submitRegistration = createServerFn({ method: "POST" })
           })
           .select("id, full_name, uses_bus, bus_track_token")
           .single();
-        if (memberErr || !member)
+        if (memberErr || !member) {
+          // The parent only ever sees the plain message, so the database's own
+          // reason goes to the server log where it can be diagnosed.
+          console.error(
+            "[registration] member insert failed",
+            JSON.stringify({
+              message: memberErr?.message,
+              code: memberErr?.code,
+              details: memberErr?.details,
+              hint: memberErr?.hint,
+              hasRow: Boolean(member),
+              orgId: org.id,
+              branchId: org.branchId,
+              className: child.identifier_code || null,
+            }),
+          );
           throw new Error("We couldn't save your registration. Please try again.");
+        }
         createdIds.push(member.id);
         members.push(member);
 
@@ -275,8 +291,20 @@ export const submitRegistration = createServerFn({ method: "POST" })
             })
             .select("id, name, relationship, email, email_enc, unique_qr_hash")
             .single();
-          if (error || !row)
+          if (error || !row) {
+            console.error(
+              "[registration] guardian insert failed",
+              JSON.stringify({
+                message: error?.message,
+                code: error?.code,
+                details: error?.details,
+                hint: error?.hint,
+                hasRow: Boolean(row),
+                memberId: member.id,
+              }),
+            );
             throw new Error("We couldn't save one of the guardians. Please try again.");
+          }
           await supabaseAdmin
             .from("guardians")
             .update({ photo_path: guardianPhotos[i] ?? null })
@@ -342,6 +370,11 @@ export const submitRegistration = createServerFn({ method: "POST" })
         busTrackToken: members[0]?.uses_bus ? members[0]?.bus_track_token ?? null : null,
       };
     } catch (e) {
+      console.error(
+        "[registration] submit failed",
+        e instanceof Error ? e.message : JSON.stringify(e),
+        JSON.stringify({ orgId: org.id, createdIds: createdIds.length }),
+      );
       if (createdIds.length) {
         await supabaseAdmin.from("guardians").delete().in("member_id", createdIds);
         await supabaseAdmin.from("members").delete().in("id", createdIds);
