@@ -226,7 +226,7 @@ function FleetPage() {
     return (
       <section className="mx-auto max-w-md rounded-3xl border bg-card p-8 text-center">
         <Bus className="mx-auto size-8 text-muted-foreground" />
-        <p className="mt-4">Fleet needs the School Standard or Multi-School Group plan.</p>
+        <p className="mt-4">Fleet needs the School Standard or Multi-Branch Group plan.</p>
         <Button asChild className="mt-4">
           <Link to="/settings" hash="billing">
             Choose a plan
