@@ -1,7 +1,7 @@
 // Server-only: one reminder to the school office a few days before the Pro
 // trial ends. Nothing is charged automatically, so this email is the nudge.
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { formatNaira, PLANS, TRIAL_DAYS, planOf } from "./billing";
+import { formatNaira, PLANS, quote, TRIAL_DAYS, planOf } from "./billing";
 import { emailIndex } from "./contact-crypto.server";
 import { emailConfigured, sendEmail } from "./email.server";
 import { emailLayout, emailParagraph } from "./email-template";
@@ -61,7 +61,7 @@ export async function sendTrialReminders(siteUrl: string): Promise<{ sent: numbe
         `${org.name}'s ${TRIAL_DAYS}-day Pro trial ends on ${dateOf(org.trial_ends_at)}. Nothing is charged automatically, so there is no surprise bill.`,
       ),
       emailParagraph(
-        `To keep Pro after that, pay ${formatNaira(PLANS.pro.amountNaira)} for one month from Settings. Everything you have set up stays as it is.`,
+        `To keep Pro after that, pay for one month from Settings. Your bill is worked out from your campuses and buses and shown before you pay: ${formatNaira(quote("pro").totalNaira)} a month for two campuses and ${quote("pro").includedBuses} buses, the smallest a Pro school can be. Everything you have set up stays as it is.`,
       ),
       emailParagraph(
         "When the trial ends before payment, the gate keeps scanning and your records stay safe. Parent emails and phone alerts, bus management and extra campuses pause until the plan is paid.",

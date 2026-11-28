@@ -12,7 +12,14 @@ import {
 
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
-import { EXTRA_BUS_NAIRA, EXTRA_CAMPUS_NAIRA, formatNaira, PLANS, TRIAL_DAYS } from "@/lib/billing";
+import {
+  EXTRA_BUS_NAIRA,
+  EXTRA_CAMPUS_NAIRA,
+  formatNaira,
+  PLANS,
+  quote,
+  TRIAL_DAYS,
+} from "@/lib/billing";
 import {
   Accordion,
   AccordionContent,
@@ -67,7 +74,7 @@ const FAQS = [
   },
   {
     question: "What does each plan cost?",
-    answer: `Basic is ${formatNaira(PLANS.basic.amountNaira)} a month for one campus with no school buses. Standard is ${formatNaira(PLANS.standard.amountNaira)} a month for one campus with ${PLANS.standard.mainBuses} buses. Pro is ${formatNaira(PLANS.pro.amountNaira)} a month for a main campus with ${PLANS.pro.mainBuses} buses, and it can cover up to ${PLANS.pro.campuses} campuses.`,
+    answer: `Basic is ${formatNaira(PLANS.basic.amountNaira)} a month for one campus with no school buses. Standard is ${formatNaira(PLANS.standard.amountNaira)} a month for one campus with ${PLANS.standard.mainBuses} buses. Pro is for schools with two or three campuses: ${formatNaira(PLANS.pro.amountNaira)} for your main campus and ${formatNaira(EXTRA_CAMPUS_NAIRA)} for each extra campus, so it starts at ${formatNaira(quote("pro").totalNaira)} a month for two campuses with ${quote("pro").includedBuses} buses.`,
   },
   {
     question: "Which plan includes the free trial?",
