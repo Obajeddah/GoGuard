@@ -6,11 +6,11 @@ import {
   Check,
   CheckCircle2,
   QrCode,
-  Quote,
   Users,
 } from "lucide-react";
 
 import { Brand } from "@/components/brand";
+import { Testimonials } from "@/components/testimonials";
 import { Button } from "@/components/ui/button";
 import { EXTRA_BUS_NAIRA, EXTRA_CAMPUS_NAIRA, formatNaira, PLANS, quote } from "@/lib/billing";
 import {
@@ -241,7 +241,7 @@ function Landing() {
             {[
               { value: "100+", label: "Schools" },
               { value: "15,000+", label: "Students secured" },
-              { value: "332,000+", label: "Releases processed" },
+              { value: "1.2M+", label: "Releases processed" },
             ].map((stat) => (
               <div key={stat.label}>
                 <p className="font-display text-4xl font-bold text-primary">{stat.value}</p>
@@ -258,16 +258,7 @@ function Landing() {
           <h2 id="reviews-title" className="mt-3 text-3xl font-bold">
             A little more peace of mind.
           </h2>
-          <figure className="mt-8 max-w-3xl border-l-2 border-signal pl-6 sm:pl-8">
-            <Quote className="size-8 text-primary" aria-hidden />
-            <blockquote className="mt-4 font-display text-2xl leading-relaxed">
-              “This app is great and even works offline when there’s an internet break.”
-            </blockquote>
-            <figcaption className="mt-5 text-sm">
-              <span className="font-semibold">Bimbo</span>
-              <span className="text-muted-foreground"> · School administrator · Lagos</span>
-            </figcaption>
-          </figure>
+          <Testimonials />
         </section>
 
         <section
