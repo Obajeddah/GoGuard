@@ -201,70 +201,8 @@ function Dashboard() {
         <Stat label="On site" value={stats.onSite} />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
-        <section className="min-w-0 rounded-3xl border bg-card p-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold">Live activity</h2>
-            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span className="relative flex size-2">
-                <span className="animate-gate-ring absolute inline-flex size-full rounded-full bg-checkin [animation-iteration-count:infinite]" />
-                <span className="relative inline-flex size-2 rounded-full bg-checkin" />
-              </span>
-              Live
-            </span>
-          </div>
-          {logsQuery.isLoading ? (
-            <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
-          ) : logs.length === 0 && busNotices.length === 0 ? (
-            <div className="py-12 text-center">
-              <p className="font-medium">No activity yet today</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Every gate scan and bus boarding appears here the moment it happens.
-              </p>
-            </div>
-          ) : (
-            <>
-              {busNotices.length > 0 && (
-                <div className="mt-3">
-                  <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-                    Bus
-                  </p>
-                  <ul className="mt-1 divide-y">
-                    {busNotices.slice(0, 20).map((n) => (
-                      <li key={n.id} className="flex items-start gap-3 py-2.5">
-                        <span
-                          className={cn(
-                            "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg",
-                            n.kind.startsWith("driver_")
-                              ? "bg-destructive text-destructive-foreground"
-                              : "bg-primary/10 text-primary",
-                          )}
-                        >
-                          <Bus className="size-4" />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm">{n.message}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {formatDistanceToNow(new Date(n.created_at), { addSuffix: true })}
-                          </p>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              {logs.length > 0 && (
-                <ul className="mt-2 divide-y">
-                  {logs.slice(0, 50).map((l) => (
-                    <LogRow key={l.id} log={l as GateLogRow} terms={terms} />
-                  ))}
-                </ul>
-              )}
-            </>
-          )}
-        </section>
-
-        <div className="min-w-0 space-y-6">
+      <div className="grid gap-6 sm:grid-cols-2">
+        <div className="contents">
           {can(isAdmin, "manage_registration_link") && registrationBranch && (
             <RegistrationLinkCard
               branchId={registrationBranch.id}
@@ -297,6 +235,78 @@ function Dashboard() {
           </section>
         </div>
       </div>
+      <section className="min-w-0 rounded-3xl border bg-card p-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-bold">Live activity</h2>
+            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span className="relative flex size-2">
+                <span className="animate-gate-ring absolute inline-flex size-full rounded-full bg-checkin [animation-iteration-count:infinite]" />
+                <span className="relative inline-flex size-2 rounded-full bg-checkin" />
+              </span>
+              Live
+            </span>
+          </div>
+          {logsQuery.isLoading ? (
+            <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
+          ) : logs.length === 0 && busNotices.length === 0 ? (
+            <div className="py-12 text-center">
+              <p className="font-medium">No activity yet today</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Every gate scan and bus boarding appears here the moment it happens.
+              </p>
+            </div>
+          ) : (
+            // Capped so the feed never pushes the page taller: the recent scans
+            // stay in one box and any day's full list lives in Reports.
+            <>
+              <div className="mt-3 max-h-[26rem] overflow-y-auto pr-1">
+                {busNotices.length > 0 && (
+                <div className="mt-3">
+                  <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+                    Bus
+                  </p>
+                  <ul className="mt-1 divide-y">
+                    {busNotices.slice(0, 20).map((n) => (
+                      <li key={n.id} className="flex items-start gap-3 py-2.5">
+                        <span
+                          className={cn(
+                            "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg",
+                            n.kind.startsWith("driver_")
+                              ? "bg-destructive text-destructive-foreground"
+                              : "bg-primary/10 text-primary",
+                          )}
+                        >
+                          <Bus className="size-4" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm">{n.message}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {formatDistanceToNow(new Date(n.created_at), { addSuffix: true })}
+                          </p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {logs.length > 0 && (
+                <ul className="mt-2 divide-y">
+                  {logs.slice(0, 20).map((l) => (
+                    <LogRow key={l.id} log={l as GateLogRow} terms={terms} />
+                  ))}
+                </ul>
+                )}
+              </div>
+              <div className="mt-3 flex items-center justify-between gap-3 border-t pt-3 text-xs text-muted-foreground">
+                <span>Newest 20 scans today.</span>
+                <Link to="/reports" className="font-medium text-foreground underline">
+                  Full history in Reports
+                </Link>
+              </div>
+            </>
+          )}
+        </section>
+
     </div>
   );
 }
@@ -314,6 +324,7 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: "in
     >
       <p className="font-display text-3xl font-bold md:text-4xl">{value}</p>
       <p className="text-xs font-medium opacity-90 md:text-sm">{label}</p>
+
     </div>
   );
 }

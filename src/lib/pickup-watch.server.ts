@@ -3,7 +3,9 @@
 // Two warnings only, 30 minutes after closing, then an hour after closing.
 // Nothing is sent unless the school's own record still shows the child inside
 // (their last gate action today is a check-in), so a picked-up child never
-// produces a false alarm. Each warning is recorded once per child per day, so
+// produces a false alarm. Children who ride the school bus are left out
+// completely: the school's bus run already returns them home, so a pick-up
+// warning would be wrong. Each warning is recorded once per child per day, so
 // refreshing a screen cannot send it twice.
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { schoolDate } from "./attendance";
@@ -99,7 +101,7 @@ export async function runPickupWatch(
     supabaseAdmin
       .from("members")
       .select(
-        "id, full_name, identifier_code, primary_email, primary_email_enc, parent_or_owner_name, parent_link_token",
+        "id, full_name, identifier_code, uses_bus, primary_email, primary_email_enc, parent_or_owner_name, parent_link_token",
       )
       .in("id", ids),
     supabaseAdmin
@@ -110,8 +112,10 @@ export async function runPickupWatch(
       .gte("created_at", startIso),
   ]);
   const already = new Set((doneToday ?? []).map((n) => `${n.member_id}|${n.kind}`));
-  if (!memberRows?.length) return { sent: 0, stage };
-  const members = memberRows.map(decryptMemberRow);
+  // A bus child is the bus crew's responsibility from the moment they board, so
+  // the closing-time warning is only for children who go home through the gate.
+  const members = (memberRows ?? []).filter((row) => !row.uses_bus).map(decryptMemberRow);
+  if (!members.length) return { sent: 0, stage };
 
   const { data: guardianRows } = await supabaseAdmin
     .from("guardians")

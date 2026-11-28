@@ -114,7 +114,12 @@ function RegisterPage() {
 
   const [members, setMembers] = useState<ChildDraft[]>(() => [newChild(0)]);
   const [usesBus, setUsesBus] = useState(false);
-  const [parent, setParent] = useState({ name: "", email: "", phone: "" });
+  const [parent, setParent] = useState<{
+    name: string;
+    email: string;
+    phone: string;
+    photo: string | null;
+  }>({ name: "", email: "", phone: "", photo: null });
   const [guardians, setGuardians] = useState<GuardianDraft[]>(() => [newGuardian(0)]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -142,6 +147,9 @@ function RegisterPage() {
     });
     if (!parent.name.trim()) e["parent_name"] = "Enter your full name";
     if (!emailOk(parent.email)) e["parent_email"] = "Enter a valid email address";
+    if (!parent.photo)
+      e["parent_photo"] =
+        "Add a clear photo of your face. It goes on your own pass for collecting your child.";
     guardians.forEach((g, i) => {
       if (!g.name.trim()) e[`g${i}_name`] = "Enter their full name";
       if (!g.relationship.trim()) e[`g${i}_rel`] = "Choose or type a relationship";
@@ -173,7 +181,7 @@ function RegisterPage() {
             photo: c.photo!,
           })),
           uses_bus: org.transport && usesBus,
-          parent,
+          parent: { ...parent, photo: parent.photo ?? undefined },
           guardians: guardians.map((g) => ({
             name: g.name,
             relationship: g.relationship,
@@ -199,7 +207,11 @@ function RegisterPage() {
       <Success
         result={result}
         parentEmail={parent.email}
-        photos={members.map(() => guardians.map((g) => g.photo))}
+        photos={members.map(() =>
+          guardians.some((g) => g.email.trim().toLowerCase() === parent.email.trim().toLowerCase())
+            ? guardians.map((g) => g.photo)
+            : [parent.photo, ...guardians.map((g) => g.photo)],
+        )}
       />
     );
 
@@ -343,34 +355,57 @@ function RegisterPage() {
         </Section>
 
         <Section step="2" title="Your details">
-          <div className="space-y-3">
-            <Field label="Your full name" error={errors["parent_name"]}>
-              <Input
-                value={parent.name}
-                onChange={(e) => setParent((p) => ({ ...p, name: e.target.value }))}
-                autoComplete="name"
+          <p className="mb-4 text-sm text-muted-foreground">
+            You are the main account, and you collect your child like any other{" "}
+            {terms.guardian.toLowerCase()}. Your photo goes on your own gate pass.
+          </p>
+          <div className="mb-4 flex gap-4">
+            <div className="shrink-0">
+              <PhotoPicker
+                value={parent.photo}
+                onChange={(photo) => setParent((p) => ({ ...p, photo }))}
+                label="Your face photo"
+                required
               />
-            </Field>
-            <Field
-              label="Your email"
-              error={errors["parent_email"]}
-              hint={`You'll receive an email for every ${terms.checkInHint.toLowerCase()} and ${terms.checkOutHint.toLowerCase()}, whoever is at the gate.`}
-            >
-              <Input
-                type="email"
-                value={parent.email}
-                onChange={(e) => setParent((p) => ({ ...p, email: e.target.value }))}
-                autoComplete="email"
-              />
-            </Field>
-            <Field label="Phone (optional)">
-              <Input
-                type="tel"
-                value={parent.phone}
-                onChange={(e) => setParent((p) => ({ ...p, phone: e.target.value }))}
-                autoComplete="tel"
-              />
-            </Field>
+              {errors["parent_photo"] ? (
+                <p className="mt-1 w-24 text-center text-[11px] text-destructive">
+                  {errors["parent_photo"]}
+                </p>
+              ) : (
+                <p className="mt-1 w-24 text-center text-[11px] text-muted-foreground">
+                  Picture needed
+                </p>
+              )}
+            </div>
+            <div className="flex-1 space-y-3">
+              <Field label="Your full name" error={errors["parent_name"]}>
+                <Input
+                  value={parent.name}
+                  onChange={(e) => setParent((p) => ({ ...p, name: e.target.value }))}
+                  autoComplete="name"
+                />
+              </Field>
+              <Field
+                label="Your email"
+                error={errors["parent_email"]}
+                hint={`You'll receive an email for every ${terms.checkInHint.toLowerCase()} and ${terms.checkOutHint.toLowerCase()}, whoever is at the gate.`}
+              >
+                <Input
+                  type="email"
+                  value={parent.email}
+                  onChange={(e) => setParent((p) => ({ ...p, email: e.target.value }))}
+                  autoComplete="email"
+                />
+              </Field>
+              <Field label="Phone (optional)">
+                <Input
+                  type="tel"
+                  value={parent.phone}
+                  onChange={(e) => setParent((p) => ({ ...p, phone: e.target.value }))}
+                  autoComplete="tel"
+                />
+              </Field>
+            </div>
           </div>
         </Section>
 

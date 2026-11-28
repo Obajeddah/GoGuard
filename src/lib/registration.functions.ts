@@ -85,6 +85,9 @@ const registrationSchema = z.object({
     name: z.string().trim().min(1).max(120),
     email: z.string().trim().email().max(255),
     phone: z.string().trim().max(30).optional().default(""),
+    // The parent is the main account and usually the person who collects the
+    // child too, so their own face gives them a guardian pass of their own.
+    photo: photoDataUrl.optional(),
   }),
   guardians: z.array(guardianSchema).min(1).max(MAX_GUARDIANS),
 });
@@ -150,6 +153,29 @@ export const submitRegistration = createServerFn({ method: "POST" })
     const parentHash = emailIndex(parentEmail);
     const emailEnc = encryptContact(parentEmail, CONTACT_MEMBER_EMAIL);
     const phoneEnc = encryptContact(data.parent.phone, CONTACT_MEMBER_PHONE);
+    // When the parent is already typed in as one of the guardians below, that
+    // entry is theirs and no extra pass is made for them.
+    const parentIsGuardian = data.guardians.some(
+      (g) => g.email.trim().toLowerCase() === parentEmail,
+    );
+
+    // A branch is required on every record. The link's own branch is used, and
+    // the school's main branch stands in if the link somehow has none.
+    let branchId: string | null = org.branchId;
+    if (!branchId) {
+      const { data: fallback } = await supabaseAdmin
+        .from("branches")
+        .select("id")
+        .eq("org_id", org.id)
+        .order("is_main", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      branchId = fallback?.id ?? null;
+    }
+    if (!branchId)
+      throw new Error(
+        "This school has not finished setting up yet. Please ask the school office for help.",
+      );
 
     // One address belongs to one person. The same guardian looking after
     // siblings passes, but an address already used by a different guardian is
@@ -206,26 +232,47 @@ export const submitRegistration = createServerFn({ method: "POST" })
       }[] = [];
 
       for (const child of data.members) {
-        const { data: member, error: memberErr } = await supabaseAdmin
+        // The child's own row is saved first with only the fields the table has
+        // always had. The family link and encrypted contacts are added after,
+        // so one unavailable column can never stop a family registering.
+        const childRow = {
+          org_id: org.id,
+          branch_id: branchId,
+          full_name: child.full_name,
+          identifier_code: chosenClass(child.identifier_code) || null,
+          parent_or_owner_name: data.parent.name,
+          uses_bus: org.transport && data.uses_bus,
+        };
+        let { data: member, error: memberErr } = await supabaseAdmin
           .from("members")
-          .insert({
-            org_id: org.id,
-            branch_id: org.branchId,
-            full_name: child.full_name,
-            identifier_code: chosenClass(child.identifier_code) || null,
-            parent_or_owner_name: data.parent.name,
-            // Plaintext columns are written empty on purpose: the encrypted
-            // value and its blind index are the only copies.
-            primary_email: null,
-            primary_email_enc: emailEnc,
-            parent_email_hash: parentHash,
-            primary_phone: null,
-            primary_phone_enc: phoneEnc,
-            uses_bus: org.transport && data.uses_bus,
-            parent_link_token: parentLinkToken,
-          })
+          .insert(childRow)
           .select("id, full_name, uses_bus, bus_track_token")
           .single();
+        if (member && !memberErr) {
+          const { error: contactErr } = await supabaseAdmin
+            .from("members")
+            .update({
+              // Plaintext columns are written empty on purpose: the encrypted
+              // value and its blind index are the only copies.
+              primary_email: null,
+              primary_email_enc: emailEnc,
+              parent_email_hash: parentHash,
+              primary_phone: null,
+              primary_phone_enc: phoneEnc,
+              parent_link_token: parentLinkToken,
+            })
+            .eq("id", member.id);
+          if (contactErr)
+            console.error(
+              "[registration] contacts not saved",
+              JSON.stringify({
+                message: contactErr.message,
+                code: contactErr.code,
+                orgId: org.id,
+                memberId: member.id,
+              }),
+            );
+        }
         if (memberErr || !member) {
           // The parent only ever sees the plain message, so the database's own
           // reason goes to the server log where it can be diagnosed.
@@ -259,6 +306,12 @@ export const submitRegistration = createServerFn({ method: "POST" })
           await upload(`${org.id}/${createdIds[0]}/guardian-${i}.jpg`, g.photo),
         );
       }
+      // The parent's own face, used on their guardian pass when they are not
+      // already listed as one of the guardians above.
+      const parentFacePath =
+        !parentIsGuardian && data.parent.photo
+          ? await upload(`${org.id}/${createdIds[0]}/parent.jpg`, data.parent.photo)
+          : null;
 
       const passesByMember: {
         id: string;
@@ -276,6 +329,48 @@ export const submitRegistration = createServerFn({ method: "POST" })
           email: string;
           hash: string;
         }[] = [];
+        // The parent goes first, since they are the one who will collect the
+        // child most days.
+        if (parentFacePath) {
+          const { data: row, error } = await supabaseAdmin
+            .from("guardians")
+            .insert({
+              member_id: member.id,
+              org_id: org.id,
+              name: data.parent.name,
+              relationship: "Parent",
+              email: null,
+              email_enc: encryptContact(parentEmail, CONTACT_GUARDIAN_EMAIL),
+              email_hash: emailIndex(parentEmail),
+              receive_general_notifications: true,
+            })
+            .select("id, name, relationship, email, email_enc, unique_qr_hash")
+            .single();
+          if (error || !row) {
+            console.error(
+              "[registration] parent pass failed",
+              JSON.stringify({ message: error?.message, code: error?.code }),
+            );
+            throw new Error("We couldn't save one of the guardians. Please try again.");
+          }
+          await supabaseAdmin
+            .from("guardians")
+            .update({ photo_path: parentFacePath })
+            .eq("id", row.id);
+          const { data: freshParent } = await supabaseAdmin
+            .from("guardians")
+            .select("unique_qr_hash")
+            .eq("id", row.id)
+            .single();
+          passes.push({
+            id: row.id,
+            name: row.name,
+            relationship: row.relationship,
+            email: parentEmail,
+            hash: freshParent?.unique_qr_hash ?? row.unique_qr_hash,
+          });
+        }
+
         for (const [i, g] of data.guardians.entries()) {
           const { data: row, error } = await supabaseAdmin
             .from("guardians")
