@@ -1,6 +1,7 @@
--- Pricing update: Basic, Standard and Pro, with the 14-day trial on Pro only.
--- Safe to run more than once. Existing schools keep their plan and their data:
--- nothing here rewrites a school's plan, price or dates.
+-- Pricing update: Basic, Standard and Pro, with one free month on Pro that
+-- starts after the first payment. Safe to run more than once. Existing schools
+-- keep their plan and their data: nothing here rewrites a school's plan, price
+-- or dates.
 
 begin;
 
@@ -21,8 +22,8 @@ alter table public.signup_tickets
   add constraint signup_tickets_plan_check
   check (plan in ('basic', 'standard', 'pro', 'group'));
 
--- 2. New schools get the 14-day trial on Pro only. Basic and Standard start
---    with the trial already finished, so a school must pay before using them.
+-- 2. A new school never starts with free time. Pro's free month comes with the
+--    first payment, not at signup, so every plan starts when it is paid for.
 create or replace function public.handle_new_org_admin()
 returns trigger
 language plpgsql security definer
@@ -63,8 +64,7 @@ begin
     raise exception 'Schools must sign up with an official school domain email';
   end if;
   insert into public.organizations (name, type, admin_email, email_domain, emergency_phone, plan, trial_ends_at)
-  values (trim(v_meta->>'org_name'), v_type, new.email, v_domain, v_phone, v_plan,
-    case when v_plan = 'pro' then now() + interval '14 days' else now() end)
+  values (trim(v_meta->>'org_name'), v_type, new.email, v_domain, v_phone, v_plan, now())
   returning id into v_org;
   insert into public.profiles (id, org_id, full_name, email)
   values (new.id, v_org, coalesce(v_meta->>'full_name', ''), new.email);
@@ -74,11 +74,12 @@ end;
 $$;
 revoke execute on function public.handle_new_org_admin() from public, anon, authenticated;
 
--- 3. A successful Pro payment must be accepted and must switch the school to
---    Pro. Everything else about settlement stays as it was.
+-- 3. A successful Pro payment must be accepted, must switch the school to Pro,
+--    and must bring one free month before the paid month it bought starts.
+--    Everything else about settlement stays as it was.
 create or replace function public.settle_paystack_payment(_reference text, _amount_kobo integer, _currency text)
 returns text language plpgsql security definer set search_path = public as $$
-declare p public.payments%rowtype; o public.organizations%rowtype; target text; months integer := 1; base timestamptz := now(); until_at timestamptz;
+declare p public.payments%rowtype; o public.organizations%rowtype; target text; months integer := 1; free_months integer := 0; base timestamptz := now(); until_at timestamptz; free_until timestamptz;
 begin
  select * into p from public.payments where reference = _reference for update;
  if not found then return 'unknown'; end if;
@@ -96,12 +97,22 @@ begin
    else p.plan end;
  if target not in ('basic', 'standard', 'pro') then raise exception 'Unknown payment plan'; end if;
  if p.plan in ('yearly', 'session') then months := 12; end if;
- if o.plan = target and o.paid_until > now() then base := o.paid_until; end if;
- if target = 'pro' and (o.plan in ('pro', 'group') or o.paid_until is null or o.paid_until <= now()) then
-   base := greatest(base, o.trial_ends_at);
+ if o.plan = target and o.paid_until > now() then
+   -- Renewing an active subscription adds a month to what is already paid for.
+   base := o.paid_until;
+ else
+   -- Any days already running on a trial are finished first, never thrown away.
+   base := greatest(base, coalesce(o.trial_ends_at, base));
+   -- Pro's first payment is followed by one free month before billing starts.
+   if target = 'pro' then free_months := 1; end if;
  end if;
- until_at := (base at time zone 'UTC' + make_interval(months => months)) at time zone 'UTC';
- update public.organizations set plan = target, paid_until = until_at where id = o.id;
+ until_at := (base at time zone 'UTC' + make_interval(months => months + free_months)) at time zone 'UTC';
+ free_until := (base at time zone 'UTC' + make_interval(months => free_months)) at time zone 'UTC';
+ update public.organizations
+   set plan = target,
+       paid_until = until_at,
+       trial_ends_at = case when free_months > 0 then free_until else trial_ends_at end
+ where id = o.id;
  update public.payments set status = 'success', paid_at = now() where id = p.id;
  return 'settled';
 end; $$;

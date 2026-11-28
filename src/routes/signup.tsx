@@ -11,7 +11,7 @@ import { signupMetadata, signupPlan } from "@/lib/signup-rules";
 import { SignupCaptcha } from "@/components/signup-captcha";
 import { orgEmailPolicyError } from "@/lib/email-domain";
 import { termsFor, type OrgType } from "@/lib/org-terms";
-import { TRIAL_DAYS, PLANS, PLAN_IDS, formatNaira, quote, type PlanId } from "@/lib/billing";
+import { PLANS, PLAN_IDS, formatNaira, quote, type PlanId } from "@/lib/billing";
 import { AuthFrame, Field } from "@/components/auth-frame";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -166,19 +166,19 @@ function SignupPage() {
             {PLAN_IDS.map((id) => (
               <option key={id} value={id}>
                 {PLANS[id].label} · {formatNaira(quote(id).totalNaira)}/month
-                {id === "pro" ? " for 2 campuses" : ""}
+                {id === "pro" ? " for 2 schools" : ""}
               </option>
             ))}
           </select>
           <p className="mt-1 text-sm text-muted-foreground">
             {plan === "pro"
-              ? `${TRIAL_DAYS}-day free trial for your main campus and the first extra one. Nothing is charged when it ends, and you add your campuses right after signing in.`
-              : "No free trial. Payment activates this plan."}
+              ? "Your first month is free after you pay, and billing starts the month after. Pay from Settings right after signing in."
+              : "Payment activates this plan."}
           </p>
           {plan === "pro" && (
             <p className="mt-1 text-sm text-muted-foreground">
-              Pro is for two campuses or more. Staying on one campus with school buses? Choose
-              Standard, and move up to Pro from Settings whenever you open a second campus.
+              Pro is for two schools or more. Staying on one school with school buses? Choose
+              Standard, and move up to Pro from Settings whenever you open a second school.
             </p>
           )}
         </Field>
@@ -241,7 +241,7 @@ function SignupPage() {
           disabled={busy || Boolean(config.data?.turnstileSiteKey && !captchaToken)}
         >
           {busy && <Loader2 className="animate-spin" />}{" "}
-          {PLANS[plan].trial ? "Start free trial" : "Register school"}
+          Register school
         </Button>
         <p className="text-center text-sm text-muted-foreground">
           Already registered?{" "}

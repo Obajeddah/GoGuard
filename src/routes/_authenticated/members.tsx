@@ -28,7 +28,13 @@ import { MAX_GUARDIANS, termsFor, type OrgTerms } from "@/lib/org-terms";
 import { can } from "@/lib/access";
 import { uploadProfilePhoto } from "@/lib/photo.functions";
 import { sendMemberPassEmails } from "@/lib/pass-email.functions";
-import { createMember } from "@/lib/member.functions";
+import {
+  checkEditCode,
+  createMember,
+  removeGuardian as removeGuardianRecord,
+  removeMember as removeMemberRecord,
+} from "@/lib/member.functions";
+import { EditCodeDialog } from "@/components/edit-code-dialog";
 import { checkGuardianEmails } from "@/lib/email-check.functions";
 import { parseCsv } from "@/lib/csv";
 import { AppShell } from "@/components/app-shell";
@@ -82,6 +88,9 @@ export const Route = createFileRoute("/_authenticated/members")({
     </AppShell>
   ),
 });
+
+/** Set when the office types the edit code, so passes open without asking again. */
+let unlockUntil = 0;
 
 interface GuardianRow {
   id: string;
@@ -293,6 +302,7 @@ function MembersPage() {
                     isAdmin={isAdmin}
                     dup={dupes.get(m.id)}
                     byId={byId}
+                    orgId={org.id}
                   />
                 ))}
               </ul>
@@ -337,6 +347,7 @@ function MemberCard({
   isAdmin,
   dup,
   byId,
+  orgId,
 }: {
   member: MemberRow;
   terms: OrgTerms;
@@ -345,11 +356,36 @@ function MemberCard({
   isAdmin: boolean;
   dup: DuplicateInfo | undefined;
   byId: Map<string, MemberRow>;
+  orgId: string;
 }) {
   const [open, setOpen] = useState(false);
   const [pass, setPass] = useState<GuardianRow | null>(null);
+  const [code, setCode] = useState<null | {
+    title: string;
+    description: string;
+    confirm: string;
+    run: (pin: string) => Promise<void>;
+  }>(null);
   const queryClient = useQueryClient();
+  const checkCode = useServerFn(checkEditCode);
+  const removeMemberOnServer = useServerFn(removeMemberRecord);
+  const removeGuardianOnServer = useServerFn(removeGuardianRecord);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["members"] });
+
+  // The office types the edit code once, then can open as many passes as it
+  // needs for the next ten minutes. Removals always ask again.
+  function passUnlocked() {
+    return Date.now() < unlockUntil;
+  }
+  function rememberUnlock() {
+    unlockUntil = Date.now() + 10 * 60_000;
+  }
+  async function checkOnly(pin: string) {
+    const result = await checkCode({ data: { pin } });
+    if (result === "locked")
+      throw new Error("Too many incorrect codes. Try again in 15 minutes.");
+    if (result !== "ok") throw new Error("Incorrect edit code.");
+  }
 
   const toggleNotify = useMutation({
     mutationFn: async (g: GuardianRow) => {
@@ -363,27 +399,34 @@ function MemberCard({
     onError: () => toast.error("Couldn't update notification settings."),
   });
 
-  const removeGuardian = useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase.from("guardians").delete().eq("id", id);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      refresh();
-      toast.success(`${terms.guardian} removed. Their pass no longer works.`);
-    },
-  });
+  async function removeGuardian(g: GuardianRow, pin: string) {
+    await removeGuardianOnServer({ data: { guardianId: g.id, pin } });
+    refresh();
+    toast.success(`${terms.guardian} removed. Their pass no longer works.`);
+  }
 
-  const removeMember = useMutation({
-    mutationFn: async () => {
-      const { error } = await supabase.from("members").delete().eq("id", member.id);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      refresh();
-      toast.success(`${member.full_name} removed`);
-    },
-  });
+  async function removeStudent(pin: string) {
+    await removeMemberOnServer({ data: { memberId: member.id, pin } });
+    refresh();
+    toast.success(`${member.full_name} removed`);
+  }
+
+  function showPass(g: GuardianRow) {
+    if (passUnlocked()) {
+      setPass(g);
+      return;
+    }
+    setCode({
+      title: "Enter your edit code",
+      description: `Type the 4-digit code from Settings to show ${g.name}'s pass.`,
+      confirm: "Show pass",
+      run: async (pin) => {
+        await checkOnly(pin);
+        rememberUnlock();
+        setPass(g);
+      },
+    });
+  }
 
   return (
     <li className="overflow-hidden rounded-2xl border bg-card">
@@ -456,10 +499,6 @@ function MemberCard({
           <p className="mb-1 text-xs text-muted-foreground">
             Registered {format(new Date(member.created_at), "d MMM yyyy, HH:mm")}
           </p>
-          <p className="text-sm text-muted-foreground">
-            Contact details are kept private. GoGuard uses them to send every update, so they are
-            never shown here.
-          </p>
           <ul className="mt-3 space-y-2">
             {member.guardians.map((g) => (
               <li key={g.id} className="flex items-center gap-3 rounded-xl bg-card p-3">
@@ -504,7 +543,7 @@ function MemberCard({
                     <Button
                       size="icon"
                       variant="ghost"
-                      onClick={() => setPass(g)}
+                      onClick={() => showPass(g)}
                       aria-label="Show pass"
                     >
                       <QrCode />
@@ -513,10 +552,14 @@ function MemberCard({
                       size="icon"
                       variant="ghost"
                       aria-label="Remove guardian"
-                      onClick={() => {
-                        if (confirm(`Remove ${g.name}? Their pass will stop working.`))
-                          removeGuardian.mutate(g.id);
-                      }}
+                      onClick={() =>
+                        setCode({
+                          title: "Enter your edit code",
+                          description: `Type the 4-digit code from Settings to remove ${g.name}. Their pass will stop working.`,
+                          confirm: "Remove guardian",
+                          run: (pin) => removeGuardian(g, pin),
+                        })
+                      }
                     >
                       <Trash2 className="text-destructive" />
                     </Button>
@@ -549,7 +592,16 @@ function MemberCard({
                   </AlertDialogHeader>
                   <AlertDialogFooter>
                     <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction onClick={() => removeMember.mutate()}>
+                    <AlertDialogAction
+                      onClick={() =>
+                        setCode({
+                          title: "Enter your edit code",
+                          description: `Type the 4-digit code from Settings to remove ${member.full_name}. Their record, passes and gate history are deleted.`,
+                          confirm: "Remove student",
+                          run: removeStudent,
+                        })
+                      }
+                    >
                       Remove
                     </AlertDialogAction>
                   </AlertDialogFooter>
@@ -559,6 +611,19 @@ function MemberCard({
           )}
         </div>
       )}
+
+      <EditCodeDialog
+        open={!!code}
+        onOpenChange={(value) => {
+          if (!value) setCode(null);
+        }}
+        title={code?.title ?? "Enter your edit code"}
+        description={code?.description ?? ""}
+        confirmLabel={code?.confirm}
+        onSubmit={async (pin) => {
+          if (code) await code.run(pin);
+        }}
+      />
 
       <Dialog open={!!pass} onOpenChange={(o) => !o && setPass(null)}>
         <DialogContent className="max-w-sm border-0 bg-transparent p-0 shadow-none">
@@ -638,8 +703,8 @@ function AddMemberDialog({
   });
   const [gs, setGs] = useState<GDraft[]>(() => [blankG()]);
   const [busy, setBusy] = useState(false);
-  // Headquarters accounts see every campus, so they pick one here. Branch staff
-  // are locked to their own campus by the database.
+  // Headquarters accounts see every school, so they pick one here. Branch staff
+  // are locked to their own school by the database.
   const defaultBranch =
     branch.branchId ??
     (branch.branches.length === 1 ? branch.branches[0]?.id : null) ??
@@ -666,7 +731,7 @@ function AddMemberDialog({
   async function save() {
     if (!chosenBranch) {
       toast.error(
-        "This school has no campus set up yet, so a student can't be saved. Reload the page and try again, or contact support if it carries on.",
+        "This school has no branch set up yet, so a student can't be saved. Reload the page and try again, or contact support if it carries on.",
       );
       return;
     }
@@ -787,9 +852,9 @@ function AddMemberDialog({
         </DialogHeader>
         <div className="space-y-4">
           {picksBranch && (
-            <Field label="Campus">
+            <Field label="School">
               <select
-                aria-label="Campus"
+                aria-label="School"
                 className="h-10 w-full rounded-md border bg-background px-3 text-sm"
                 value={chosenBranch ?? ""}
                 onChange={(e) => setTargetBranch(e.target.value)}

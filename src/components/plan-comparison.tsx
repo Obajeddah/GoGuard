@@ -3,22 +3,16 @@ import {
   EXTRA_BUS_NAIRA,
   EXTRA_CAMPUS_NAIRA,
   formatNaira,
-  MAX_CAMPUSES,
   PLAN_IDS,
   PLANS,
   quote,
-  TRIAL_DAYS,
-  CAMPUS_BUSES,
-  MAIN_BUSES,
 } from "@/lib/billing";
 
 type Value = string | boolean;
 
 const price = (plan: (typeof PLAN_IDS)[number]) => formatNaira(quote(plan).totalNaira);
 
-/** Buses a full Pro subscription covers: main campus plus each extra campus. */
-const PRO_BUSES = MAIN_BUSES + CAMPUS_BUSES * (MAX_CAMPUSES - 1);
-/** Pro starts at two campuses, and so does its smallest bill. */
+/** Pro starts at two schools, and so does its smallest bill. */
 const PRO_FROM = quote("pro");
 
 const ROWS: { group: string; rows: { label: string; values: [Value, Value, Value] }[] }[] = [
@@ -30,27 +24,27 @@ const ROWS: { group: string; rows: { label: string; values: [Value, Value, Value
         values: [
           price("basic"),
           price("standard"),
-          `${formatNaira(PRO_FROM.totalNaira)} for 2 campuses`,
+          `${formatNaira(PRO_FROM.totalNaira)} for 2 schools`,
         ],
       },
       {
-        label: "Campuses",
-        values: ["1", "1", `2 to ${MAX_CAMPUSES}`],
+        label: "Schools",
+        values: ["1", "1", "2 or more"],
       },
       {
         label: "School buses included",
         values: [
           "0",
           `${PLANS.standard.mainBuses}`,
-          `${PRO_FROM.includedBuses} at 2 campuses, ${PRO_BUSES} at ${MAX_CAMPUSES}`,
+          `${PRO_FROM.includedBuses} at 2 schools, 2 more with each school`,
         ],
       },
       {
-        label: "Additional campus",
+        label: "Additional school",
         values: [
           "Not available",
           "Not available",
-          `${formatNaira(EXTRA_CAMPUS_NAIRA)}/month each, from your second campus`,
+          `${formatNaira(EXTRA_CAMPUS_NAIRA)}/month each, from your second school`,
         ],
       },
       {
@@ -61,7 +55,10 @@ const ROWS: { group: string; rows: { label: string; values: [Value, Value, Value
           `${formatNaira(EXTRA_BUS_NAIRA)}/month each`,
         ],
       },
-      { label: "Free trial", values: [false, false, `${TRIAL_DAYS} days`] },
+      {
+        label: "Free month",
+        values: [false, false, "One month free after your first payment"],
+      },
     ],
   },
   {
@@ -90,13 +87,13 @@ const ROWS: { group: string; rows: { label: string; values: [Value, Value, Value
     ],
   },
   {
-    group: "Multiple campuses",
+    group: "Multiple schools",
     rows: [
-      { label: "Centralised multi-campus dashboard", values: [false, false, true] },
-      { label: "Independent campus management", values: [false, false, true] },
-      { label: "Separate campus administrators", values: [false, false, true] },
-      { label: "Consolidated reports across campuses", values: [false, false, true] },
-      { label: "Campus-specific pupil and bus management", values: [false, false, true] },
+      { label: "Centralised multi-school dashboard", values: [false, false, true] },
+      { label: "Independent school management", values: [false, false, true] },
+      { label: "Separate school administrators", values: [false, false, true] },
+      { label: "Consolidated reports across schools", values: [false, false, true] },
+      { label: "School-specific pupil and bus management", values: [false, false, true] },
       { label: "Centralised subscription and billing", values: [false, false, true] },
     ],
   },

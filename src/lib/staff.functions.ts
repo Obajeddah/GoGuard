@@ -114,7 +114,7 @@ export const createBranchAdmin = createServerFn({ method: "POST" })
     const { admin, assertBranch, supabaseAdmin } = await adminCtx(context);
     if (admin.branchId) throw new Error("Only headquarters can add branch administrators.");
     if (!admin.plan.multiCampus)
-      throw new Error("Campus administrators need the Pro plan.");
+      throw new Error("Administrators for a second school need the Pro plan.");
     const { data: branch } = await supabaseAdmin
       .from("branches")
       .select("id, org_id")
@@ -323,7 +323,7 @@ async function fleetAdmin(
 ) {
   const ctx = await adminCtx(context);
   if (!ctx.admin.plan.transportActive)
-    throw new Error("Buses need the Campus Standard or Multi-Campus Group plan.");
+    throw new Error("Buses need the Standard or Pro plan.");
   const bus = await busFor(ctx.supabaseAdmin, busId);
   if (!bus || bus.org_id !== ctx.admin.orgId) throw new Error("Bus not found.");
   if (ctx.admin.branchId && bus.branch_id !== ctx.admin.branchId)

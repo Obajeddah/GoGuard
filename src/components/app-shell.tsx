@@ -13,7 +13,6 @@ import {
   Menu,
   ScanLine,
   Settings,
-  UserCog,
   Users,
   X,
 } from "lucide-react";
@@ -73,7 +72,6 @@ export function AppShell({
     { to: "/reports", label: "Reports", icon: BarChart3 },
     { to: "/attendance", label: "Attendance", icon: CalendarCheck },
     { to: "/fleet", label: "Fleet", icon: Bus },
-    { to: "/team", label: "Team", icon: UserCog },
     { to: "/settings", label: "Settings", icon: Settings },
   ];
   const access = accessOf(me);
@@ -208,7 +206,7 @@ export function AppShell({
                   htmlFor="menu-branch"
                   className="mb-1 block text-xs font-semibold uppercase tracking-wide text-muted-foreground"
                 >
-                  Campus
+                  School
                 </label>
                 <select
                   id="menu-branch"
@@ -218,7 +216,7 @@ export function AppShell({
                     setSelectedBranch(e.target.value === "all" ? null : e.target.value)
                   }
                 >
-                  <option value="all">All branches</option>
+                  <option value="all">All schools</option>
                   {branch.branches.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name}

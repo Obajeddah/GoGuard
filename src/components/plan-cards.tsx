@@ -8,7 +8,7 @@ import {
   PLAN_IDS,
   PLANS,
   quote,
-  TRIAL_DAYS,
+  TRIAL_MONTHS,
   type PlanId,
 } from "@/lib/billing";
 import { cn } from "@/lib/utils";
@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 const PLAN_COPY: Record<PlanId, { note: string; limits: string; features: string[] }> = {
   basic: {
     note: "School administration and pupil management, without transport.",
-    limits: "1 campus · no school buses",
+    limits: "1 school · no school buses",
     features: [
       "Pupil management",
       "Parent App for every family",
@@ -27,8 +27,8 @@ const PLAN_COPY: Record<PlanId, { note: string; limits: string; features: string
     ],
   },
   standard: {
-    note: "One campus that runs school buses.",
-    limits: "1 campus · 3 school buses",
+    note: "One school that runs school buses.",
+    limits: "1 school · 3 school buses",
     features: [
       "Everything in Basic",
       "School bus management",
@@ -40,17 +40,17 @@ const PLAN_COPY: Record<PlanId, { note: string; limits: string; features: string
     ],
   },
   pro: {
-    note: "Two or three campuses, run together or separately.",
-    limits: "2 to 3 campuses · 5 to 7 school buses",
+    note: "Two schools or more, run together or separately.",
+    limits: "2 schools or more · buses as you add them",
     features: [
       "Everything in Standard",
-      "Centralised multi-campus dashboard",
-      "Independent campus management",
-      "Separate campus administrators",
-      "Consolidated reports across campuses",
-      "Campus-specific pupils and buses",
+      "Centralised multi-school dashboard",
+      "Independent school management",
+      "Separate school administrators",
+      "Consolidated reports across schools",
+      "School-specific pupils and buses",
       "Centralised billing",
-      `${formatNaira(EXTRA_CAMPUS_NAIRA)}/month for each extra campus`,
+      `${formatNaira(EXTRA_CAMPUS_NAIRA)}/month for each extra school`,
       `${formatNaira(EXTRA_BUS_NAIRA)}/month for each extra bus`,
     ],
   },
@@ -58,7 +58,7 @@ const PLAN_COPY: Record<PlanId, { note: string; limits: string; features: string
 
 /**
  * The three plan cards; `action` renders each card's button. Only Pro carries
- * the free trial badge, which is what the signup form and database enforce too.
+ * the free month, which starts after its first payment.
  */
 export function PlanCards({
   action,
@@ -76,7 +76,7 @@ export function PlanCards({
         const copy = PLAN_COPY[id];
         const featured = id === highlight;
         // The smallest bill a school on this plan can have: Pro starts at two
-        // campuses, so its card shows the price for two.
+        // schools, so its card shows the price for two.
         const entry = quote(id);
         return (
           <div
@@ -93,7 +93,7 @@ export function PlanCards({
             ) : (
               plan.trial && (
                 <span className="absolute right-5 top-5 rounded-full bg-signal px-2.5 py-0.5 text-xs font-semibold text-signal-foreground">
-                  {TRIAL_DAYS}-day free trial
+                  First month free
                 </span>
               )
             )}
@@ -110,15 +110,15 @@ export function PlanCards({
               <span
                 className={cn("text-sm", featured ? "text-ink-muted" : "text-muted-foreground")}
               >
-                {id === "pro" ? "per month for 2 campuses" : "per month"}
+                {id === "pro" ? "per month for 2 schools" : "per month"}
               </span>
             </p>
             {id === "pro" && (
               <p
                 className={cn("mt-1 text-xs", featured ? "text-ink-muted" : "text-muted-foreground")}
               >
-                {formatNaira(entry.baseNaira)} main campus + {formatNaira(entry.campusNaira)} second
-                campus
+                {formatNaira(entry.baseNaira)} main school + {formatNaira(entry.campusNaira)} second
+                school
               </p>
             )}
             <p
@@ -130,7 +130,15 @@ export function PlanCards({
               <p
                 className={cn("mt-1 text-xs", featured ? "text-ink-muted" : "text-muted-foreground")}
               >
-                No free trial
+                No free month
+              </p>
+            )}
+            {plan.trial && (
+              <p
+                className={cn("mt-1 text-xs", featured ? "text-ink-muted" : "text-muted-foreground")}
+              >
+                {TRIAL_MONTHS === 1 ? "One month" : `${TRIAL_MONTHS} months`} free after your first
+                payment
               </p>
             )}
             <ul className="mt-5 flex-1 space-y-2 text-sm">

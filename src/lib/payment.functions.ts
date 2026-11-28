@@ -35,7 +35,7 @@ export const startCheckout = createServerFn({ method: "POST" })
     const reference = `gp_${crypto.randomUUID().replace(/-/g, "")}`;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     // The bill always follows what the school actually runs: one price for the
-    // plan, then each campus and bus past the allowance, the same numbers the
+    // plan, then each school and bus past the allowance, the same numbers the
     // pricing page shows.
     const [{ count: branchCount }, { count: busCount }] = await Promise.all([
       supabaseAdmin
@@ -52,12 +52,9 @@ export const startCheckout = createServerFn({ method: "POST" })
     const fleet = { campuses, buses };
     const plan = PLANS[data.plan];
     if (!planFits(data.plan, fleet)) {
-      if (campuses > plan.campuses)
+      if (plan.maxCampuses !== null && campuses > plan.maxCampuses)
         return {
-          error:
-            data.plan === "pro"
-              ? `One Pro subscription covers ${plan.campuses} campuses and your school runs ${campuses}. Please contact us to arrange more.`
-              : `Your school runs ${campuses} campuses, so ${plan.label} doesn't fit. Pro covers up to ${PLANS.pro.campuses}.`,
+          error: `You run ${campuses} schools, so ${plan.label} doesn't fit. Pro covers as many schools as you run.`,
         };
       return {
         error: `${plan.label} doesn't include school buses and your school has ${buses}. Choose Standard or Pro to keep the buses running.`,

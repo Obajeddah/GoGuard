@@ -9,6 +9,7 @@ import {
   PLANS,
   quote,
   TRIAL_DAYS,
+  TRIAL_MONTHS,
 } from "@/lib/billing";
 
 const signup = new Date("2026-11-01T09:00:00Z");
@@ -48,11 +49,21 @@ describe("Plan prices", () => {
   it("never charges Basic for buses it does not provide", () => {
     expect(quote("basic", { campuses: 1, buses: 5 }).totalNaira).toBe(10_500);
   });
-  it("offers the free trial only on Pro", () => {
+  it("offers the free month only on Pro", () => {
     expect(PLANS.basic.trial).toBe(false);
     expect(PLANS.standard.trial).toBe(false);
     expect(PLANS.pro.trial).toBe(true);
-    expect(TRIAL_DAYS).toBe(14);
+    expect(TRIAL_MONTHS).toBe(1);
+    expect(TRIAL_DAYS).toBe(30);
+  });
+  it("has no ceiling on Pro schools or buses", () => {
+    // Four schools and 7 buses: the main school, three extra schools and the
+    // two buses each of them brings, so only the schools are charged.
+    expect(planPriceNaira("pro", { campuses: 4, buses: 7 })).toBe(17_500 + 3 * 14_000);
+    // Four schools bring nine buses, so an eleventh is just another add-on.
+    expect(planPriceNaira("pro", { campuses: 4, buses: 11 })).toBe(
+      17_500 + 3 * 14_000 + 2 * 5_000,
+    );
   });
 });
 
@@ -100,9 +111,10 @@ describe("Which plans fit a school", () => {
     expect(planFits("standard", { campuses: 1, buses: 9 })).toBe(true);
     expect(planFits("standard", { campuses: 2, buses: 3 })).toBe(false);
   });
-  it("covers three campuses on one Pro subscription and no more", () => {
+  it("covers as many schools as a Pro office runs", () => {
     expect(planFits("pro", { campuses: 3, buses: 7 })).toBe(true);
-    expect(planFits("pro", { campuses: 4, buses: 7 })).toBe(false);
+    expect(planFits("pro", { campuses: 4, buses: 7 })).toBe(true);
+    expect(planFits("pro", { campuses: 12, buses: 30 })).toBe(true);
   });
 });
 
@@ -167,6 +179,20 @@ describe("Payment periods", () => {
   });
   it("starts Standard immediately, since it has no trial", () => {
     expect(nextPaidUntil(unpaid, "standard", at(3)).toISOString()).toBe("2026-12-04T09:00:00.000Z");
+  });
+  it("gives Pro one free month before the paid month starts", () => {
+    // No trial on file and nothing paid yet: the free month runs from today,
+    // then the paid month it bought runs for another month.
+    const fresh = { trial_ends_at: signup.toISOString(), paid_until: null };
+    expect(nextPaidUntil(fresh, "pro", at(3)).toISOString()).toBe("2027-01-04T09:00:00.000Z");
+  });
+  it("does not give a second free month to a Pro school that already paid", () => {
+    const paid = {
+      trial_ends_at: at(14).toISOString(),
+      paid_until: at(44).toISOString(),
+      plan: "pro",
+    };
+    expect(nextPaidUntil(paid, "pro", at(20)).toISOString()).toBe("2027-01-15T09:00:00.000Z");
   });
   it("extends the same plan from its active paid period", () => {
     expect(

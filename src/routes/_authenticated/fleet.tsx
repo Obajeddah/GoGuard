@@ -668,7 +668,7 @@ function Buses({ orgId, classes }: { orgId: string; classes: string[] }) {
           <div className="mt-3 rounded-xl bg-signal/15 p-3 text-sm">
             {state.status === "expired"
               ? "Your plan isn't running, so buses are paused until you pay."
-              : "Basic covers school administration only. Standard adds 3 buses on one campus; Pro adds campuses and buses together."}{" "}
+              : "Basic covers school administration only. Standard adds 3 buses on one school; Pro adds schools and buses together."}{" "}
             <Link to="/settings" hash="billing" className="font-medium underline">
               See plans
             </Link>

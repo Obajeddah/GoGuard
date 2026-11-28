@@ -1,7 +1,7 @@
-// Server-only: one reminder to the school office a few days before the Pro
-// trial ends. Nothing is charged automatically, so this email is the nudge.
+// Server-only: one reminder to the school office a few days before the Pro free
+// month ends. Nothing is charged automatically, so this email is the nudge.
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { formatNaira, PLANS, quote, TRIAL_DAYS, planOf } from "./billing";
+import { formatNaira, PLANS, quote, planOf } from "./billing";
 import { emailIndex } from "./contact-crypto.server";
 import { emailConfigured, sendEmail } from "./email.server";
 import { emailLayout, emailParagraph } from "./email-template";
@@ -55,19 +55,19 @@ export async function sendTrialReminders(siteUrl: string): Promise<{ sent: numbe
     if (already) continue;
 
     const daysLeft = Math.max(1, Math.ceil((new Date(org.trial_ends_at).getTime() - now.getTime()) / DAY));
-    const subject = `Your GoGuard Pro trial ends in ${daysLeft} ${daysLeft === 1 ? "day" : "days"}`;
+    const subject = `Your free GoGuard Pro month ends in ${daysLeft} ${daysLeft === 1 ? "day" : "days"}`;
     const body = [
       emailParagraph(
-        `${org.name}'s ${TRIAL_DAYS}-day Pro trial ends on ${dateOf(org.trial_ends_at)}. Nothing is charged automatically, so there is no surprise bill.`,
+        `${org.name}'s free Pro month ends on ${dateOf(org.trial_ends_at)}. Nothing is charged automatically, so there is no surprise bill.`,
       ),
       emailParagraph(
-        `To keep Pro after that, pay for one month from Settings. Your bill is worked out from your campuses and buses and shown before you pay: ${formatNaira(quote("pro").totalNaira)} a month for two campuses and ${quote("pro").includedBuses} buses, the smallest a Pro school can be. Everything you have set up stays as it is.`,
+        `To keep Pro after that, pay for one month from Settings. Your bill is worked out from your schools and buses and shown before you pay: ${formatNaira(quote("pro").totalNaira)} a month for two schools and ${quote("pro").includedBuses} buses, the smallest a Pro school can be. Everything you have set up stays as it is.`,
       ),
       emailParagraph(
-        "When the trial ends before payment, the gate keeps scanning and your records stay safe. Parent emails and phone alerts, bus management and extra campuses pause until the plan is paid.",
+        "When the free month ends before payment, the gate keeps scanning and your records stay safe. Parent emails and phone alerts, bus management and extra schools pause until the plan is paid.",
       ),
       emailParagraph(
-        `You can also move to Basic (${formatNaira(PLANS.basic.amountNaira)} a month, one campus, no buses) or Standard (${formatNaira(PLANS.standard.amountNaira)} a month with three buses).`,
+        `You can also move to Basic (${formatNaira(PLANS.basic.amountNaira)} a month, one school, no buses) or Standard (${formatNaira(PLANS.standard.amountNaira)} a month with three buses).`,
       ),
     ].join("");
 
@@ -75,11 +75,11 @@ export async function sendTrialReminders(siteUrl: string): Promise<{ sent: numbe
       await sendEmail({
         to: org.admin_email,
         subject,
-        text: `${org.name}'s GoGuard Pro trial ends on ${dateOf(org.trial_ends_at)} (${daysLeft} ${daysLeft === 1 ? "day" : "days"} left). Nothing is charged automatically. Pay from Settings to keep Pro: ${siteUrl.replace(/\/$/, "")}/settings`,
+        text: `${org.name}'s free GoGuard Pro month ends on ${dateOf(org.trial_ends_at)} (${daysLeft} ${daysLeft === 1 ? "day" : "days"} left). Nothing is charged automatically. Pay from Settings to keep Pro: ${siteUrl.replace(/\/$/, "")}/settings`,
         html: emailLayout({
           orgName: org.name,
-          preheader: `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left on your GoGuard Pro trial`,
-          label: "Trial ending",
+          preheader: `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left on your free GoGuard Pro month`,
+          label: "Free month ending",
           heading: subject,
           body,
           siteUrl,

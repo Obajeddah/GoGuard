@@ -64,9 +64,9 @@ export const Route = createFileRoute("/_authenticated/settings")({
  */
 const SECTIONS = [
   { id: "profile", label: "School profile", hint: "Name, classes, parent app" },
-  { id: "billing", label: "Billing", hint: "Plan, campuses, buses" },
+  { id: "billing", label: "Billing", hint: "Plan, schools, buses" },
   { id: "team", label: "Team", hint: "Gate and office accounts" },
-  { id: "security", label: "Security", hint: "Password, edit code, campuses" },
+  { id: "security", label: "Security", hint: "Password, edit code, schools" },
 ] as const;
 
 type SectionId = (typeof SECTIONS)[number]["id"];
@@ -99,7 +99,6 @@ function SettingsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold">Settings</h1>
-        <p className="text-muted-foreground">Pick a category to change what you need.</p>
       </div>
 
       <nav aria-label="Settings categories" className="flex gap-2 overflow-x-auto pb-1">
@@ -562,12 +561,12 @@ function TransportStatus({ org }: { org: NonNullable<Me["org"]> }) {
   const state = billingState(org);
   const text =
     state.status === "trial"
-      ? `Buses and extra campuses are on during your Pro trial, until ${format(new Date(org.trial_ends_at), "d MMMM yyyy")}.`
+      ? `Buses and extra schools are on during your free month, until ${format(new Date(org.trial_ends_at), "d MMMM yyyy")}.`
       : state.transportActive && org.paid_until
         ? `Transport is on until ${format(new Date(org.paid_until), "d MMMM yyyy")}.`
         : state.status === "expired"
-          ? "Pay to bring buses, extra campuses and parent alerts back."
-          : "Basic doesn't include school buses. Standard covers 3 buses on one campus.";
+          ? "Pay to bring buses, extra schools and parent alerts back."
+          : "Basic doesn't include school buses. Standard covers 3 buses on one school.";
   return (
     <div className="mt-4 flex flex-wrap items-center gap-3">
       <p
@@ -610,7 +609,7 @@ function Billing() {
         supabase.from("branches").select("id", { count: "exact", head: true }).eq("org_id", org.id),
         supabase.from("buses").select("id", { count: "exact", head: true }).eq("org_id", org.id),
       ]);
-      if (campuses.error || buses.error) throw new Error("Couldn't count your campuses and buses.");
+      if (campuses.error || buses.error) throw new Error("Couldn't count your schools and buses.");
       return { campuses: Math.max(1, campuses.count ?? 1), buses: buses.count ?? 0 };
     },
   });
@@ -635,8 +634,12 @@ function Billing() {
     state.status === "active"
       ? `Your ${PLANS[state.effectivePlan].label} subscription is active until ${format(new Date(org.paid_until!), "d MMMM yyyy")}.`
       : state.status === "trial"
-        ? `Your Pro free trial ends on ${format(new Date(org.trial_ends_at), "d MMMM yyyy")} (${state.daysLeft} ${state.daysLeft === 1 ? "day" : "days"} left). Nothing is charged automatically, and paying now keeps every trial day you have left.`
-        : "Your plan isn't running. Parent emails, alerts, downloads, buses and extra campuses are paused until you pay. Scan at the gate as normal.";
+        ? `Your free month runs until ${format(new Date(org.trial_ends_at), "d MMMM yyyy")} (${state.daysLeft} ${state.daysLeft === 1 ? "day" : "days"} left).${
+            org.paid_until && new Date(org.paid_until) > new Date(org.trial_ends_at)
+              ? ` Your paid month then runs until ${format(new Date(org.paid_until), "d MMMM yyyy")}, with nothing to pay now.`
+              : ""
+          }`
+        : "Your plan isn't running. Parent emails, alerts, downloads, buses and extra schools are paused until you pay. Scan at the gate as normal.";
   return (
     <section id="billing" className="scroll-mt-24 space-y-4">
       <div>
@@ -654,8 +657,8 @@ function Billing() {
         <p className="font-display text-lg font-bold">What your school costs</p>
         <p className="mt-1 text-sm text-muted-foreground">
           {fleet.data
-            ? `${fleet.data.campuses} ${fleet.data.campuses === 1 ? "campus" : "campuses"} and ${fleet.data.buses} ${fleet.data.buses === 1 ? "bus" : "buses"} on ${PLANS[state.effectivePlan].label}.`
-            : "Counting your campuses and buses…"}
+            ? `${fleet.data.campuses} ${fleet.data.campuses === 1 ? "school" : "schools"} and ${fleet.data.buses} ${fleet.data.buses === 1 ? "bus" : "buses"} on ${PLANS[state.effectivePlan].label}.`
+            : "Counting your schools and buses…"}
         </p>
         <dl className="mt-4 max-w-md space-y-1.5 text-sm">
           <div className="flex justify-between gap-4">
@@ -665,7 +668,7 @@ function Billing() {
           {current.extraCampuses > 0 && (
             <div className="flex justify-between gap-4">
               <dt>
-                {current.extraCampuses} extra {current.extraCampuses === 1 ? "campus" : "campuses"}
+                {current.extraCampuses} extra {current.extraCampuses === 1 ? "school" : "schools"}
               </dt>
               <dd className="font-medium">{formatNaira(current.campusNaira)}</dd>
             </div>
@@ -685,16 +688,18 @@ function Billing() {
         </dl>
         <p className="mt-3 text-sm text-muted-foreground">
           {PLANS[state.effectivePlan].label} includes {current.includedBuses}{" "}
-          {current.includedBuses === 1 ? "bus" : "buses"} on {current.includedCampuses}{" "}
-          {current.includedCampuses === 1 ? "campus" : "campuses"}. Each bus beyond that is{" "}
-          {formatNaira(EXTRA_BUS_NAIRA)} a month, and each campus beyond that{" "}
-          {formatNaira(EXTRA_CAMPUS_NAIRA)} a month on Pro.
+          {current.includedBuses === 1 ? "bus" : "buses"} on your main school. Each bus beyond that
+          is {formatNaira(EXTRA_BUS_NAIRA)} a month
+          {state.effectivePlan === "pro"
+            ? `, and each school beyond your main one is ${formatNaira(EXTRA_CAMPUS_NAIRA)} a month`
+            : ""}
+          .
         </p>
         {state.effectivePlan === "pro" && fleet.data && fleet.data.campuses < MIN_PRO_CAMPUSES && (
           <p className="mt-3 rounded-xl bg-signal/15 p-3 text-sm">
-            Pro is for two campuses or more, so this bill already covers a second campus. Add it
+            Pro is for two schools or more, so this bill already covers a second school. Add it
             under Security, then add its pupils and buses as usual. Moving up from Standard is the
-            same payment: nothing extra to pay for the campus you have just opened.
+            same payment: nothing extra to pay for the school you have just opened.
           </p>
         )}
       </div>
@@ -720,7 +725,8 @@ function Billing() {
         }}
       />
       <p className="text-sm text-muted-foreground">
-        Card, bank transfer or USSD, through Paystack. Each payment covers one month.
+        Card, bank transfer or USSD, through Paystack. Each payment covers one month, and Pro's
+        first payment comes with a free month before billing starts.
       </p>
     </section>
   );

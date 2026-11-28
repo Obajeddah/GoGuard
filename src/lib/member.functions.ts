@@ -171,3 +171,80 @@ export const updateMemberDetails = createServerFn({ method: "POST" })
     if (rpcError) throw new Error(rpcError.message);
     return result as string;
   });
+
+/**
+ * Checks the school's 4-digit edit code without changing anything, so the
+ * office can reveal a guardian's pass on screen after typing the same code.
+ */
+export const checkEditCode = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z.object({ pin: z.string().regex(/^\d{4}$/, "Enter the 4-digit edit code") }).parse(input),
+  )
+  .handler(async ({ data, context }): Promise<string> => {
+    const { requireAdmin } = await import("./staff-guard.server");
+    const admin = await requireAdmin(context.supabase, context.userId, context.claims);
+    const { checkEditPin } = await import("./edit-pin.server");
+    return checkEditPin(admin.orgId, data.pin);
+  });
+
+/**
+ * Removes a student and every guardian pass with them. The edit code is checked
+ * first, so a signed-in browser left open cannot delete records on its own.
+ */
+export const removeMember = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z
+      .object({
+        memberId: z.string().uuid(),
+        pin: z.string().regex(/^\d{4}$/, "Enter the 4-digit edit code"),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { requireAdmin, assertBranch } = await import("./staff-guard.server");
+    const admin = await requireAdmin(context.supabase, context.userId, context.claims);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: member } = await supabaseAdmin
+      .from("members")
+      .select("id, org_id, branch_id")
+      .eq("id", data.memberId)
+      .maybeSingle();
+    if (!member || member.org_id !== admin.orgId) throw new Error("Student not found.");
+    assertBranch(admin, member);
+    const { requireEditPin } = await import("./edit-pin.server");
+    await requireEditPin(admin.orgId, data.pin);
+    const { error } = await supabaseAdmin.from("members").delete().eq("id", member.id);
+    if (error) throw new Error("We couldn't remove this student. Please try again.");
+    return "ok";
+  });
+
+/** Removes one guardian's pass. The edit code is checked first, as for students. */
+export const removeGuardian = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z
+      .object({
+        guardianId: z.string().uuid(),
+        pin: z.string().regex(/^\d{4}$/, "Enter the 4-digit edit code"),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { requireAdmin, assertBranch } = await import("./staff-guard.server");
+    const admin = await requireAdmin(context.supabase, context.userId, context.claims);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: guardian } = await supabaseAdmin
+      .from("guardians")
+      .select("id, org_id, branch_id")
+      .eq("id", data.guardianId)
+      .maybeSingle();
+    if (!guardian || guardian.org_id !== admin.orgId) throw new Error("Guardian not found.");
+    assertBranch(admin, { id: guardian.branch_id ?? "", org_id: guardian.org_id });
+    const { requireEditPin } = await import("./edit-pin.server");
+    await requireEditPin(admin.orgId, data.pin);
+    const { error } = await supabaseAdmin.from("guardians").delete().eq("id", guardian.id);
+    if (error) throw new Error("We couldn't remove this guardian. Please try again.");
+    return "ok";
+  });

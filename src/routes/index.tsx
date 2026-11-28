@@ -12,14 +12,7 @@ import {
 
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
-import {
-  EXTRA_BUS_NAIRA,
-  EXTRA_CAMPUS_NAIRA,
-  formatNaira,
-  PLANS,
-  quote,
-  TRIAL_DAYS,
-} from "@/lib/billing";
+import { EXTRA_BUS_NAIRA, EXTRA_CAMPUS_NAIRA, formatNaira, PLANS, quote } from "@/lib/billing";
 import {
   Accordion,
   AccordionContent,
@@ -74,15 +67,15 @@ const FAQS = [
   },
   {
     question: "What does each plan cost?",
-    answer: `Basic is ${formatNaira(PLANS.basic.amountNaira)} a month for one campus with no school buses. Standard is ${formatNaira(PLANS.standard.amountNaira)} a month for one campus with ${PLANS.standard.mainBuses} buses. Pro is for schools with two or three campuses: ${formatNaira(PLANS.pro.amountNaira)} for your main campus and ${formatNaira(EXTRA_CAMPUS_NAIRA)} for each extra campus, so it starts at ${formatNaira(quote("pro").totalNaira)} a month for two campuses with ${quote("pro").includedBuses} buses.`,
+    answer: `Basic is ${formatNaira(PLANS.basic.amountNaira)} a month for one school with no school buses. Standard is ${formatNaira(PLANS.standard.amountNaira)} a month for one school with ${PLANS.standard.mainBuses} buses. Pro is for two schools or more: ${formatNaira(PLANS.pro.amountNaira)} for your main school and ${formatNaira(EXTRA_CAMPUS_NAIRA)} for each extra school, so it starts at ${formatNaira(quote("pro").totalNaira)} a month for two schools with ${quote("pro").includedBuses} buses.`,
   },
   {
-    question: "Which plan includes the free trial?",
-    answer: `Pro only. Pro is free for ${TRIAL_DAYS} days, and you see the end date in the app the whole time. Nothing is charged automatically when the trial ends. Basic and Standard start when you pay.`,
+    question: "How does the free month work?",
+    answer: `Pro only. Your first month is free, and it starts after your first payment: billing only starts the month after. Basic and Standard start when you pay, with no free month.`,
   },
   {
-    question: "Can we add more campuses or buses?",
-    answer: `Yes, on the plans that allow it. Standard and Pro each include ${PLANS.standard.mainBuses} buses on the main campus, and each extra campus on Pro costs ${formatNaira(EXTRA_CAMPUS_NAIRA)} a month and brings 2 buses with it. Any bus beyond your allowance is ${formatNaira(EXTRA_BUS_NAIRA)} a month, on Standard and on Pro. Basic does not include buses, so a school that runs buses needs Standard or Pro.`,
+    question: "Can we add more schools or buses?",
+    answer: `Yes, on the plans that allow it. Standard and Pro each include ${PLANS.standard.mainBuses} buses on the main school, and each extra school on Pro costs ${formatNaira(EXTRA_CAMPUS_NAIRA)} a month and brings 2 buses with it. Any bus beyond your allowance is ${formatNaira(EXTRA_BUS_NAIRA)} a month, on Standard and on Pro. Pro has no limit on schools or buses: you pay for what you run. Basic does not include buses, so a school that runs buses needs Standard or Pro.`,
   },
   {
     question: "How is attendance recorded?",
@@ -92,12 +85,12 @@ const FAQS = [
   {
     question: "What happens if our plan is not paid?",
     answer:
-      "The gate keeps scanning and all your records stay safe. Parent emails and phone alerts, spreadsheet downloads, bus management and extra campuses pause until the plan is paid.",
+      "The gate keeps scanning and all your records stay safe. Parent emails and phone alerts, spreadsheet downloads, bus management and extra schools pause until the plan is paid.",
   },
   {
     question: "How can our school pay?",
     answer:
-      "Pay monthly through Paystack using a card, bank transfer or USSD. The amount is worked out from your plan, your campuses and your buses, and you see it in Settings before you pay. Each payment covers one month.",
+      "Pay monthly through Paystack using a card, bank transfer or USSD. The amount is worked out from your plan, your schools and your buses, and you see it in Settings before you pay. Each payment covers one month, and Pro's first payment comes with a free month.",
   },
 ];
 
@@ -192,8 +185,8 @@ function Landing() {
               </Button>
             </div>
             <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
-              <CheckCircle2 className="size-4 text-checkin" /> {TRIAL_DAYS}-day free trial on Pro,
-              with no payment to start.
+              <CheckCircle2 className="size-4 text-checkin" /> First month free on Pro, after your
+              first payment.
             </p>
           </div>
 
