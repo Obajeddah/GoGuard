@@ -165,6 +165,8 @@ create table if not exists public.financial_snapshots (
 create index if not exists financial_snapshots_month_idx on public.financial_snapshots (month);
 
 -- 9. Access helpers.
+--    Compared as text so this file also runs cleanly in a database where the
+--    new enum value was added by this same script.
 create or replace function public.is_super_admin(_user_id uuid)
 returns boolean
 language sql
@@ -174,7 +176,7 @@ set search_path = public
 as $$
   select exists (
     select 1 from public.user_roles
-    where user_id = _user_id and role = 'super_admin'
+    where user_id = _user_id and role::text = 'super_admin'
   )
 $$;
 revoke execute on function public.is_super_admin(uuid) from public, anon;
@@ -209,7 +211,9 @@ create policy "School admins see own usage" on public.usage_months
   for select to authenticated
   using (org_id = public.get_user_org_id(auth.uid()) and public.has_role(auth.uid(), 'admin'));
 
--- Publish prices read-only to signed-in users for the pricing page.
+-- Published prices are read by the public pricing page, so the public role
+-- must be able to reach the schema and read the two price tables.
+grant usage on schema public to anon, authenticated;
 grant select on public.pricing_tiers to anon, authenticated;
 grant select on public.pricing_settings to anon, authenticated;
 grant select on public.org_subscriptions to authenticated;
@@ -223,27 +227,30 @@ grant all on public.expenses to service_role;
 grant all on public.financial_snapshots to service_role;
 
 -- 11. Proposed launch prices. `on conflict do nothing` keeps any price an
---     administrator has already changed.
+--     administrator has already changed, and it also tolerates price rows left
+--     behind by an earlier run, whatever their id was.
+--     The id is unique per plan and band: the same band is priced once for
+--     each plan, so the id carries the plan name.
 insert into public.pricing_tiers (id, plan, min_pupils, max_pupils, label, amount_naira) values
-  ('pupils-1-100',   'basic',    1,  100, '1–100 pupils',    8500),
-  ('pupils-101-200', 'basic',  101,  200, '101–200 pupils', 10500),
-  ('pupils-201-300', 'basic',  201,  300, '201–300 pupils', 13500),
-  ('pupils-301-500', 'basic',  301,  500, '301–500 pupils', 17500),
-  ('pupils-501-750', 'basic',  501,  750, '501–750 pupils', 22500),
-  ('pupils-751-1000','basic',  751, 1000, '751–1,000 pupils',27500),
-  ('pupils-1-100',   'standard', 1,  100, '1–100 pupils',   17500),
-  ('pupils-101-200', 'standard',101,  200, '101–200 pupils', 20000),
-  ('pupils-201-300', 'standard',201,  300, '201–300 pupils', 22500),
-  ('pupils-301-500', 'standard',301,  500, '301–500 pupils', 27500),
-  ('pupils-501-750', 'standard',501,  750, '501–750 pupils', 35000),
-  ('pupils-751-1000','standard',751, 1000, '751–1,000 pupils',45000),
-  ('pupils-1-100',   'pro',      1,  100, '1–100 pupils',   17500),
-  ('pupils-101-200', 'pro',    101,  200, '101–200 pupils', 20000),
-  ('pupils-201-300', 'pro',    201,  300, '201–300 pupils', 22500),
-  ('pupils-301-500', 'pro',    301,  500, '301–500 pupils', 27500),
-  ('pupils-501-750', 'pro',    501,  750, '501–750 pupils', 35000),
-  ('pupils-751-1000','pro',    751, 1000, '751–1,000 pupils',45000)
-on conflict (plan, min_pupils) do nothing;
+  ('basic-1-100',       'basic',    1,  100, '1–100 pupils',    8500),
+  ('basic-101-200',     'basic',  101,  200, '101–200 pupils', 10500),
+  ('basic-201-300',     'basic',  201,  300, '201–300 pupils', 13500),
+  ('basic-301-500',     'basic',  301,  500, '301–500 pupils', 17500),
+  ('basic-501-750',     'basic',  501,  750, '501–750 pupils', 22500),
+  ('basic-751-1000',    'basic',  751, 1000, '751–1,000 pupils',27500),
+  ('standard-1-100',    'standard', 1,  100, '1–100 pupils',   17500),
+  ('standard-101-200',  'standard',101,  200, '101–200 pupils', 20000),
+  ('standard-201-300',  'standard',201,  300, '201–300 pupils', 22500),
+  ('standard-301-500',  'standard',301,  500, '301–500 pupils', 27500),
+  ('standard-501-750',  'standard',501,  750, '501–750 pupils', 35000),
+  ('standard-751-1000', 'standard',751, 1000, '751–1,000 pupils',45000),
+  ('pro-1-100',         'pro',      1,  100, '1–100 pupils',   17500),
+  ('pro-101-200',       'pro',    101,  200, '101–200 pupils', 20000),
+  ('pro-201-300',       'pro',    201,  300, '201–300 pupils', 22500),
+  ('pro-301-500',       'pro',    301,  500, '301–500 pupils', 27500),
+  ('pro-501-750',       'pro',    501,  750, '501–750 pupils', 35000),
+  ('pro-751-1000',      'pro',    751, 1000, '751–1,000 pupils',45000)
+on conflict do nothing;
 
 insert into public.pricing_settings (key, value) values
   ('extras', '{"includedBuses":{"basic":0,"standard":3,"pro":3},"extraBusNaira":5000,"extraSchoolNaira":14000,"extraSchoolBuses":2,"overagePupilNaira":0,"termlyMonths":3,"termlyDiscountPercent":0,"graceDays":14,"trialDays":30,"currency":"NGN"}'::jsonb),
@@ -317,3 +324,7 @@ begin
 end; $$;
 revoke all on function public.settle_paystack_payment(text, integer, text) from public, anon, authenticated;
 grant execute on function public.settle_paystack_payment(text, integer, text) to service_role;
+
+-- 14. Make the new tables visible to the API immediately, so the public
+--     pricing page reads the real prices instead of waiting for a reload.
+notify pgrst, 'reload schema';

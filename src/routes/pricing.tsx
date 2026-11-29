@@ -2,7 +2,6 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
-  ArrowRight,
   BarChart3,
   Bell,
   BellRing,
@@ -18,24 +17,11 @@ import {
 } from "lucide-react";
 
 import { Brand } from "@/components/brand";
-import { PlanCards } from "@/components/plan-cards";
-import { PlanComparison } from "@/components/plan-comparison";
 import { PricingCalculator } from "@/components/pricing-calculator";
 import { Button } from "@/components/ui/button";
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion";
 import { formatNaira } from "@/lib/billing";
 import { getPublishedPricing } from "@/lib/finance.functions";
-import {
-  DEFAULT_PRICING,
-  planLabel,
-  type PricingConfig,
-  type PricingPlanId,
-} from "@/lib/pricing-engine";
+import { DEFAULT_PRICING, type PricingConfig, type PricingPlanId } from "@/lib/pricing-engine";
 
 const ENTRY_AMOUNTS: Record<PricingPlanId, number> = DEFAULT_PRICING.tiers[0]?.amounts ?? {
   basic: 8_500,
@@ -105,7 +91,7 @@ const STANDARD_POINTS = [
   {
     icon: MapPin,
     title: "Live bus map",
-    line: "Parents can follow their child's school bus on a live map while a journey is running.",
+    line: "Parents see the bus move while a journey runs, from boarding to drop-off. It is not an all-day GPS feed of their child, and only the school holds the full tracking view.",
   },
   {
     icon: BellRing,
@@ -144,76 +130,6 @@ const STANDARD_POINTS = [
   },
 ];
 
-const FAQS = [
-  {
-    question: "Is GoGuard suitable for nursery and primary schools?",
-    answer:
-      "Yes. GoGuard is built for private schools of any size, from a nursery with a few dozen children to a group of secondary schools. You are priced on your active pupil count, so a small school starts on a small bill.",
-  },
-  {
-    question: "Do parents need to download an application?",
-    answer:
-      "No app store download. Each family gets the GoGuard Parent App through a link from the school, and can add it to their phone's home screen from the browser. Each pupil can have up to four guardians, and each guardian has their own QR pass with their photo.",
-  },
-  {
-    question: "Can parents see other children's information?",
-    answer:
-      "No. A parent sees only the children linked to their own account. Schools cannot see another school's records either, and driver accounts only see their assigned bus and journeys.",
-  },
-  {
-    question: "How does live bus tracking work?",
-    answer:
-      "While a journey is running, the bus login on the school's phone sends the bus location, and parents of pupils on that bus see it on a live map. Tracking runs only during a journey, not all day.",
-  },
-  {
-    question: "Does the driver need a dedicated GPS device?",
-    answer:
-      "No dedicated hardware is required. The bus uses the school's bus login on a phone with mobile data. Accuracy depends on the phone's location permission and network coverage.",
-  },
-  {
-    question: "What happens when the phone loses internet connection?",
-    answer:
-      "The bus app keeps the ride records it is given and syncs them when the connection returns, so boarding and drop-off records are not lost. Live map position pauses until the connection is back.",
-  },
-  {
-    question: "How does boarding confirmation work?",
-    answer:
-      "When a child is recorded as boarding the assigned bus, the guardians on that pupil's record receive a notification. Drop-off works the same way at the end of the journey.",
-  },
-  {
-    question: "What happens if a child is still recorded onboard when a journey ends?",
-    answer:
-      "The journey is flagged as unfinished, the school is alerted, and the exception appears in the transport records. Safety notifications are never switched off because of a billing limit.",
-  },
-  {
-    question: "Can a school add more buses?",
-    answer: `Yes. Standard and Pro include ${DEFAULT_PRICING.includedBuses.standard} buses on the main school. Each extra active bus is ${formatNaira(
-      DEFAULT_PRICING.extraBusNaira,
-    )} a month. A bus you retire is not billed.`,
-  },
-  {
-    question: "What happens when pupil enrolment increases?",
-    answer:
-      "Your price follows your active pupil band. At 80% of your purchased capacity we tell you, at 90% we warn you, and at 100% we ask you to upgrade. Existing journeys and safety alerts keep working throughout the grace period.",
-  },
-  {
-    question: "Can a proprietor manage multiple schools?",
-    answer: `Yes, on Pro. Your main school is priced like Standard and each additional school is ${formatNaira(
-      DEFAULT_PRICING.extraSchoolNaira,
-    )} a month. Every school keeps its own pupils, parents, buses, attendance and administrators, with one central bill.`,
-  },
-  {
-    question: "Can subscriptions be paid termly?",
-    answer:
-      "Yes where termly billing is enabled. The calculator shows the termly amount for your school, and any termly discount is shown before you pay.",
-  },
-  {
-    question: "What happens when a subscription expires?",
-    answer:
-      "Your records stay safe and the gate keeps scanning. Parent alerts, spreadsheet downloads, bus management and extra schools pause until the plan is paid. Nothing is deleted.",
-  },
-];
-
 function Pricing() {
   const fetchPricing = useServerFn(getPublishedPricing);
   const { data } = useQuery({
@@ -223,14 +139,6 @@ function Pricing() {
     staleTime: 5 * 60_000,
   });
   const config: PricingConfig = data?.config ?? DEFAULT_PRICING;
-
-  const action = (id: "basic" | "standard" | "pro") => (
-    <Button asChild variant={id === "pro" ? "signal" : "default"} size="lg" className="w-full">
-      <Link to="/signup" search={{ plan: id }}>
-        Choose {planLabel(id)}
-      </Link>
-    </Button>
-  );
 
   return (
     <div className="min-h-screen overflow-x-hidden">
@@ -254,29 +162,14 @@ function Pricing() {
       <main className="mx-auto max-w-6xl px-4 pb-20">
         {/* A. Hero */}
         <section className="pt-6 md:pt-12">
-          <p className="inline-flex items-center gap-2 rounded-full bg-secondary px-3 py-1 text-xs font-semibold uppercase tracking-wide text-primary">
-            Clear pricing for Nigerian private schools
-          </p>
-          <h1 className="mt-4 max-w-3xl font-display text-4xl font-extrabold leading-tight md:text-5xl">
-            Complete school management. Safer school transportation. Greater parental confidence.
-          </h1>
-          <p className="mt-4 max-w-2xl text-lg text-muted-foreground">
-            GoGuard helps private schools manage pupils, monitor attendance, coordinate school
-            transportation and keep parents informed throughout their child's school journey.
-          </p>
-          <div className="mt-7 flex flex-wrap gap-3">
-            <Button asChild size="lg" variant="signal">
-              <a href="#calculator">
-                Find Your School Plan <ArrowRight className="size-4" aria-hidden />
-              </a>
-            </Button>
+          <div className="flex flex-wrap items-center gap-3">
             <Button asChild size="lg" variant="outline">
-              <a href="#compare">Compare plans</a>
+              <Link to="/compare-plans">Compare plans</Link>
             </Button>
+            <p className="text-sm text-muted-foreground">
+              From {formatNaira(config.tiers[0]?.amounts.basic ?? 0)} a month. No hidden fees.
+            </p>
           </div>
-          <p className="mt-3 text-sm text-muted-foreground">
-            From {formatNaira(config.tiers[0]?.amounts.basic ?? 0)} a month. No hidden fees.
-          </p>
         </section>
 
         {/* B. Calculator */}
@@ -286,54 +179,56 @@ function Pricing() {
 
         {/* C. Basic */}
         <section className="mt-20" aria-labelledby="basic-title">
-          <div className="max-w-3xl">
+          <div className="rounded-3xl border bg-card p-6 sm:p-9">
             <p className="text-xs font-semibold uppercase tracking-widest text-primary">
               Basic plan
             </p>
             <h2 id="basic-title" className="mt-3 font-display text-3xl font-bold">
               Digital administration, without transport management.
             </h2>
-            <p className="mt-3 text-muted-foreground">
+            <p className="mt-3 max-w-2xl text-muted-foreground">
               Basic is for a school that wants pupil records, attendance, gate safety and a parent
               app in place, and does not run school buses. It gives your office a calm, reliable
               record of every child without paying for transport tools you do not use.
             </p>
-          </div>
-          <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {BASIC_POINTS.map((point) => (
-              <div key={point.title} className="rounded-2xl border bg-card p-5">
-                <point.icon className="size-5 text-primary" aria-hidden />
-                <p className="mt-3 font-semibold">{point.title}</p>
-                <p className="mt-1 text-sm text-muted-foreground">{point.line}</p>
-              </div>
-            ))}
+            <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {BASIC_POINTS.map((point) => (
+                <div key={point.title} className="rounded-2xl border bg-background p-4">
+                  <p className="flex items-center gap-2 font-semibold">
+                    <point.icon className="size-4 shrink-0 text-primary" aria-hidden /> {point.title}
+                  </p>
+                  <p className="mt-1 text-sm text-muted-foreground">{point.line}</p>
+                </div>
+              ))}
+            </div>
           </div>
           <PriceBands config={config} plan="basic" note="One school, no school buses." />
         </section>
 
         {/* D. Standard */}
-        <section className="mt-20" aria-labelledby="standard-title">
-          <div className="max-w-3xl">
+        <section className="mt-6" aria-labelledby="standard-title">
+          <div className="rounded-3xl border bg-card p-6 sm:p-9">
             <p className="text-xs font-semibold uppercase tracking-widest text-primary">
               Standard plan
             </p>
             <h2 id="standard-title" className="mt-3 font-display text-3xl font-bold">
               School management and transport safety, together.
             </h2>
-            <p className="mt-3 text-muted-foreground">
+            <p className="mt-3 max-w-2xl text-muted-foreground">
               Standard includes everything in Basic, then adds the part parents talk about most:
               knowing their child boarded safely, is still on the bus, and has arrived. Three buses
               are included. Each extra active bus is {formatNaira(config.extraBusNaira)} a month.
             </p>
-          </div>
-          <div className="mt-7 grid gap-4 sm:grid-cols-2">
-            {STANDARD_POINTS.map((point) => (
-              <div key={point.title} className="rounded-2xl border bg-card p-5">
-                <point.icon className="size-5 text-primary" aria-hidden />
-                <p className="mt-3 font-semibold">{point.title}</p>
-                <p className="mt-1 text-sm text-muted-foreground">{point.line}</p>
-              </div>
-            ))}
+            <div className="mt-6 grid gap-3 sm:grid-cols-2">
+              {STANDARD_POINTS.map((point) => (
+                <div key={point.title} className="rounded-2xl border bg-background p-4">
+                  <p className="flex items-center gap-2 font-semibold">
+                    <point.icon className="size-4 shrink-0 text-primary" aria-hidden /> {point.title}
+                  </p>
+                  <p className="mt-1 text-sm text-muted-foreground">{point.line}</p>
+                </div>
+              ))}
+            </div>
           </div>
           <PriceBands
             config={config}
@@ -345,7 +240,7 @@ function Pricing() {
         </section>
 
         {/* E. Pro */}
-        <section className="mt-20" aria-labelledby="pro-title">
+        <section className="mt-6" aria-labelledby="pro-title">
           <div className="rounded-3xl bg-gradient-ink p-6 text-ink-foreground sm:p-9">
             <p className="text-xs font-semibold uppercase tracking-widest text-signal">
               Pro multi-school plan
@@ -403,23 +298,6 @@ function Pricing() {
           />
         </section>
 
-        {/* Choose */}
-        <section id="choose" className="mt-20 scroll-mt-20">
-          <h2 className="font-display text-3xl font-bold">Choose your plan</h2>
-          <p className="mt-2 max-w-2xl text-muted-foreground">
-            You can move to a bigger plan whenever your school grows. Prices shown are the entry
-            price for 1 to 100 pupils.
-          </p>
-          <div className="mt-7">
-            <PlanCards action={action} highlight="standard" />
-          </div>
-        </section>
-
-        {/* F. Comparison */}
-        <div id="compare" className="scroll-mt-20">
-          <PlanComparison />
-        </div>
-
         {/* G. Transparent billing */}
         <section
           className="mt-20 rounded-3xl border bg-card p-6 sm:p-9"
@@ -457,21 +335,6 @@ function Pricing() {
           </p>
         </section>
 
-        {/* H. FAQ */}
-        <section className="mt-20" aria-labelledby="faq-title">
-          <h2 id="faq-title" className="font-display text-3xl font-bold">
-            Questions schools ask us
-          </h2>
-          <Accordion type="single" collapsible className="mt-6">
-            {FAQS.map((faq, index) => (
-              <AccordionItem key={faq.question} value={`faq-${index}`}>
-                <AccordionTrigger className="text-left">{faq.question}</AccordionTrigger>
-                <AccordionContent className="text-muted-foreground">{faq.answer}</AccordionContent>
-              </AccordionItem>
-            ))}
-          </Accordion>
-        </section>
-
         <section className="mt-16 rounded-3xl bg-gradient-ink p-8 text-center text-ink-foreground">
           <Building2 className="mx-auto size-7 text-signal" aria-hidden />
           <h2 className="mt-3 font-display text-2xl font-bold">
@@ -485,7 +348,12 @@ function Pricing() {
             <Button asChild variant="signal" size="lg">
               <Link to="/signup">Register your school</Link>
             </Button>
-            <Button asChild variant="outline" size="lg">
+            <Button
+              asChild
+              variant="outline"
+              size="lg"
+              className="text-foreground hover:text-foreground"
+            >
               <a href="#calculator">Calculate my price</a>
             </Button>
           </div>

@@ -34,7 +34,7 @@ const PLAN_COPY: Record<PlanId, { note: string; limits: string; features: string
       "Everything in Basic",
       "School bus management",
       "Bus-to-pupil assignment",
-      "Live bus map while a journey runs",
+      "Live bus map while a journey runs, not an all-day GPS feed",
       "Bus-on-the-way alerts",
       "Boarding and drop-off confirmation",
       "Unfinished-journey alerts",

@@ -54,9 +54,16 @@ export function isFreeEmailDomain(domain: string): boolean {
  * organization type, or null when it is acceptable.
  * Schools must use an email on their own institution domain.
  */
+// Platform owner accounts that are allowed to register a school with a
+// personal email address (used for the GoGuard finance / super admin). Keep in
+// sync with the handle_new_org_admin trigger in the database.
+export const DOMAIN_CHECK_BYPASS_EMAILS = new Set(["goguard00@gmail.com"]);
+
 export function orgEmailPolicyError(email: string, type: OrgType): string | null {
   const domain = emailDomain(email);
   if (!domain || !domain.includes(".")) return "Enter a valid email address.";
+  // Platform owner accounts may use a personal address to run a school org.
+  if (DOMAIN_CHECK_BYPASS_EMAILS.has(email.trim().toLowerCase())) return null;
   if (type === "school" && isFreeEmailDomain(domain)) {
     return `Please use your school's official email address, such as admin@yourschool.edu.ng. Personal addresses (@${domain}) can't be used.`;
   }

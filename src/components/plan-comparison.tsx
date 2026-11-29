@@ -88,7 +88,10 @@ const ROWS: { group: string; rows: { label: string; values: [Value, Value, Value
     rows: [
       { label: "School bus management", values: [false, true, true] },
       { label: "Bus-to-pupil assignment", values: [false, true, true] },
-      { label: "Live bus map", values: [false, true, true] },
+      {
+        label: "Live bus map (while a journey runs, not an all-day GPS feed)",
+        values: [false, true, true],
+      },
       { label: "Bus-on-the-way alerts", values: [false, true, true] },
       { label: "Boarding confirmation", values: [false, true, true] },
       { label: "Onboard visibility", values: [false, true, true] },
