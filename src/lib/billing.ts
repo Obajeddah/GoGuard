@@ -1,13 +1,21 @@
 import { addMonths } from "date-fns";
 
+import {
+  DEFAULT_PRICING,
+  quoteSubscription,
+  tierFor,
+  type PricingPlanId,
+  type SubscriptionQuote,
+} from "@/lib/pricing-engine";
+
 /**
  * GoGuard subscription rules for schools, in naira, billed monthly.
  *
  * The whole billing model lives here so the pricing page, the signup form, the
  * school's own invoice and the Paystack checkout all read the same numbers.
  *
- *   Basic     10,500  1 school, no buses
- *   Standard  17,500  1 school, 3 buses
+ *   Basic      8,500  1 school, no buses (1–100 pupils, then bands)
+ *   Standard  17,500  1 school, 3 buses (1–100 pupils, then bands)
  *   Pro       17,500  for the main school, 3 buses, plus 14,000 for the first
  *                     extra school, so a Pro school starts at 31,500 for two
  *                     schools. No limit on schools or buses: every one beyond
@@ -36,9 +44,17 @@ export const CAMPUS_BUSES = 2;
  */
 export const MIN_PRO_CAMPUSES = 2;
 /** Monthly price of one bus above the plan's allowance. */
-export const EXTRA_BUS_NAIRA = 5_000;
+export const EXTRA_BUS_NAIRA = DEFAULT_PRICING.extraBusNaira;
 /** Monthly price of one school above Pro's main school. */
-export const EXTRA_CAMPUS_NAIRA = 14_000;
+export const EXTRA_CAMPUS_NAIRA = DEFAULT_PRICING.extraSchoolNaira;
+/** Buses each additional Pro school brings with it. */
+export const EXTRA_SCHOOL_BUSES = DEFAULT_PRICING.extraSchoolBuses;
+/**
+ * Base monthly price per plan at the smallest pupil band (1–100 pupils). The
+ * full table lives in the pricing engine and in the database; this is only the
+ * entry price used for "from" copy.
+ */
+const ENTRY_AMOUNTS = { basic: 8_500, standard: 17_500, pro: 17_500 };
 /** Free months that come with the first Pro payment. */
 export const TRIAL_MONTHS = 1;
 /** The same free month, in days, for copy that speaks in days. */
@@ -48,7 +64,7 @@ export const PLANS = {
   basic: {
     id: "basic",
     label: "Basic",
-    amountNaira: 10_500,
+    amountNaira: ENTRY_AMOUNTS.basic,
     campuses: 1,
     maxCampuses: 1,
     minCampuses: 1,
@@ -61,7 +77,7 @@ export const PLANS = {
   standard: {
     id: "standard",
     label: "Standard",
-    amountNaira: 17_500,
+    amountNaira: ENTRY_AMOUNTS.standard,
     campuses: 1,
     maxCampuses: 1,
     minCampuses: 1,
@@ -74,7 +90,7 @@ export const PLANS = {
   pro: {
     id: "pro",
     label: "Pro",
-    amountNaira: 17_500,
+    amountNaira: ENTRY_AMOUNTS.pro,
     campuses: 1,
     /** null: as many schools as the office runs, each extra one priced. */
     maxCampuses: null,
@@ -131,6 +147,10 @@ export interface FleetSize {
   campuses: number;
   /** School buses the school owns, on all campuses together. */
   buses: number;
+  /** Active enrolled pupils; decides the price band. */
+  pupils?: number;
+  /** Billing cycle; termly is only charged when a school asks for it. */
+  cycle?: "monthly" | "termly";
 }
 
 export interface Quote {
@@ -138,16 +158,27 @@ export interface Quote {
   /** Schools counted on the bill: at least 1, and at least 2 on Pro. */
   campuses: number;
   buses: number;
+  pupils: number;
+  /** The pupil band the school is priced in. */
+  tier: { id: string; label: string; minPupils: number; maxPupils: number };
   baseNaira: number;
   campusNaira: number;
   busNaira: number;
+  pupilNaira: number;
   totalNaira: number;
+  /** Monthly amount, before any termly discount. */
+  monthlyNaira: number;
+  /** Amount for the selected billing cycle, after any termly discount. */
+  cycleNaira: number;
+  cycle: "monthly" | "termly";
   /** Schools the plan covers without an add-on (always the main one). */
   includedCampuses: number;
   extraCampuses: number;
   /** Buses the plan covers without an add-on, at this school count. */
   includedBuses: number;
   extraBuses: number;
+  /** Full itemised quote from the pricing engine. */
+  detail: SubscriptionQuote;
 }
 
 const whole = (n: number | undefined, fallback: number) =>
@@ -169,39 +200,41 @@ export function includedBuses(plan: PlanId, campuses = 1): number {
  */
 export function quote(plan: PlanId, fleet: Partial<FleetSize> = {}): Quote {
   const p = PLANS[plan];
-  const campuses = Math.max(1, whole(fleet.campuses, 1));
-  const buses = whole(fleet.buses, 0);
+  const pupils = Math.max(1, whole(fleet.pupils, 1));
+  const detail = quoteSubscription(DEFAULT_PRICING, {
+    plan: plan as PricingPlanId,
+    pupils,
+    schools: fleet.campuses,
+    buses: fleet.buses,
+    cycle: fleet.cycle,
+  });
 
   // Basic is one school and no buses, whatever the office happens to run. Those
   // buses are shown as an upgrade, never as a charge the school never agreed to.
   // Pro starts at two schools, so an office with one is billed for the second
-  // school it is about to open. Pro has no upper limit.
-  const billedCampuses =
-    p.maxCampuses === null
-      ? Math.max(campuses, p.minCampuses)
-      : Math.min(Math.max(campuses, p.minCampuses), p.maxCampuses);
-  const included = includedBuses(plan, billedCampuses);
-  const billedBuses = p.transport ? buses : 0;
-
-  const extraCampuses = Math.max(0, billedCampuses - 1);
-  const extraBuses = Math.max(0, billedBuses - included);
-
-  const baseNaira = p.amountNaira;
-  const campusNaira = extraCampuses * EXTRA_CAMPUS_NAIRA;
-  const busNaira = extraBuses * EXTRA_BUS_NAIRA;
+  // school it is about to open. Pro has no upper limit. The engine above owns
+  // the same rules, so the numbers can never drift apart.
+  const billedCampuses = Math.min(detail.schools, p.maxCampuses ?? detail.schools);
 
   return {
     plan,
     campuses: billedCampuses,
-    buses: billedBuses,
-    baseNaira,
-    campusNaira,
-    busNaira,
-    totalNaira: baseNaira + campusNaira + busNaira,
+    buses: detail.activeBuses,
+    pupils,
+    tier: detail.tier,
+    baseNaira: detail.baseNaira,
+    campusNaira: detail.extraSchoolNaira,
+    busNaira: detail.extraBusNaira,
+    pupilNaira: detail.overageNaira,
+    totalNaira: detail.monthlyNaira,
+    monthlyNaira: detail.monthlyNaira,
+    cycleNaira: detail.totalNaira,
+    cycle: detail.cycle,
     includedCampuses: 1,
-    extraCampuses,
-    includedBuses: included,
-    extraBuses,
+    extraCampuses: detail.extraSchools,
+    includedBuses: detail.includedBuses,
+    extraBuses: detail.extraBuses,
+    detail,
   };
 }
 
@@ -210,16 +243,25 @@ export function planPriceNaira(plan: PlanId, fleet: Partial<FleetSize> = {}): nu
   return quote(plan, fleet).totalNaira;
 }
 
+/** The amount for one payment: monthly, or a term once termly billing is on. */
+export function planCycleNaira(plan: PlanId, fleet: Partial<FleetSize> = {}): number {
+  return quote(plan, fleet).cycleNaira;
+}
+
 /** Paystack charges in kobo (1 naira = 100 kobo). */
 export function planAmountKobo(plan: PlanId, fleet: Partial<FleetSize> = {}): number {
   return planPriceNaira(plan, fleet) * 100;
 }
 
+/** The pupil band a school is priced in, for display beside its bill. */
+export function pupilBand(pupils: number) {
+  return tierFor(pupils);
+}
+
 /** True when the plan can be bought at all for this school's size. */
 export function planFits(plan: PlanId, fleet: Partial<FleetSize> = {}): boolean {
   const p = PLANS[plan];
-  if (p.maxCampuses !== null && Math.max(1, whole(fleet.campuses, 1)) > p.maxCampuses)
-    return false;
+  if (p.maxCampuses !== null && Math.max(1, whole(fleet.campuses, 1)) > p.maxCampuses) return false;
   return p.transport || whole(fleet.buses, 0) === 0;
 }
 

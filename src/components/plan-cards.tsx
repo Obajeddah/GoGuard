@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 const PLAN_COPY: Record<PlanId, { note: string; limits: string; features: string[] }> = {
   basic: {
     note: "School administration and pupil management, without transport.",
-    limits: "1 school · no school buses",
+    limits: "1 school · no school buses · 1–1,000 pupils priced in bands",
     features: [
       "Pupil management",
       "Parent App for every family",
@@ -24,18 +24,21 @@ const PLAN_COPY: Record<PlanId, { note: string; limits: string; features: string
       "QR entry and exit scanning",
       "Parent notifications",
       "Basic reports",
+      "Priced by active pupil count",
     ],
   },
   standard: {
     note: "One school that runs school buses.",
-    limits: "1 school · 3 school buses",
+    limits: `1 school · ${PLANS.standard.mainBuses} school buses included`,
     features: [
       "Everything in Basic",
       "School bus management",
       "Bus-to-pupil assignment",
-      "Parent bus notifications",
-      "Transport monitoring",
-      "Bus activity records",
+      "Live bus map while a journey runs",
+      "Bus-on-the-way alerts",
+      "Boarding and drop-off confirmation",
+      "Unfinished-journey alerts",
+      "Transport reports and activity records",
       `${formatNaira(EXTRA_BUS_NAIRA)}/month for each extra bus`,
     ],
   },
@@ -110,15 +113,18 @@ export function PlanCards({
               <span
                 className={cn("text-sm", featured ? "text-ink-muted" : "text-muted-foreground")}
               >
-                {id === "pro" ? "per month for 2 branches" : "per month"}
+                {id === "pro" ? "per month for 2 schools" : "per month for 1–100 pupils"}
               </span>
             </p>
             {id === "pro" && (
               <p
-                className={cn("mt-1 text-xs", featured ? "text-ink-muted" : "text-muted-foreground")}
+                className={cn(
+                  "mt-1 text-xs",
+                  featured ? "text-ink-muted" : "text-muted-foreground",
+                )}
               >
-                {formatNaira(entry.baseNaira)} main branch + {formatNaira(entry.campusNaira)} second
-                branch
+                {formatNaira(entry.baseNaira)} main school + {formatNaira(entry.campusNaira)} second
+                school
               </p>
             )}
             <p
@@ -128,14 +134,20 @@ export function PlanCards({
             </p>
             {!plan.trial && (
               <p
-                className={cn("mt-1 text-xs", featured ? "text-ink-muted" : "text-muted-foreground")}
+                className={cn(
+                  "mt-1 text-xs",
+                  featured ? "text-ink-muted" : "text-muted-foreground",
+                )}
               >
                 No free month
               </p>
             )}
             {plan.trial && (
               <p
-                className={cn("mt-1 text-xs", featured ? "text-ink-muted" : "text-muted-foreground")}
+                className={cn(
+                  "mt-1 text-xs",
+                  featured ? "text-ink-muted" : "text-muted-foreground",
+                )}
               >
                 {TRIAL_MONTHS === 1 ? "One month" : `${TRIAL_MONTHS} months`} free after your first
                 payment

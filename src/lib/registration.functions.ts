@@ -177,10 +177,18 @@ export const submitRegistration = createServerFn({ method: "POST" })
         "This school has not finished setting up yet. Please ask the school office for help.",
       );
 
+    // Pupil capacity is checked only after the grace period, and only for new
+    // enrolments. Existing children and safety alerts are never affected.
+    const { checkEnrolmentCapacity } = await import("@/lib/pricing.server");
+    const capacity = await checkEnrolmentCapacity(org.id, data.members.length);
+    if (!capacity.allowed) throw new Error(capacity.message);
+
     // One address belongs to one person. The same guardian looking after
     // siblings passes, but an address already used by a different guardian is
     // refused so no family receives another family's updates.
-    const guardianClashes = await (await import("./email-rules.server")).findEmailClashes([
+    const guardianClashes = await (
+      await import("./email-rules.server")
+    ).findEmailClashes([
       { email: data.parent.email, name: data.parent.name },
       ...data.guardians.map((g) => ({ email: g.email, name: g.name })),
     ]);
@@ -244,7 +252,7 @@ export const submitRegistration = createServerFn({ method: "POST" })
           parent_or_owner_name: data.parent.name,
           uses_bus: org.transport && data.uses_bus,
         };
-        let { data: member, error: memberErr } = await supabaseAdmin
+        const { data: member, error: memberErr } = await supabaseAdmin
           .from("members")
           .insert(childRow)
           .select("id, full_name, uses_bus, bus_track_token")
@@ -303,9 +311,7 @@ export const submitRegistration = createServerFn({ method: "POST" })
       // face is uploaded once and reused on each child's guardian record.
       const guardianPhotos: string[] = [];
       for (const [i, g] of data.guardians.entries()) {
-        guardianPhotos.push(
-          await upload(`${org.id}/${createdIds[0]}/guardian-${i}.jpg`, g.photo),
-        );
+        guardianPhotos.push(await upload(`${org.id}/${createdIds[0]}/guardian-${i}.jpg`, g.photo));
       }
       // The parent's own face, used on their guardian pass when they are not
       // already listed as one of the guardians above.
@@ -463,7 +469,7 @@ export const submitRegistration = createServerFn({ method: "POST" })
         })),
         pwaToken: pwaUrl,
         passesEmailed,
-        busTrackToken: members[0]?.uses_bus ? members[0]?.bus_track_token ?? null : null,
+        busTrackToken: members[0]?.uses_bus ? (members[0]?.bus_track_token ?? null) : null,
       };
     } catch (e) {
       console.error(

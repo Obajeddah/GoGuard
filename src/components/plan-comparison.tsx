@@ -22,13 +22,21 @@ const ROWS: { group: string; rows: { label: string; values: [Value, Value, Value
       {
         label: "Monthly price",
         values: [
-          price("basic"),
-          price("standard"),
-          `${formatNaira(PRO_FROM.totalNaira)} for 2 branches`,
+          `${price("basic")} from`,
+          `${price("standard")} from`,
+          `${formatNaira(PRO_FROM.totalNaira)} for 2 schools from`,
         ],
       },
       {
-        label: "Branches",
+        label: "Pupils",
+        values: [
+          "Priced in bands from 1–100 up to 751–1,000",
+          "Priced in bands from 1–100 up to 751–1,000",
+          "Each school priced in its own band",
+        ],
+      },
+      {
+        label: "Schools",
         values: ["1", "1", "2 or more"],
       },
       {
@@ -40,11 +48,11 @@ const ROWS: { group: string; rows: { label: string; values: [Value, Value, Value
         ],
       },
       {
-        label: "Additional branch",
+        label: "Additional school",
         values: [
           "Not available",
           "Not available",
-          `${formatNaira(EXTRA_CAMPUS_NAIRA)}/month each, from your second branch`,
+          `${formatNaira(EXTRA_CAMPUS_NAIRA)}/month each, from your second school`,
         ],
       },
       {
@@ -80,20 +88,24 @@ const ROWS: { group: string; rows: { label: string; values: [Value, Value, Value
     rows: [
       { label: "School bus management", values: [false, true, true] },
       { label: "Bus-to-pupil assignment", values: [false, true, true] },
-      { label: "Parent bus notifications", values: [false, true, true] },
-      { label: "Transport monitoring and fleet map", values: [false, true, true] },
-      { label: "Bus activity records", values: [false, true, true] },
+      { label: "Live bus map", values: [false, true, true] },
+      { label: "Bus-on-the-way alerts", values: [false, true, true] },
+      { label: "Boarding confirmation", values: [false, true, true] },
+      { label: "Onboard visibility", values: [false, true, true] },
+      { label: "Drop-off confirmation", values: [false, true, true] },
+      { label: "Unfinished-journey alerts", values: [false, true, true] },
+      { label: "Transport reports and bus activity records", values: [false, true, true] },
       { label: "Bus app with offline queue", values: [false, true, true] },
     ],
   },
   {
     group: "Multiple branches",
     rows: [
-      { label: "Centralised multi-branch dashboard", values: [false, false, true] },
+      { label: "Centralised multi-school dashboard", values: [false, false, true] },
       { label: "Independent school management", values: [false, false, true] },
       { label: "Separate school administrators", values: [false, false, true] },
-      { label: "Consolidated reports across branches", values: [false, false, true] },
-      { label: "Branch-specific pupil and bus management", values: [false, false, true] },
+      { label: "Consolidated reports across schools", values: [false, false, true] },
+      { label: "School-specific pupil and bus management", values: [false, false, true] },
       { label: "Centralised subscription and billing", values: [false, false, true] },
     ],
   },

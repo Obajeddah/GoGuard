@@ -3,13 +3,19 @@ import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { PLANS, planAmountKobo, planFits, quote } from "@/lib/billing";
+import { PLANS, planFits } from "@/lib/billing";
+import { quoteSubscription } from "@/lib/pricing-engine";
 
 /** Starts a Paystack checkout (card, bank transfer, USSD) for the signed-in school admin. */
 export const startCheckout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) =>
-    z.object({ plan: z.enum(["basic", "standard", "pro"]) }).parse(input),
+    z
+      .object({
+        plan: z.enum(["basic", "standard", "pro"]),
+        cycle: z.enum(["monthly", "termly"]).optional(),
+      })
+      .parse(input),
   )
   .handler(async ({ data, context }): Promise<{ url: string } | { error: string }> => {
     const { requireAdmin } = await import("@/lib/staff-guard.server");
@@ -33,25 +39,17 @@ export const startCheckout = createServerFn({ method: "POST" })
     if (!email) return { error: "Your account has no email address." };
 
     const reference = `gp_${crypto.randomUUID().replace(/-/g, "")}`;
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    // The bill always follows what the school actually runs: one price for the
-    // plan, then each school and bus past the allowance, the same numbers the
-    // pricing page shows.
-    const [{ count: branchCount }, { count: busCount }] = await Promise.all([
-      supabaseAdmin
-        .from("branches")
-        .select("id", { count: "exact", head: true })
-        .eq("org_id", orgId),
-      supabaseAdmin
-        .from("buses")
-        .select("id", { count: "exact", head: true })
-        .eq("org_id", orgId),
-    ]);
-    const campuses = Math.max(1, branchCount ?? 1);
-    const buses = busCount ?? 0;
-    const fleet = { campuses, buses };
+    // The bill always follows what the school actually runs: its active pupils
+    // decide the price band, then each school and active bus past the allowance
+    // is added. Every number is worked out on the server from the live price
+    // table, never from anything the browser sends.
+    const { financeDb, loadPricingConfig, countOrgFleet } = await import("@/lib/pricing.server");
+    const db = financeDb();
+    const [fleet, config] = await Promise.all([countOrgFleet(db, orgId), loadPricingConfig(db)]);
+    const campuses = fleet.branches;
+    const buses = fleet.busesActive;
     const plan = PLANS[data.plan];
-    if (!planFits(data.plan, fleet)) {
+    if (!planFits(data.plan, { campuses, buses })) {
       if (plan.maxCampuses !== null && campuses > plan.maxCampuses)
         return {
           error: `You run ${campuses} schools, so ${plan.label} doesn't fit. Pro covers as many schools as you run.`,
@@ -60,21 +58,87 @@ export const startCheckout = createServerFn({ method: "POST" })
         error: `${plan.label} doesn't include school buses and your school has ${buses}. Choose Standard or Pro to keep the buses running.`,
       };
     }
-    const priced = quote(data.plan, fleet);
-    const amount = planAmountKobo(data.plan, fleet);
+    const priced = quoteSubscription(config, {
+      plan: data.plan,
+      pupils: Math.max(1, fleet.pupilsActive),
+      schools: campuses,
+      buses,
+      cycle: data.cycle ?? "monthly",
+    });
+    if (priced.needsCustomQuote)
+      return {
+        error: `You have ${fleet.pupilsActive} pupils, above our published bands. Please contact us for a tailored price.`,
+      };
+    const amount = priced.totalNaira * 100;
     if (amount <= 0) return { error: "That plan could not be priced. Please try again." };
-    const { error: insertError } = await supabaseAdmin
-      .from("payments")
-      .insert({
+
+    const paymentRow = {
+      org_id: orgId,
+      plan: data.plan,
+      amount_kobo: amount,
+      reference,
+      branch_count: campuses,
+      billing_months: priced.billingMonths,
+    };
+    let { error: insertError } = await db.from("payments").insert(paymentRow);
+    // An older database without the termly column still takes a monthly payment,
+    // but a termly payment is refused rather than charged for the wrong period.
+    if (insertError && /billing_months/i.test(insertError.message)) {
+      if (priced.billingMonths > 1)
+        return {
+          error:
+            "Termly billing is not switched on yet. Choose monthly, or ask GoGuard to finish the setup.",
+        };
+      const retry = await db.from("payments").insert({
         org_id: orgId,
         plan: data.plan,
         amount_kobo: amount,
         reference,
         branch_count: campuses,
       });
+      insertError = retry.error;
+    }
     if (insertError) {
       console.error("[checkout] insert", insertError.message);
       return { error: "Couldn't start the payment. Please try again." };
+    }
+
+    // Record what is being bought so capacity and billing dates agree with the
+    // payment. A price already agreed with a school is never overwritten here.
+    try {
+      const existing = await db
+        .from("org_subscriptions")
+        .select("org_id,monthly_naira")
+        .eq("org_id", orgId)
+        .maybeSingle();
+      const capacityRow: Record<string, unknown> = {
+        org_id: orgId,
+        plan: data.plan,
+        pupil_capacity: priced.includedPupilCapacity,
+        included_buses: priced.includedBuses,
+        extra_schools: priced.extraSchools,
+        billing_cycle: priced.cycle,
+        updated_at: new Date().toISOString(),
+      };
+      const rowsToWrite: Record<string, unknown>[] = [
+        existing.data
+          ? capacityRow
+          : {
+              ...capacityRow,
+              monthly_naira: priced.monthlyNaira,
+              termly_naira: quoteSubscription(config, {
+                plan: data.plan,
+                pupils: Math.max(1, fleet.pupilsActive),
+                schools: campuses,
+                buses,
+                cycle: "termly",
+              }).totalNaira,
+              status: "active",
+            },
+      ];
+      await db.from("org_subscriptions").upsert(rowsToWrite, { onConflict: "org_id" });
+    } catch (error) {
+      console.error("[checkout] subscription record", error);
     }
 
     const origin = new URL(getRequest().url).origin;
@@ -91,14 +155,17 @@ export const startCheckout = createServerFn({ method: "POST" })
           metadata: {
             org_id: orgId,
             plan: data.plan,
-            campuses: priced.campuses,
-            buses: priced.buses,
+            campuses: priced.schools,
+            buses: priced.activeBuses,
+            pupils: priced.pupils,
+            cycle: priced.cycle,
+            billing_months: priced.billingMonths,
           },
         }),
       });
       return { url: tx.authorization_url };
     } catch {
-      await supabaseAdmin.from("payments").update({ status: "failed" }).eq("reference", reference);
+      await db.from("payments").update({ status: "failed" }).eq("reference", reference);
       return { error: "Paystack couldn't start the payment. Please try again." };
     }
   });

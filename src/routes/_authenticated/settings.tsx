@@ -25,6 +25,7 @@ import {
   type PlanId,
 } from "@/lib/billing";
 import { startCheckout } from "@/lib/payment.functions";
+import { getMySubscription } from "@/lib/finance.functions";
 import { saveOrgEmergencyLine } from "@/lib/org-contact.functions";
 import { format } from "date-fns";
 import { Field } from "@/components/auth-frame";
@@ -39,14 +40,12 @@ export const Route = createFileRoute("/_authenticated/settings")({
       { title: "Settings · GoGuard" },
       {
         name: "description",
-        content:
-          "Your school profile, plan and billing, team accounts and security, in one place.",
+        content: "Your school profile, plan and billing, team accounts and security, in one place.",
       },
       { property: "og:title", content: "Settings · GoGuard" },
       {
         property: "og:description",
-        content:
-          "Your school profile, plan and billing, team accounts and security, in one place.",
+        content: "Your school profile, plan and billing, team accounts and security, in one place.",
       },
     ],
   }),
@@ -71,8 +70,7 @@ const SECTIONS = [
 
 type SectionId = (typeof SECTIONS)[number]["id"];
 
-const isSection = (value: string): value is SectionId =>
-  SECTIONS.some((s) => s.id === value);
+const isSection = (value: string): value is SectionId => SECTIONS.some((s) => s.id === value);
 
 function SettingsPage() {
   const [section, setSection] = useState<SectionId>(() => {
@@ -181,16 +179,15 @@ function ChangePassword() {
       setConfirm("");
       toast.success("Password changed");
     },
-    onError: (e) =>
-      toast.error(e instanceof Error ? e.message : "Couldn't change your password."),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't change your password."),
   });
 
   return (
     <section className="rounded-3xl border bg-card p-5 sm:p-6">
       <h2 className="text-lg font-bold">Admin password</h2>
       <p className="text-sm text-muted-foreground">
-        Your own sign-in password for this account. Other administrators change theirs from their own
-        settings.
+        Your own sign-in password for this account. Other administrators change theirs from their
+        own settings.
       </p>
       <form
         className="mt-4 grid max-w-md gap-4"
@@ -227,10 +224,7 @@ function ChangePassword() {
           type="submit"
           className="w-fit"
           disabled={
-            save.isPending ||
-            current.length === 0 ||
-            password.length < 8 ||
-            password !== confirm
+            save.isPending || current.length === 0 || password.length < 8 || password !== confirm
           }
         >
           {save.isPending && <Loader2 className="animate-spin" />} Change password
@@ -384,7 +378,9 @@ function ParentAppSettings() {
       toast.success("Parent app settings saved");
     },
     onError: (e) =>
-      toast.error(e instanceof Error ? e.message : "Couldn't save these settings. Please try again."),
+      toast.error(
+        e instanceof Error ? e.message : "Couldn't save these settings. Please try again.",
+      ),
   });
 
   return (
@@ -431,8 +427,8 @@ function ParentAppSettings() {
           />
         </Field>
         <p className="text-xs text-muted-foreground">
-          If a pupil is still at school, parents get one warning an hour after this time and one
-          two hours after, then no more.
+          If a pupil is still at school, parents get one warning an hour after this time and one two
+          hours after, then no more.
         </p>
       </div>
 
@@ -623,7 +619,17 @@ function Billing() {
   const org = me!.org!;
   const state = billingState(org);
   const start = useServerFn(startCheckout);
+  const fetchSubscription = useServerFn(getMySubscription);
   const [busy, setBusy] = useState<PlanId | null>(null);
+  const [cycle, setCycle] = useState<"monthly" | "termly">("monthly");
+
+  // Active pupils decide the price band; the server counts them, never the browser.
+  const mine = useQuery({
+    queryKey: ["my-subscription", org.id],
+    queryFn: () => fetchSubscription(),
+  });
+  const pupils = mine.data?.ok ? Math.max(1, mine.data.data.pupils) : 1;
+  const capacity = mine.data?.ok ? mine.data.data.capacity : 0;
 
   // The bill follows what the school actually runs, so the numbers on this page
   // and the amount Paystack charges both come from the same quote.
@@ -642,7 +648,7 @@ function Billing() {
   const pay = async (plan: PlanId) => {
     setBusy(plan);
     try {
-      const res = await start({ data: { plan } });
+      const res = await start({ data: { plan, cycle } });
       if ("url" in res) {
         window.location.href = res.url;
         return;
@@ -654,7 +660,8 @@ function Billing() {
     setBusy(null);
   };
 
-  const current = quote(state.effectivePlan, fleet.data);
+  const pricedFleet = { ...fleet.data, pupils, cycle };
+  const current = quote(state.effectivePlan, pricedFleet);
   const summary =
     state.status === "active"
       ? `Your ${PLANS[state.effectivePlan].label} subscription is active until ${format(new Date(org.paid_until!), "d MMMM yyyy")}.`
@@ -682,9 +689,43 @@ function Billing() {
         <p className="font-display text-lg font-bold">What your school costs</p>
         <p className="mt-1 text-sm text-muted-foreground">
           {fleet.data
-            ? `${fleet.data.campuses} ${fleet.data.campuses === 1 ? "school" : "schools"} and ${fleet.data.buses} ${fleet.data.buses === 1 ? "bus" : "buses"} on ${PLANS[state.effectivePlan].label}.`
-            : "Counting your schools and buses…"}
+            ? `${pupils} active ${pupils === 1 ? "pupil" : "pupils"} (${current.tier.label}), ${fleet.data.buses} ${fleet.data.buses === 1 ? "bus" : "buses"} and ${fleet.data.campuses} ${fleet.data.campuses === 1 ? "school" : "schools"} on ${PLANS[state.effectivePlan].label}.`
+            : "Counting your pupils, schools and buses…"}
         </p>
+        {capacity > 0 && (
+          <p className="mt-1 text-sm text-muted-foreground">
+            Your plan covers up to {capacity.toLocaleString("en-NG")} pupils. Withdrawn, graduated
+            and archived pupils are not counted.
+          </p>
+        )}
+        {mine.data?.ok && mine.data.data.capacityLevel !== "ok" && (
+          <p className="mt-3 rounded-xl bg-signal/15 p-3 text-sm">
+            {mine.data.data.capacityLevel === "notice"
+              ? `You are using ${mine.data.data.capacityPercent}% of your pupil capacity. It is a good time to plan the next band.`
+              : mine.data.data.capacityLevel === "warning"
+                ? `You are using ${mine.data.data.capacityPercent}% of your pupil capacity. Please upgrade soon so registration is not paused.`
+                : mine.data.data.capacityLevel === "at_limit"
+                  ? "You have reached your pupil capacity. Upgrade your plan to keep registering new pupils; existing records and safety alerts keep working during the grace period."
+                  : "You are enrolling more pupils than your plan covers. Please upgrade the plan; existing records and safety alerts keep working."}
+          </p>
+        )}
+        <div className="mt-4 grid max-w-xs grid-cols-2 gap-2">
+          {(["monthly", "termly"] as const).map((option) => (
+            <button
+              key={option}
+              type="button"
+              onClick={() => setCycle(option)}
+              aria-pressed={cycle === option}
+              className={
+                cycle === option
+                  ? "rounded-xl border border-primary bg-primary/10 px-3 py-2 text-sm font-medium text-primary"
+                  : "rounded-xl border px-3 py-2 text-sm font-medium hover:bg-secondary"
+              }
+            >
+              {option === "monthly" ? "Monthly" : "Termly (3 months)"}
+            </button>
+          ))}
+        </div>
         <dl className="mt-4 max-w-md space-y-1.5 text-sm">
           <div className="flex justify-between gap-4">
             <dt>{PLANS[state.effectivePlan].label} plan</dt>
@@ -707,9 +748,15 @@ function Billing() {
             </div>
           )}
           <div className="flex justify-between gap-4 border-t pt-2 text-base">
-            <dt className="font-semibold">Monthly</dt>
-            <dd className="font-bold">{formatNaira(current.totalNaira)}</dd>
+            <dt className="font-semibold">{cycle === "monthly" ? "Monthly" : "Each term"}</dt>
+            <dd className="font-bold">{formatNaira(current.cycleNaira)}</dd>
           </div>
+          {cycle === "termly" && (
+            <div className="flex justify-between gap-4 text-sm text-muted-foreground">
+              <dt>Monthly equivalent</dt>
+              <dd>{formatNaira(current.monthlyNaira)}</dd>
+            </div>
+          )}
         </dl>
         <p className="mt-3 text-sm text-muted-foreground">
           {PLANS[state.effectivePlan].label} includes {current.includedBuses}{" "}
@@ -732,7 +779,7 @@ function Billing() {
       <PlanCards
         current={state.status === "active" || state.status === "trial" ? state.effectivePlan : null}
         action={(id) => {
-          const forSchool = quote(id, fleet.data);
+          const forSchool = quote(id, pricedFleet);
           return (
             <Button
               variant={id === "pro" ? "signal" : "default"}
@@ -744,7 +791,7 @@ function Billing() {
               {busy === id && <Loader2 className="animate-spin" />}
               {!planFits(id, fleet.data)
                 ? "Doesn't fit your school"
-                : `${state.status === "active" ? "Extend" : "Pay"} ${formatNaira(forSchool.totalNaira)}/month`}
+                : `${state.status === "active" ? "Extend" : "Pay"} ${formatNaira(forSchool.cycleNaira)} ${cycle === "monthly" ? "/month" : "/term"}`}
             </Button>
           );
         }}

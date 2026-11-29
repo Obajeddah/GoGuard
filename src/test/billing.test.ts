@@ -18,9 +18,9 @@ const trialEnd = at(14).toISOString();
 const unpaid = { trial_ends_at: trialEnd, paid_until: null };
 
 describe("Plan prices", () => {
-  it("charges Basic ₦10,500 monthly", () => {
-    expect(planAmountKobo("basic")).toBe(1_050_000);
-    expect(PLANS.basic.amountNaira).toBe(10_500);
+  it("charges Basic ₦8,500 monthly for 1–100 pupils", () => {
+    expect(planAmountKobo("basic")).toBe(850_000);
+    expect(PLANS.basic.amountNaira).toBe(8_500);
   });
   it("charges Standard ₦17,500 monthly", () => {
     expect(planAmountKobo("standard")).toBe(1_750_000);
@@ -47,7 +47,7 @@ describe("Plan prices", () => {
     expect(one.totalNaira).toBe(31_500);
   });
   it("never charges Basic for buses it does not provide", () => {
-    expect(quote("basic", { campuses: 1, buses: 5 }).totalNaira).toBe(10_500);
+    expect(quote("basic", { campuses: 1, buses: 5 }).totalNaira).toBe(8_500);
   });
   it("offers the free month only on Pro", () => {
     expect(PLANS.basic.trial).toBe(false);
@@ -61,15 +61,13 @@ describe("Plan prices", () => {
     // two buses each of them brings, so only the schools are charged.
     expect(planPriceNaira("pro", { campuses: 4, buses: 7 })).toBe(17_500 + 3 * 14_000);
     // Four schools bring nine buses, so an eleventh is just another add-on.
-    expect(planPriceNaira("pro", { campuses: 4, buses: 11 })).toBe(
-      17_500 + 3 * 14_000 + 2 * 5_000,
-    );
+    expect(planPriceNaira("pro", { campuses: 4, buses: 11 })).toBe(17_500 + 3 * 14_000 + 2 * 5_000);
   });
 });
 
 describe("Bills for a real school", () => {
   const cases: [Parameters<typeof quote>[0], number, number, number][] = [
-    ["basic", 1, 0, 10_500],
+    ["basic", 1, 0, 8_500],
     ["standard", 1, 3, 17_500],
     ["standard", 1, 4, 22_500],
     ["standard", 1, 6, 32_500],
@@ -151,7 +149,10 @@ describe("Trial and feature locks", () => {
     expect(state.multiCampus).toBe(false);
   });
   it("gives paid Pro buses and several campuses", () => {
-    const state = billingState({ ...unpaid, plan: "pro", paid_until: at(45).toISOString() }, at(15));
+    const state = billingState(
+      { ...unpaid, plan: "pro", paid_until: at(45).toISOString() },
+      at(15),
+    );
     expect(state.transportActive).toBe(true);
     expect(state.multiCampus).toBe(true);
   });

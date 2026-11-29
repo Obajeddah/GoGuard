@@ -18,6 +18,7 @@ import { Route as SignupRouteImport } from './routes/signup'
 import { Route as AuthenticatedAttendanceRouteImport } from './routes/_authenticated/attendance'
 import { Route as AuthenticatedBusAppRouteImport } from './routes/_authenticated/bus-app'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
+import { Route as AuthenticatedFinanceRouteImport } from './routes/_authenticated/finance'
 import { Route as AuthenticatedFleetRouteImport } from './routes/_authenticated/fleet'
 import { Route as AuthenticatedGateScannerRouteImport } from './routes/_authenticated/gate-scanner'
 import { Route as AuthenticatedMembersRouteImport } from './routes/_authenticated/members'
@@ -81,6 +82,11 @@ const AuthenticatedBusAppRoute = AuthenticatedBusAppRouteImport.update({
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedFinanceRoute = AuthenticatedFinanceRouteImport.update({
+  id: '/finance',
+  path: '/finance',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedFleetRoute = AuthenticatedFleetRouteImport.update({
@@ -195,6 +201,7 @@ export interface FileRoutesByFullPath {
   '/attendance': typeof AuthenticatedAttendanceRoute
   '/bus-app': typeof AuthenticatedBusAppRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/finance': typeof AuthenticatedFinanceRoute
   '/fleet': typeof AuthenticatedFleetRoute
   '/gate-scanner': typeof AuthenticatedGateScannerRoute
   '/members': typeof AuthenticatedMembersRoute
@@ -225,6 +232,7 @@ export interface FileRoutesByTo {
   '/attendance': typeof AuthenticatedAttendanceRoute
   '/bus-app': typeof AuthenticatedBusAppRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/finance': typeof AuthenticatedFinanceRoute
   '/fleet': typeof AuthenticatedFleetRoute
   '/gate-scanner': typeof AuthenticatedGateScannerRoute
   '/members': typeof AuthenticatedMembersRoute
@@ -257,6 +265,7 @@ export interface FileRoutesById {
   '/_authenticated/attendance': typeof AuthenticatedAttendanceRoute
   '/_authenticated/bus-app': typeof AuthenticatedBusAppRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
+  '/_authenticated/finance': typeof AuthenticatedFinanceRoute
   '/_authenticated/fleet': typeof AuthenticatedFleetRoute
   '/_authenticated/gate-scanner': typeof AuthenticatedGateScannerRoute
   '/_authenticated/members': typeof AuthenticatedMembersRoute
@@ -289,6 +298,7 @@ export interface FileRouteTypes {
     | '/attendance'
     | '/bus-app'
     | '/dashboard'
+    | '/finance'
     | '/fleet'
     | '/gate-scanner'
     | '/members'
@@ -319,6 +329,7 @@ export interface FileRouteTypes {
     | '/attendance'
     | '/bus-app'
     | '/dashboard'
+    | '/finance'
     | '/fleet'
     | '/gate-scanner'
     | '/members'
@@ -350,6 +361,7 @@ export interface FileRouteTypes {
     | '/_authenticated/attendance'
     | '/_authenticated/bus-app'
     | '/_authenticated/dashboard'
+    | '/_authenticated/finance'
     | '/_authenticated/fleet'
     | '/_authenticated/gate-scanner'
     | '/_authenticated/members'
@@ -455,6 +467,13 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof AuthenticatedDashboardRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/finance': {
+      id: '/_authenticated/finance'
+      path: '/finance'
+      fullPath: '/finance'
+      preLoaderRoute: typeof AuthenticatedFinanceRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/fleet': {
@@ -604,6 +623,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAttendanceRoute: typeof AuthenticatedAttendanceRoute
   AuthenticatedBusAppRoute: typeof AuthenticatedBusAppRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
+  AuthenticatedFinanceRoute: typeof AuthenticatedFinanceRoute
   AuthenticatedFleetRoute: typeof AuthenticatedFleetRoute
   AuthenticatedGateScannerRoute: typeof AuthenticatedGateScannerRoute
   AuthenticatedMembersRoute: typeof AuthenticatedMembersRoute
@@ -618,6 +638,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAttendanceRoute: AuthenticatedAttendanceRoute,
   AuthenticatedBusAppRoute: AuthenticatedBusAppRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
+  AuthenticatedFinanceRoute: AuthenticatedFinanceRoute,
   AuthenticatedFleetRoute: AuthenticatedFleetRoute,
   AuthenticatedGateScannerRoute: AuthenticatedGateScannerRoute,
   AuthenticatedMembersRoute: AuthenticatedMembersRoute,

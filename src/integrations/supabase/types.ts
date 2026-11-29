@@ -1355,7 +1355,7 @@ export type Database = {
       staff_scope: { Args: { _branch_id: string }; Returns: boolean };
     };
     Enums: {
-      app_role: "admin" | "guard" | "driver" | "attendant" | "bus";
+      app_role: "admin" | "guard" | "driver" | "attendant" | "bus" | "super_admin";
       gate_action: "check_in" | "check_out";
       org_type: "school" | "estate" | "corporate";
     };
@@ -1479,7 +1479,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "guard", "driver", "attendant", "bus"],
+      app_role: ["admin", "guard", "driver", "attendant", "bus", "super_admin"],
       gate_action: ["check_in", "check_out"],
       org_type: ["school", "estate", "corporate"],
     },

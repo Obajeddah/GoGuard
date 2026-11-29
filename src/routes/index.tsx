@@ -1,13 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-  ArrowRight,
-  BarChart3,
-  Bus,
-  Check,
-  CheckCircle2,
-  QrCode,
-  Users,
-} from "lucide-react";
+import { ArrowRight, BarChart3, Bus, Check, CheckCircle2, QrCode, Users } from "lucide-react";
 
 import { Brand } from "@/components/brand";
 import { Testimonials } from "@/components/testimonials";
@@ -29,13 +21,13 @@ const heroImg = "/hero-gate.svg";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "GoGuard · Safe school drop-off and pick-up" },
+      { title: "GoGuard · School Management & Child Safety Platform" },
       {
         name: "description",
         content:
-          "Verified guardians, QR gate passes and instant email alerts for school drop-off and pick-up.",
+          "Pupil management, attendance, QR gate safety and school transport monitoring for private schools. Verified guardians and instant parent alerts.",
       },
-      { property: "og:title", content: "GoGuard · Safe school drop-off and pick-up" },
+      { property: "og:title", content: "GoGuard · School Management & Child Safety Platform" },
       {
         property: "og:description",
         content: "Verified guardians, QR gate passes and instant email alerts for schools.",
@@ -151,8 +143,11 @@ function Landing() {
       <main className="mx-auto w-full max-w-6xl flex-1 px-4">
         <section className="grid items-center gap-12 pb-16 pt-12 md:grid-cols-[1fr_1.05fr] md:pt-20">
           <div>
-            <h1 className="sr-only">GoGuard · safe school drop-off and pick-up</h1>
-            <ul className="grid max-w-xs gap-2">
+            <h1 className="max-w-md font-display text-2xl font-extrabold leading-tight sm:text-3xl">
+              GoGuard <span className="text-muted-foreground">—</span> School Management &amp; Child
+              Safety Platform
+            </h1>
+            <ul className="mt-6 grid max-w-xs gap-2">
               {POINTS.map((label) => (
                 <li key={label} className="glass flex items-center gap-3 rounded-xl px-3.5 py-2.5">
                   <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-checkin text-checkin-foreground">

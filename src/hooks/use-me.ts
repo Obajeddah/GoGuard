@@ -37,6 +37,8 @@ export interface Me {
   isGuard: boolean;
   /** A bus login. */
   isBus: boolean;
+  /** GoGuard finance administrator (platform role, not a school role). */
+  isSuperAdmin: boolean;
   /** Has a pending guard request waiting for the school's approval. */
   pendingRequest: { full_name: string; status: string } | null;
 }
@@ -83,6 +85,7 @@ export const meQueryOptions = queryOptions({
       isAdmin: !!roles?.some((r) => r.role === "admin"),
       isGuard: !!roles?.some((r) => r.role === "guard"),
       isBus: !!roles?.some((r) => r.role === "bus"),
+      isSuperAdmin: !!roles?.some((r) => r.role === "super_admin"),
       pendingRequest: request ?? null,
     };
   },

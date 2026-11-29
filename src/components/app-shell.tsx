@@ -96,9 +96,7 @@ export function AppShell({
   }
 
   return (
-    <div
-      className={cn("min-h-screen", tone === "dark" && "dark bg-background text-foreground")}
-    >
+    <div className={cn("min-h-screen", tone === "dark" && "dark bg-background text-foreground")}>
       <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4">
           <Brand to="/dashboard" />
@@ -133,6 +131,14 @@ export function AppShell({
             </div>
           )}
           <nav className="ml-auto hidden items-center gap-1 md:flex">
+            {me?.isSuperAdmin && (
+              <a
+                href="/finance"
+                className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+              >
+                Finance
+              </a>
+            )}
             {visible.map((n) => (
               <Link
                 key={n.to}
@@ -226,6 +232,15 @@ export function AppShell({
               </div>
             )}
             <nav className="flex-1 space-y-1 overflow-y-auto p-3">
+              {me?.isSuperAdmin && (
+                <a
+                  href="/finance"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+                >
+                  <BarChart3 className="size-5 shrink-0" /> Finance
+                </a>
+              )}
               {visible.map((n) => (
                 <Link
                   key={n.to}
@@ -301,7 +316,6 @@ export function AppShell({
           </MaybeTwoStep>
         )}
       </main>
-
     </div>
   );
 }
