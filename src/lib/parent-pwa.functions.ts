@@ -32,17 +32,19 @@ async function familyMemberIds(
   orgId: string,
   parentLinkToken: string | null,
 ): Promise<string[]> {
-  let token = parentLinkToken;
-  if (!token) {
-    const { data } = await supabaseAdmin
-      .from("members")
-      .select("parent_link_token")
-      .eq("id", anchorId)
-      .maybeSingle();
-    token = data?.parent_link_token ?? null;
-  }
+  // Fetch the anchor member's parent_email_hash too, so siblings still link
+  // when the parent_link_token column did not get written (for example when
+  // the contact-fields update failed during registration). The blind index is
+  // always written first, so it is the more reliable key.
+  const { data: anchor } = await supabaseAdmin
+    .from("members")
+    .select("parent_link_token, parent_email_hash")
+    .eq("id", anchorId)
+    .maybeSingle();
+  const token = parentLinkToken ?? anchor?.parent_link_token ?? null;
+  const anchorHash = anchor?.parent_email_hash ?? null;
 
-  const ids: string[] = [];
+  const idSet = new Set<string>();
   if (token) {
     const { data } = await supabaseAdmin
       .from("members")
@@ -50,10 +52,19 @@ async function familyMemberIds(
       .eq("org_id", orgId)
       .eq("parent_link_token", token)
       .order("full_name");
-    for (const row of data ?? []) ids.push(row.id);
+    for (const row of data ?? []) idSet.add(row.id);
   }
-  if (!ids.includes(anchorId)) ids.push(anchorId);
-  return ids;
+  if (anchorHash) {
+    const { data } = await supabaseAdmin
+      .from("members")
+      .select("id")
+      .eq("org_id", orgId)
+      .eq("parent_email_hash", anchorHash)
+      .order("full_name");
+    for (const row of data ?? []) idSet.add(row.id);
+  }
+  if (!idSet.has(anchorId)) idSet.add(anchorId);
+  return Array.from(idSet);
 }
 
 /** Full live status for one child: gate, bus, rides, photo. */

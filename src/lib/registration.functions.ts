@@ -180,9 +180,10 @@ export const submitRegistration = createServerFn({ method: "POST" })
     // One address belongs to one person. The same guardian looking after
     // siblings passes, but an address already used by a different guardian is
     // refused so no family receives another family's updates.
-    const guardianClashes = await (await import("./email-rules.server")).findEmailClashes(
-      data.guardians.map((g) => ({ email: g.email, name: g.name })),
-    );
+    const guardianClashes = await (await import("./email-rules.server")).findEmailClashes([
+      { email: data.parent.email, name: data.parent.name },
+      ...data.guardians.map((g) => ({ email: g.email, name: g.name })),
+    ]);
     if (guardianClashes.length)
       throw new Error(
         `${guardianClashes[0]} is already registered with GoGuard by someone else. Please use a different email address, or ask the school office for help.`,

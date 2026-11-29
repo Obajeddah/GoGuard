@@ -67,7 +67,7 @@ const FAQS = [
   },
   {
     question: "What does each plan cost?",
-    answer: `Basic is ${formatNaira(PLANS.basic.amountNaira)} a month for one school with no school buses. Standard is ${formatNaira(PLANS.standard.amountNaira)} a month for one school with ${PLANS.standard.mainBuses} buses. Pro is for two schools or more: ${formatNaira(PLANS.pro.amountNaira)} for your main school and ${formatNaira(EXTRA_CAMPUS_NAIRA)} for each extra school, so it starts at ${formatNaira(quote("pro").totalNaira)} a month for two schools with ${quote("pro").includedBuses} buses.`,
+    answer: `Basic is ${formatNaira(PLANS.basic.amountNaira)} a month for one branch with no school buses. Standard is ${formatNaira(PLANS.standard.amountNaira)} a month for one branch with ${PLANS.standard.mainBuses} buses. Pro is for two branches or more: ${formatNaira(PLANS.pro.amountNaira)} for your main branch and ${formatNaira(EXTRA_CAMPUS_NAIRA)} for each extra branch, so it starts at ${formatNaira(quote("pro").totalNaira)} a month for two branches with ${quote("pro").includedBuses} buses.`,
   },
   {
     question: "How does the free month work?",
@@ -75,7 +75,7 @@ const FAQS = [
   },
   {
     question: "Can we add more schools or buses?",
-    answer: `Yes, on the plans that allow it. Standard and Pro each include ${PLANS.standard.mainBuses} buses on the main school, and each extra school on Pro costs ${formatNaira(EXTRA_CAMPUS_NAIRA)} a month and brings 2 buses with it. Any bus beyond your allowance is ${formatNaira(EXTRA_BUS_NAIRA)} a month, on Standard and on Pro. Pro has no limit on schools or buses: you pay for what you run. Basic does not include buses, so a school that runs buses needs Standard or Pro.`,
+    answer: `Yes, on the plans that allow it. Standard and Pro each include ${PLANS.standard.mainBuses} buses on the main branch, and each extra branch on Pro costs ${formatNaira(EXTRA_CAMPUS_NAIRA)} a month and brings 2 buses with it. Any bus beyond your allowance is ${formatNaira(EXTRA_BUS_NAIRA)} a month, on Standard and on Pro. Pro has no limit on branches or buses: you pay for what you run. Basic does not include buses, so a branch that runs buses needs Standard or Pro.`,
   },
   {
     question: "How is attendance recorded?",
@@ -90,7 +90,7 @@ const FAQS = [
   {
     question: "How can our school pay?",
     answer:
-      "Pay monthly through Paystack using a card, bank transfer or USSD. The amount is worked out from your plan, your schools and your buses, and you see it in Settings before you pay. Each payment covers one month, and Pro's first payment comes with a free month.",
+      "Pay monthly through Paystack using a card, bank transfer or USSD. The amount is worked out from your plan, your branches and your buses, and you see it in Settings before you pay. Each payment covers one month, and Pro's first payment comes with a free month.",
   },
 ];
 

@@ -166,7 +166,7 @@ function SignupPage() {
             {PLAN_IDS.map((id) => (
               <option key={id} value={id}>
                 {PLANS[id].label} · {formatNaira(quote(id).totalNaira)}/month
-                {id === "pro" ? " for 2 schools" : ""}
+                {id === "pro" ? " for 2 branches" : ""}
               </option>
             ))}
           </select>
@@ -177,8 +177,8 @@ function SignupPage() {
           </p>
           {plan === "pro" && (
             <p className="mt-1 text-sm text-muted-foreground">
-              Pro is for two schools or more. Staying on one school with school buses? Choose
-              Standard, and move up to Pro from Settings whenever you open a second school.
+              Pro is for two branches or more. Staying on one branch with school buses? Choose
+              Standard, and move up to Pro from Settings whenever you open a second branch.
             </p>
           )}
         </Field>

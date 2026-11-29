@@ -12,12 +12,12 @@ export const Route = createFileRoute("/pricing")({
       { title: "Pricing · GoGuard" },
       {
         name: "description",
-        content: `GoGuard for schools: Basic ${formatNaira(PLANS.basic.amountNaira)}/month, Standard ${formatNaira(PLANS.standard.amountNaira)}/month with 3 buses, Pro ${formatNaira(quote("pro").totalNaira)}/month for 2 schools, with the first month free after payment.`,
+        content: `GoGuard for schools: Basic ${formatNaira(PLANS.basic.amountNaira)}/month, Standard ${formatNaira(PLANS.standard.amountNaira)}/month with 3 buses, Pro ${formatNaira(quote("pro").totalNaira)}/month for 2 branches, with the first month free after payment.`,
       },
       { property: "og:title", content: "Pricing · GoGuard" },
       {
         property: "og:description",
-        content: `From ${formatNaira(PLANS.basic.amountNaira)} a month. Pro gives you ${formatNaira(EXTRA_CAMPUS_NAIRA)} for each school you add and ${formatNaira(EXTRA_BUS_NAIRA)} for each extra bus.`,
+        content: `From ${formatNaira(PLANS.basic.amountNaira)} a month. Pro gives you ${formatNaira(EXTRA_CAMPUS_NAIRA)} for each branch you add and ${formatNaira(EXTRA_BUS_NAIRA)} for each extra bus.`,
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

@@ -24,11 +24,11 @@ const ROWS: { group: string; rows: { label: string; values: [Value, Value, Value
         values: [
           price("basic"),
           price("standard"),
-          `${formatNaira(PRO_FROM.totalNaira)} for 2 schools`,
+          `${formatNaira(PRO_FROM.totalNaira)} for 2 branches`,
         ],
       },
       {
-        label: "Schools",
+        label: "Branches",
         values: ["1", "1", "2 or more"],
       },
       {
@@ -36,15 +36,15 @@ const ROWS: { group: string; rows: { label: string; values: [Value, Value, Value
         values: [
           "0",
           `${PLANS.standard.mainBuses}`,
-          `${PRO_FROM.includedBuses} at 2 schools, 2 more with each school`,
+          `${PRO_FROM.includedBuses} at 2 branches, 2 more with each branch`,
         ],
       },
       {
-        label: "Additional school",
+        label: "Additional branch",
         values: [
           "Not available",
           "Not available",
-          `${formatNaira(EXTRA_CAMPUS_NAIRA)}/month each, from your second school`,
+          `${formatNaira(EXTRA_CAMPUS_NAIRA)}/month each, from your second branch`,
         ],
       },
       {
@@ -87,13 +87,13 @@ const ROWS: { group: string; rows: { label: string; values: [Value, Value, Value
     ],
   },
   {
-    group: "Multiple schools",
+    group: "Multiple branches",
     rows: [
-      { label: "Centralised multi-school dashboard", values: [false, false, true] },
+      { label: "Centralised multi-branch dashboard", values: [false, false, true] },
       { label: "Independent school management", values: [false, false, true] },
       { label: "Separate school administrators", values: [false, false, true] },
-      { label: "Consolidated reports across schools", values: [false, false, true] },
-      { label: "School-specific pupil and bus management", values: [false, false, true] },
+      { label: "Consolidated reports across branches", values: [false, false, true] },
+      { label: "Branch-specific pupil and bus management", values: [false, false, true] },
       { label: "Centralised subscription and billing", values: [false, false, true] },
     ],
   },

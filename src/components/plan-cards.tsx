@@ -40,17 +40,17 @@ const PLAN_COPY: Record<PlanId, { note: string; limits: string; features: string
     ],
   },
   pro: {
-    note: "Two schools or more, run together or separately.",
-    limits: "2 schools or more · buses as you add them",
+    note: "Two branches or more, run together or separately.",
+    limits: "2 branches or more · buses as you add them",
     features: [
       "Everything in Standard",
-      "Centralised multi-school dashboard",
-      "Independent school management",
-      "Separate school administrators",
-      "Consolidated reports across schools",
-      "School-specific pupils and buses",
+      "Centralised multi-branch dashboard",
+      "Independent branch management",
+      "Separate branch administrators",
+      "Consolidated reports across branches",
+      "Branch-specific pupils and buses",
       "Centralised billing",
-      `${formatNaira(EXTRA_CAMPUS_NAIRA)}/month for each extra school`,
+      `${formatNaira(EXTRA_CAMPUS_NAIRA)}/month for each extra branch`,
       `${formatNaira(EXTRA_BUS_NAIRA)}/month for each extra bus`,
     ],
   },
@@ -110,15 +110,15 @@ export function PlanCards({
               <span
                 className={cn("text-sm", featured ? "text-ink-muted" : "text-muted-foreground")}
               >
-                {id === "pro" ? "per month for 2 schools" : "per month"}
+                {id === "pro" ? "per month for 2 branches" : "per month"}
               </span>
             </p>
             {id === "pro" && (
               <p
                 className={cn("mt-1 text-xs", featured ? "text-ink-muted" : "text-muted-foreground")}
               >
-                {formatNaira(entry.baseNaira)} main school + {formatNaira(entry.campusNaira)} second
-                school
+                {formatNaira(entry.baseNaira)} main branch + {formatNaira(entry.campusNaira)} second
+                branch
               </p>
             )}
             <p
