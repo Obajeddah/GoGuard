@@ -149,25 +149,52 @@ function Enroll({ stale }: { stale: string[] }) {
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    setFailed(false);
+    setSetup(null);
     (async () => {
-      for (const id of stale) await supabase.auth.mfa.unenroll({ factorId: id });
-      const { data, error } = await supabase.auth.mfa.enroll({
-        factorType: "totp",
-        issuer: "GoGuard",
-        friendlyName: `GoGuard ${new Date().toISOString().slice(0, 16)}`,
-      });
+      // A half-finished earlier attempt (or a page that mounted twice, as the
+      // dev server does) leaves an unconfirmed factor behind. Clearing those
+      // first, and giving every attempt its own label, means the setup cannot
+      // fail on a duplicate name - which is what "Couldn't start the setup"
+      // used to mean.
+      const start = async () => {
+        const { data: listed } = await supabase.auth.mfa.listFactors();
+        const staleIds = new Set(stale);
+        for (const f of listed?.all ?? []) {
+          if (f.factor_type === "totp" && f.status !== "verified") staleIds.add(f.id);
+        }
+        for (const id of staleIds) await supabase.auth.mfa.unenroll({ factorId: id });
+        return supabase.auth.mfa.enroll({
+          factorType: "totp",
+          issuer: "GoGuard",
+          friendlyName: `GoGuard ${new Date().toISOString().slice(0, 16).replace("T", " ")} ${Math.random()
+            .toString(36)
+            .slice(2, 6)}`,
+        });
+      };
+      let { data, error: enrollError } = await start();
+      if (enrollError) {
+        // One clean retry, without asking the person to refresh the page.
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        ({ data, error: enrollError } = await start());
+      }
       if (cancelled) return;
-      if (error || !data) setFailed(true);
-      else setSetup({ id: data.id, qr: data.totp.qr_code, secret: data.totp.secret });
+      if (enrollError || !data) {
+        console.error("[two-step] could not start setup:", enrollError?.message);
+        setFailed(true);
+      } else {
+        setSetup({ id: data.id, qr: data.totp.qr_code, secret: data.totp.secret });
+      }
     })();
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [attempt]);
 
   return (
     <Frame title="Set up two-step sign-in">
@@ -176,9 +203,19 @@ function Enroll({ stale }: { stale: string[] }) {
         Microsoft Authenticator or similar) each time they sign in.
       </p>
       {failed ? (
-        <p className="mt-5 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          Couldn't start the setup. Refresh the page to try again.
-        </p>
+        <div className="mt-5 space-y-3">
+          <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            Couldn't start the setup. This usually clears on a second try.
+          </p>
+          <Button
+            type="button"
+            size="lg"
+            className="w-full"
+            onClick={() => setAttempt((n) => n + 1)}
+          >
+            Try again
+          </Button>
+        </div>
       ) : !setup ? (
         <Loader2 className="mt-6 size-6 animate-spin text-muted-foreground" />
       ) : (

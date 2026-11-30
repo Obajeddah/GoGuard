@@ -30,7 +30,8 @@ function PaymentResult() {
   const { reference } = Route.useSearch();
   const confirm = useServerFn(confirmPayment);
   const queryClient = useQueryClient();
-  const valid = !!reference && /^gp_[a-f0-9]{32}$/.test(reference);
+  // `gp_` is a plan payment, `gb_` is extra buses bought from the Fleet screen.
+  const valid = !!reference && /^(gp|gb)_[a-f0-9]{32}$/.test(reference);
 
   const q = useQuery({
     queryKey: ["payment", reference],
@@ -42,7 +43,10 @@ function PaymentResult() {
   const status = valid ? q.data?.status : "failed";
 
   useEffect(() => {
-    if (status === "paid") queryClient.invalidateQueries({ queryKey: ["me"] });
+    if (status !== "paid") return;
+    void queryClient.invalidateQueries({ queryKey: ["me"] });
+    // Bought buses are added on payment, so the Fleet screen is refreshed too.
+    void queryClient.invalidateQueries({ queryKey: ["fleet"] });
   }, [status, queryClient]);
 
   const view =

@@ -31,6 +31,7 @@ import {
   getPricingAdmin,
   getSchoolFinance,
   listExpenses,
+  overrideSchoolPlan,
   recordUsage,
   saveExpense,
   savePricing,
@@ -388,7 +389,7 @@ function Schools({ month }: { month: string }) {
         <ExportButton month={month} />
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border">
+      <div className="max-h-96 overflow-x-auto rounded-2xl border">
         <table className="w-full min-w-[1000px] text-sm">
           <thead className="bg-secondary/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
             <tr>
@@ -492,6 +493,43 @@ function SchoolDetail({
     storageGb: 0,
   });
 
+  const overridePlan = useServerFn(overrideSchoolPlan);
+  const [ovPlan, setOvPlan] = useState<SchoolFinance["plan"]>(school.plan);
+  const [ovMonths, setOvMonths] = useState(1);
+  const [ovReason, setOvReason] = useState("");
+  const [ovSaving, setOvSaving] = useState(false);
+
+  const overrideEffect =
+    ovPlan === "pro"
+      ? "Pro: unlimited branches, 3 buses at the main branch and 2 at each extra branch."
+      : ovPlan === "standard"
+        ? "Standard: one branch and 3 buses."
+        : "Basic: one branch, no buses.";
+
+  async function applyOverride() {
+    setOvSaving(true);
+    try {
+      const res = await overridePlan({
+        data: {
+          orgId: school.orgId,
+          plan: ovPlan,
+          months: ovMonths,
+          ...(ovReason.trim() ? { reason: ovReason.trim() } : {}),
+        },
+      });
+      if (res.ok) {
+        toast.success(
+          `${school.name} is on ${ovPlan === "pro" ? "Pro" : ovPlan === "standard" ? "Standard" : "Basic"} until ${res.data.paidUntil}.`,
+        );
+        setOvReason("");
+        void queryClient.invalidateQueries({ queryKey: ["finance-overview"] });
+        void detail.refetch();
+      } else toast.error(res.error);
+    } finally {
+      setOvSaving(false);
+    }
+  }
+
   return (
     <div className="rounded-3xl border bg-card p-5">
       <div className="flex items-start justify-between gap-3">
@@ -519,6 +557,67 @@ function SchoolDetail({
             <p className="font-semibold">{value}</p>
           </div>
         ))}
+      </div>
+
+      <div className="mt-5 rounded-2xl border-2 border-primary/30 bg-primary/5 p-4">
+        <p className="font-semibold">Support override: put this school on a plan now</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          For a school that has paid, or whose payment is confirmed while checkout is stuck. This
+          turns the plan on with no payment, so buses, branches, parent emails and gate scanning
+          keep working while the payment is sorted out. Write why, so the payment can be matched
+          to it later. Every override is recorded.
+        </p>
+        <p className="mt-2 text-xs text-muted-foreground">
+          On their record now: {school.planLabel} ·{" "}
+          {school.paidUntil
+            ? `paid until ${new Date(school.paidUntil).toLocaleDateString("en-NG", {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              })}`
+            : "not paid"}
+        </p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-3">
+          <label className="block text-sm">
+            Plan
+            <select
+              value={ovPlan}
+              onChange={(e) => setOvPlan(e.target.value as SchoolFinance["plan"])}
+              className="mt-1 h-9 w-full rounded-lg border bg-background px-2"
+            >
+              <option value="basic">Basic</option>
+              <option value="standard">Standard</option>
+              <option value="pro">Pro</option>
+            </select>
+          </label>
+          <label className="block text-sm">
+            Paid for
+            <select
+              value={ovMonths}
+              onChange={(e) => setOvMonths(Number(e.target.value))}
+              className="mt-1 h-9 w-full rounded-lg border bg-background px-2"
+            >
+              <option value={1}>1 month</option>
+              <option value={3}>3 months</option>
+              <option value={6}>6 months</option>
+              <option value={12}>12 months</option>
+            </select>
+          </label>
+          <label className="block text-sm">
+            Why
+            <input
+              value={ovReason}
+              onChange={(e) => setOvReason(e.target.value)}
+              placeholder="Payment ref, support call…"
+              maxLength={300}
+              className="mt-1 h-9 w-full rounded-lg border bg-background px-2"
+            />
+          </label>
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">{overrideEffect}</p>
+        <Button className="mt-3" size="sm" disabled={ovSaving} onClick={() => void applyOverride()}>
+          {ovSaving ? <Loader2 className="animate-spin" /> : <ShieldAlert />} Override plan
+        </Button>
       </div>
 
       <div className="mt-5 grid gap-4 lg:grid-cols-2">
@@ -817,7 +916,7 @@ function Expenses() {
         ) : !q.data?.ok ? (
           <ErrorBox text={q.data ? q.data.error : "Could not load expenses."} />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="max-h-96 overflow-x-auto">
             <table className="w-full min-w-[560px] text-sm">
               <thead className="bg-secondary/60 text-left text-xs uppercase text-muted-foreground">
                 <tr>
@@ -1066,7 +1165,7 @@ function PricingAdmin() {
 
       <div className="rounded-2xl border bg-card p-5">
         <p className="font-semibold">Change history</p>
-        <ul className="mt-2 space-y-2 text-sm">
+        <ul className="mt-2 max-h-72 space-y-2 overflow-y-auto pr-1 text-sm">
           {q.data.data.changes.map((row) => (
             <li key={row.id} className="rounded-xl bg-secondary/50 p-3">
               <p className="font-medium">

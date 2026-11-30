@@ -22,7 +22,13 @@ export function GateMark({ className }: { className?: string }) {
   );
 }
 
-export function Brand({ className, to = "/" }: { className?: string; to?: "/" | "/dashboard" }) {
+export function Brand({
+  className,
+  to = "/",
+}: {
+  className?: string;
+  to?: "/" | "/dashboard" | "/gate-scanner";
+}) {
   return (
     <Link to={to} className={cn("inline-flex items-center gap-2", className)}>
       <GateMark />

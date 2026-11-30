@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatDistanceToNow, startOfDay } from "date-fns";
-import { Bus, Copy, Link2, PhoneCall, RefreshCw, ScanLine, Share2, Users } from "lucide-react";
+import { Bus, Copy, Link2, PhoneCall, RefreshCw, Share2, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { useServerFn } from "@tanstack/react-start";
@@ -142,9 +142,13 @@ function Dashboard() {
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "gate_logs" }, () => {
         queryClient.invalidateQueries({ queryKey: ["gate-logs"] });
       })
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "transport_notices" }, () => {
-        queryClient.invalidateQueries({ queryKey: ["bus-notices"] });
-      })
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "transport_notices" },
+        () => {
+          queryClient.invalidateQueries({ queryKey: ["bus-notices"] });
+        },
+      )
       .subscribe();
     return () => {
       supabase.removeChannel(channel);
@@ -165,18 +169,11 @@ function Dashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-sm text-muted-foreground">
-            {me?.fullName ? `Welcome, ${me.fullName.split(" ")[0]}` : org.name}
-          </p>
-          <h1 className="text-3xl font-bold">Today at the gate</h1>
-        </div>
-        <Button asChild variant="ink">
-          <Link to="/scanner">
-            <ScanLine /> Open scanner
-          </Link>
-        </Button>
+      <div>
+        <p className="text-sm text-muted-foreground">
+          {me?.fullName ? `Welcome, ${me.fullName.split(" ")[0]}` : org.name}
+        </p>
+        <h1 className="text-3xl font-bold">Today at the gate</h1>
       </div>
 
       {isAdmin && !org.emergency_phone && (
@@ -236,31 +233,31 @@ function Dashboard() {
         </div>
       </div>
       <section className="min-w-0 rounded-3xl border bg-card p-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold">Live activity</h2>
-            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span className="relative flex size-2">
-                <span className="animate-gate-ring absolute inline-flex size-full rounded-full bg-checkin [animation-iteration-count:infinite]" />
-                <span className="relative inline-flex size-2 rounded-full bg-checkin" />
-              </span>
-              Live
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold">Live activity</h2>
+          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="relative flex size-2">
+              <span className="animate-gate-ring absolute inline-flex size-full rounded-full bg-checkin [animation-iteration-count:infinite]" />
+              <span className="relative inline-flex size-2 rounded-full bg-checkin" />
             </span>
+            Live
+          </span>
+        </div>
+        {logsQuery.isLoading ? (
+          <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
+        ) : logs.length === 0 && busNotices.length === 0 ? (
+          <div className="py-12 text-center">
+            <p className="font-medium">No activity yet today</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Every gate scan and bus boarding appears here the moment it happens.
+            </p>
           </div>
-          {logsQuery.isLoading ? (
-            <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
-          ) : logs.length === 0 && busNotices.length === 0 ? (
-            <div className="py-12 text-center">
-              <p className="font-medium">No activity yet today</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Every gate scan and bus boarding appears here the moment it happens.
-              </p>
-            </div>
-          ) : (
-            // Capped so the feed never pushes the page taller: the recent scans
-            // stay in one box and any day's full list lives in Reports.
-            <>
-              <div className="mt-3 max-h-[26rem] overflow-y-auto pr-1">
-                {busNotices.length > 0 && (
+        ) : (
+          // Capped so the feed never pushes the page taller: the recent scans
+          // stay in one box and any day's full list lives in Reports.
+          <>
+            <div className="mt-3 max-h-[26rem] overflow-y-auto pr-1">
+              {busNotices.length > 0 && (
                 <div className="mt-3">
                   <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
                     Bus
@@ -295,18 +292,17 @@ function Dashboard() {
                     <LogRow key={l.id} log={l as GateLogRow} terms={terms} />
                   ))}
                 </ul>
-                )}
-              </div>
-              <div className="mt-3 flex items-center justify-between gap-3 border-t pt-3 text-xs text-muted-foreground">
-                <span>Newest 20 scans today.</span>
-                <Link to="/reports" className="font-medium text-foreground underline">
-                  Full history in Reports
-                </Link>
-              </div>
-            </>
-          )}
-        </section>
-
+              )}
+            </div>
+            <div className="mt-3 flex items-center justify-between gap-3 border-t pt-3 text-xs text-muted-foreground">
+              <span>Newest 20 scans today.</span>
+              <Link to="/reports" className="font-medium text-foreground underline">
+                Full history in Reports
+              </Link>
+            </div>
+          </>
+        )}
+      </section>
     </div>
   );
 }
@@ -324,7 +320,6 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: "in
     >
       <p className="font-display text-3xl font-bold md:text-4xl">{value}</p>
       <p className="text-xs font-medium opacity-90 md:text-sm">{label}</p>
-
     </div>
   );
 }

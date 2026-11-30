@@ -54,7 +54,7 @@ export function rideEmail(input: {
 /** The same ride notice, dressed in the GoGuard email template. */
 export function rideEmailHtml(
   content: RideEmail,
-  input: { orgName: string; siteUrl: string },
+  input: { orgName: string; siteUrl: string; label?: string },
 ): string {
   const links = content.links
     .map(
@@ -67,7 +67,7 @@ export function rideEmailHtml(
     .join("");
   return emailLayout({
     orgName: input.orgName,
-    label: "School bus",
+    label: input.label ?? "School bus",
     preheader: content.message,
     heading: content.subject,
     intro: content.message,

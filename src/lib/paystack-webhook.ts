@@ -9,7 +9,8 @@ const envelopeSchema = z.object({
 });
 
 const chargeSchema = z.object({
-  reference: z.string().regex(/^gp_[a-f0-9]{32}$/),
+  // `gp_` pays for a plan, `gb_` pays for extra buses.
+  reference: z.string().regex(/^(gp|gb)_[a-f0-9]{32}$/),
   amount: z.number().int().positive(),
   currency: z.string().length(3),
   status: z.string(),

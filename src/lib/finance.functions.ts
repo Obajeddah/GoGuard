@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { includedBuses } from "@/lib/billing";
 import {
   allocatedCostsNaira,
   addMonthsToMonth,
@@ -132,6 +133,8 @@ export interface SchoolFinance {
   paymentStatus: "paid" | "partial" | "outstanding" | "free";
   billingCycle: BillingCycle;
   graceUntil: string | null;
+  /** Date the school is paid up to on its own record, plan or not. */
+  paidUntil: string | null;
   nextBillingDate: string | null;
   snapshot: boolean;
 }
@@ -432,6 +435,7 @@ function schoolRows(config: PricingConfig, month: string, data: MonthData): Scho
       paymentStatus,
       billingCycle: cycle,
       graceUntil: sub?.grace_until ?? null,
+      paidUntil: org.paid_until ?? null,
       nextBillingDate: sub?.next_billing_date ?? null,
       snapshot: !!stored,
     };
@@ -566,6 +570,10 @@ export interface MySubscription {
   capacityLevel: string;
   buses: number;
   branches: number;
+  /** Bus slots the school bought beyond its plan allowance. */
+  extraBuses: number;
+  /** Total buses the plan plus bought slots allow, across all its schools. */
+  busAllowance: number;
   monthlyNaira: number;
   termlyNaira: number;
   cycle: BillingCycle;
@@ -624,6 +632,16 @@ export const getMySubscription = createServerFn({ method: "GET" })
           )
         )[0] ?? null;
       const capacity = sub?.pupil_capacity ?? priced.includedPupilCapacity;
+      // Bus slots bought from the Fleet screen are part of the school's plan
+      // allowance, so the usage view counts them in.
+      const extraBuses =
+        (
+          await safeSelect<{ extra_buses?: number }>(
+            db.from("organizations").select("extra_buses").eq("id", admin.orgId),
+          )
+        )[0]?.extra_buses ?? 0;
+      const busAllowance =
+        includedBuses(orgPlan, Math.max(1, fleet.branches)) + Math.max(0, extraBuses);
       const plans = PLAN_VALUES.map((plan) => {
         const quote = pricedNow(config, {
           plan,
@@ -659,6 +677,8 @@ export const getMySubscription = createServerFn({ method: "GET" })
           capacityLevel: caps.level,
           buses: fleet.busesActive,
           branches: fleet.branches,
+          extraBuses: Math.max(0, extraBuses),
+          busAllowance,
           monthlyNaira: sub?.monthly_naira ?? priced.monthlyNaira,
           termlyNaira: sub?.termly_naira ?? priced.totalNaira,
           cycle,
@@ -1225,6 +1245,108 @@ export const saveSchoolSubscription = createServerFn({ method: "POST" })
     });
     return { ok: true, data: { saved: true } };
   });
+
+/* ------------------- Super Admin: manual plan override ------------------ */
+
+const overrideInput = z.object({
+  orgId: z.string().uuid(),
+  plan: z.enum(PLAN_VALUES),
+  months: z.number().int().min(1).max(36),
+  reason: z.string().trim().max(300).optional(),
+});
+
+/**
+ * Puts a school on a plan by hand, with no payment, for the support case where
+ * a school has paid (or is waiting on a confirmation) and checkout got stuck.
+ *
+ * It writes the same school record a successful checkout writes — the plan and
+ * the paid-until date — so buses, branches, parent emails and export all turn on
+ * at once and the school is never stalled while the payment is sorted out. The
+ * agreed price in the finance figures is left untouched, and every override is
+ * logged with who did it and why so it can be matched to the payment later.
+ */
+export const overrideSchoolPlan = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => overrideInput.parse(input))
+  .handler(
+    async ({ data, context }): Promise<Result<{ saved: true; paidUntil: string; plan: Plan }>> => {
+      const access = await guard(context);
+      if (!access.ok) return access;
+      const db = await financeClient();
+      const [org] = await safeSelect<OrgRow>(
+        db
+          .from("organizations")
+          .select("id,name,plan,paid_until,trial_ends_at")
+          .eq("id", data.orgId),
+      );
+      if (!org) return { ok: false, error: "That school could not be found." };
+
+      const now = new Date();
+      const paid = org.paid_until ? new Date(org.paid_until) : null;
+      // Renewing the same plan adds the months on top of what is left; moving to
+      // another plan starts the new term today.
+      const end =
+        paid && paid.getTime() > now.getTime() && planOf(org.plan) === data.plan
+          ? new Date(paid)
+          : new Date(now);
+      end.setMonth(end.getMonth() + data.months);
+      const paidUntil = end.toISOString();
+      const transport = data.plan !== "basic";
+      // The school record has always called the multi-branch plan `group`, and
+      // the database only accepts that name on it. The app reads it as Pro, so
+      // Pro is written as `group`; the subscription row takes the modern name.
+      const storedPlan = data.plan === "pro" ? "group" : data.plan;
+      const next = {
+        plan: storedPlan,
+        paid_until: paidUntil,
+        // The school is paid from now, so any trial countdown ends here. The
+        // column is required, so it gets today rather than an empty value.
+        trial_ends_at: now.toISOString(),
+        transport_enabled: transport,
+        transport_paid_until: transport ? paidUntil : null,
+      };
+
+      const { error } = await db.from("organizations").update(next).eq("id", data.orgId);
+      if (error) {
+        console.error("[finance] plan override", error);
+        return { ok: false, error: "Could not apply the override." };
+      }
+
+      // The finance screens read the plan and the next billing date from the
+      // school's subscription row, so it follows the override when one exists.
+      // The agreed monthly amount stays as it was quoted.
+      const previousSub = await loadOrgSubscription(db, data.orgId);
+      if (previousSub) {
+        await db
+          .from("org_subscriptions")
+          .update({
+            plan: data.plan,
+            status: "active",
+            next_billing_date: paidUntil.slice(0, 10),
+            updated_by: context.userId,
+            updated_at: now.toISOString(),
+          })
+          .eq("org_id", data.orgId);
+      }
+
+      await writePricingChange(db, {
+        actorId: context.userId,
+        actorEmail: access.email,
+        subject: `plan_override:${data.orgId}`,
+        previous: {
+          plan: org.plan,
+          paid_until: org.paid_until,
+          trial_ends_at: org.trial_ends_at,
+        },
+        next,
+        reason: data.reason
+          ? `Manual override by ${access.email}: ${data.reason}`
+          : `Manual override by ${access.email}`,
+      });
+
+      return { ok: true, data: { saved: true, paidUntil: paidUntil.slice(0, 10), plan: data.plan } };
+    },
+  );
 
 /* ----------------------------- Exports -------------------------------- */
 

@@ -10,6 +10,7 @@ import { checkOrgEmail, getSignupConfig } from "@/lib/signup.functions";
 import { signupMetadata, signupPlan } from "@/lib/signup-rules";
 import { SignupCaptcha } from "@/components/signup-captcha";
 import { orgEmailPolicyError } from "@/lib/email-domain";
+import { friendlyError, passwordProblem } from "@/lib/form-errors";
 import { termsFor, type OrgType } from "@/lib/org-terms";
 import { PLANS, PLAN_IDS, formatNaira, quote, type PlanId } from "@/lib/billing";
 import { AuthFrame, Field } from "@/components/auth-frame";
@@ -75,6 +76,8 @@ function SignupPage() {
     if (!parsed.success) for (const i of parsed.error.issues) next[String(i.path[0])] ??= i.message;
     const policy = form.email ? orgEmailPolicyError(form.email, type) : null;
     if (policy) next["email"] = policy;
+    const pwProblem = form.password ? passwordProblem(form.password) : null;
+    if (pwProblem) next["password"] = pwProblem;
     setErrors(next);
     if (Object.keys(next).length || !parsed.success) return;
 
@@ -103,20 +106,14 @@ function SignupPage() {
         },
       });
       if (error) {
-        setErrors({
-          form: /already/i.test(error.message)
-            ? "An account with this email already exists. Try signing in instead."
-            : /school domain/i.test(error.message) || /database error/i.test(error.message)
-              ? "Please use your school's official email address."
-              : error.message,
-        });
+        setErrors({ form: friendlyError(error) });
         return;
       }
       setSentTo(parsed.data.email);
-} catch (err) {
-        console.error("[signup] Error:", err);
-        setErrors({ form: err instanceof Error ? err.message : "Something went wrong. Please try again." });
-      } finally {
+    } catch (err) {
+      console.error("[signup] Error:", err);
+      setErrors({ form: friendlyError(err) });
+    } finally {
       setBusy(false);
       setCaptchaToken("");
       setCaptchaVersion((v) => v + 1);

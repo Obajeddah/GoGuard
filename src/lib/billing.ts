@@ -269,10 +269,24 @@ export function planFits(plan: PlanId, fleet: Partial<FleetSize> = {}): boolean 
 
 const time = (iso: string | null | undefined) => (iso ? new Date(iso).getTime() : 0);
 
+/**
+ * Accounts GoGuard keeps fully paid for as long as it runs: no trial countdown,
+ * no expiry and every plan feature on. They are matched on the school's owner
+ * email, so the screens and every server-side check that reads the plan treat
+ * that school as paid. A comped school never needs a card or a renewal.
+ */
+export const COMPED_ACCOUNTS = new Set(["goguard00@gmail.com", "goguard@gmail.com"]);
+
+export function isCompedAccount(email: string | null | undefined): boolean {
+  return !!email && COMPED_ACCOUNTS.has(email.trim().toLowerCase());
+}
+
 export interface BillingInput {
   plan?: string | null;
   trial_ends_at: string | null;
   paid_until: string | null;
+  /** The school's owner email; a comped account never expires. */
+  admin_email?: string | null;
 }
 
 /**
@@ -324,11 +338,27 @@ export interface BillingState {
   multiCampus: boolean;
   /** Plan in force, even during the trial; Basic when the school never chose one. */
   effectivePlan: PlanId;
+  /** A GoGuard comped account: fully paid for good, so it never expires. */
+  comped: boolean;
 }
 
 const DAY = 86_400_000;
 
 export function billingState(org: BillingInput, now: Date = new Date()): BillingState {
+  // Comped schools are paid on every plan, with no end date, before any date
+  // is looked at.
+  if (isCompedAccount(org.admin_email))
+    return {
+      status: "active",
+      plan: "pro",
+      effectivePlan: "pro",
+      daysLeft: 0,
+      canSendEmails: true,
+      canExport: true,
+      transportActive: true,
+      multiCampus: true,
+      comped: true,
+    };
   const t = now.getTime();
   const paid = time(org.paid_until);
   const trial = time(org.trial_ends_at);
@@ -344,6 +374,7 @@ export function billingState(org: BillingInput, now: Date = new Date()): Billing
       canExport: true,
       transportActive: true,
       multiCampus: true,
+      comped: false,
     };
   if (paid > t) {
     const plan = planOf(org.plan);
@@ -357,6 +388,7 @@ export function billingState(org: BillingInput, now: Date = new Date()): Billing
       canExport: true,
       transportActive: p.transport,
       multiCampus: p.multiCampus,
+      comped: false,
     };
   }
   return {
@@ -368,5 +400,6 @@ export function billingState(org: BillingInput, now: Date = new Date()): Billing
     canExport: false,
     transportActive: false,
     multiCampus: false,
+    comped: false,
   };
 }

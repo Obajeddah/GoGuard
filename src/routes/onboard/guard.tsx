@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { getGuardInvite, submitGuardInvite } from "@/lib/staff.functions";
+import { friendlyError, passwordProblem } from "@/lib/form-errors";
 import { AuthFrame, Field } from "@/components/auth-frame";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -43,6 +44,7 @@ function GuardOnboarding() {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
+  const [pwError, setPwError] = useState("");
   const isAdminInvite = info.data?.role === "admin" || invite.role === "admin";
   return (
     <AuthFrame>
@@ -82,13 +84,21 @@ function GuardOnboarding() {
             className="mt-5 space-y-4"
             onSubmit={async (e) => {
               e.preventDefault();
-              setBusy(true);
               setError("");
+              // Say what is wrong with the password before the account is
+              // attempted, so it is never a mystery refusal.
+              const problem = passwordProblem(form.password);
+              if (problem) {
+                setPwError(problem);
+                return;
+              }
+              setPwError("");
+              setBusy(true);
               try {
                 await submit({ data: { ...invite, ...form } });
                 setSent(true);
               } catch (err) {
-                setError(err instanceof Error ? err.message : "Could not submit your request.");
+                setError(friendlyError(err));
               } finally {
                 setBusy(false);
               }
@@ -122,14 +132,21 @@ function GuardOnboarding() {
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
               />
             </Field>
-            <Field label="Password">
+            <Field
+              label="Password"
+              hint={pwError ? undefined : "At least 8 characters."}
+              error={pwError || undefined}
+            >
               <Input
                 required
                 type="password"
                 minLength={8}
                 maxLength={72}
                 value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                onChange={(e) => {
+                  setForm({ ...form, password: e.target.value });
+                  setPwError("");
+                }}
               />
             </Field>
             {error && <p className="text-sm text-destructive">{error}</p>}

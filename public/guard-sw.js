@@ -1,0 +1,93 @@
+// Service worker for the GoGuard Guard app (gate phone).
+// It only handles the gate scanner, so a guard's phone still opens straight to
+// the scanner with no admin pages behind it.
+
+const CACHE_NAME = "goguard-guard-v1";
+const SCOPE_PATH = "/gate-scanner";
+const SHELL = "/gate-scanner";
+const PRECACHE = [
+  SHELL,
+  "/guard-manifest.json",
+  "/icons/icon-192x192.png",
+  "/icons/icon-512x512.png",
+];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.allSettled(PRECACHE.map((url) => cache.add(url))),
+    ),
+  );
+  self.skipWaiting();
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((names) => Promise.all(names.filter((n) => n !== CACHE_NAME).map((n) => caches.delete(n))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+function isMine(url) {
+  return (
+    url.pathname === SCOPE_PATH ||
+    url.pathname.startsWith(`${SCOPE_PATH}/`) ||
+    url.pathname.startsWith("/assets/") ||
+    url.pathname.startsWith("/icons/") ||
+    url.pathname === "/guard-manifest.json"
+  );
+}
+
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  const url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== self.location.origin || !isMine(url)) return;
+
+  // Always try the network first for pages: passes must be checked against the
+  // live school list, never against a copy saved yesterday.
+  const acceptsHtml = (request.headers.get("accept") || "").includes("text/html");
+  if (request.mode === "navigate" || acceptsHtml) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            void caches.open(CACHE_NAME).then((cache) => cache.put(SHELL, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(SHELL).then((cached) => cached || new Response("Offline", { status: 503 }))),
+    );
+    return;
+  }
+
+  event.respondWith(
+    caches.match(request).then((cached) => {
+      if (cached) {
+        event.waitUntil(
+          fetch(request)
+            .then((response) => {
+              if (response.ok) {
+                return caches.open(CACHE_NAME).then((cache) => cache.put(request, response.clone()));
+              }
+            })
+            .catch(() => {
+              // Offline: the saved copy is already being used.
+            }),
+        );
+        return cached;
+      }
+      return fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            void caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => new Response("Offline", { status: 503 }));
+    }),
+  );
+});

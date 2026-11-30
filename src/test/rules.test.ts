@@ -4,8 +4,11 @@ import { orgEmailPolicyError } from "@/lib/email-domain";
 import { gateRecipients, type RecipientGuardian } from "@/lib/notification-recipients";
 
 describe("School signup email must be on the school's own domain", () => {
-  it("rejects a gmail address for a school", () => {
-    expect(orgEmailPolicyError("head@gmail.com", "school")).not.toBeNull();
+  it("rejects a personal address that is not on the pre-launch allow list", () => {
+    expect(orgEmailPolicyError("head@yahoo.com", "school")).not.toBeNull();
+  });
+  it("allows gmail for a school while the pre-launch allowance is in place", () => {
+    expect(orgEmailPolicyError("head@gmail.com", "school")).toBeNull();
   });
   it("accepts an institution domain for a school", () => {
     expect(orgEmailPolicyError("admin@greenfield.edu.ng", "school")).toBeNull();

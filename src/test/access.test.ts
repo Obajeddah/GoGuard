@@ -36,6 +36,10 @@ describe("Gate staff access", () => {
     expect(pagesFor({ isAdmin: true })).toContain("/settings");
     expect(can(true, "manage_staff")).toBe(true);
   });
+  it("keeps the scanner and the bus app off admin accounts", () => {
+    expect(pagesFor({ isAdmin: true, transport: true })).not.toContain("/scanner");
+    expect(canOpenBusApp({ isAdmin: true, isBus: true, transport: true })).toBe(false);
+  });
 });
 
 describe("Transport package", () => {

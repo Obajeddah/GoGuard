@@ -1,6 +1,6 @@
 // "Keep me signed in" on the Sign in page. Browser-only helpers plus pure rules (tested).
 
-export const REMEMBER_DAYS = 90;
+export const REMEMBER_DAYS = 30;
 /** Used only when the browser blocks the "until the browser closes" marker. */
 export const SESSION_FALLBACK_HOURS = 24;
 
@@ -17,7 +17,7 @@ export function rememberRecord(remember: boolean, now: number): RememberRecord {
 
 /**
  * Whether a saved sign-in must end now.
- * - Kept sign-ins end after 90 days.
+ * - Kept sign-ins end after 30 days.
  * - Others end when the browser was closed (marker gone), or after the fallback window
  *   if the browser can't keep the marker at all.
  */

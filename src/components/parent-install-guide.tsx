@@ -14,7 +14,7 @@ const STORAGE_KEY = "goguard_app_guide_dismissed";
  * phone. Numbers on the drawing match the numbered steps next to it, so a
  * parent who cannot read English well can still follow the shapes.
  */
-function AndroidPicture() {
+export function AndroidPicture() {
   return (
     <svg
       viewBox="0 0 120 150"
@@ -48,7 +48,7 @@ function AndroidPicture() {
   );
 }
 
-function IosPicture() {
+export function IosPicture() {
   return (
     <svg
       viewBox="0 0 120 150"

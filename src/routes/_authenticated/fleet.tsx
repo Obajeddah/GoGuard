@@ -21,7 +21,8 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { accessOf, useMe } from "@/hooks/use-me";
 import { useBranch, inBranch } from "@/hooks/use-branch";
-import { billingState, formatNaira, PLANS, quote } from "@/lib/billing";
+import { billingState, EXTRA_BUS_NAIRA, formatNaira, PLANS, quote } from "@/lib/billing";
+import { friendlyError } from "@/lib/form-errors";
 import type { Database } from "@/integrations/supabase/types";
 import {
   busPupilGroups,
@@ -35,6 +36,7 @@ import {
 } from "@/lib/bus";
 import { classGroups } from "@/lib/classes";
 import { createBusLogin, setBusLoginPassword, setBusLoginActive } from "@/lib/staff.functions";
+import { startBusSlotCheckout } from "@/lib/payment.functions";
 import { checkBusHealth } from "@/lib/bus-notify.functions";
 import { AppShell } from "@/components/app-shell";
 import { Field } from "@/components/auth-frame";
@@ -118,11 +120,7 @@ function useFleetData(orgId: string) {
 }
 
 function showError(error: unknown) {
-  toast.error(
-    error && typeof error === "object" && "message" in error
-      ? String(error.message)
-      : "Something went wrong. Please try again.",
-  );
+  toast.error(friendlyError(error));
 }
 
 function MapsLink({ lat, lng }: { lat: number; lng: number }) {
@@ -241,11 +239,6 @@ function FleetPage() {
           <h1 className="text-3xl font-bold">Fleet</h1>
           <p className="text-muted-foreground">Buses, crew and every ride in progress.</p>
         </div>
-        <Button asChild variant="outline">
-          <Link to="/bus-app">
-            <Bus /> Open bus app
-          </Link>
-        </Button>
       </div>
       <Emergencies orgId={org.id} />
       <Tabs defaultValue="live">
@@ -313,8 +306,7 @@ function RideHistory({ orgId }: { orgId: string }) {
     },
   });
 
-  if (rides.isLoading)
-    return <Loader2 className="size-5 animate-spin text-muted-foreground" />;
+  if (rides.isLoading) return <Loader2 className="size-5 animate-spin text-muted-foreground" />;
   if (!rides.data?.length)
     return (
       <div className="rounded-3xl border border-dashed p-8 text-center">
@@ -326,7 +318,7 @@ function RideHistory({ orgId }: { orgId: string }) {
       </div>
     );
   return (
-    <ul className="space-y-2">
+    <ul className="max-h-80 space-y-2 overflow-y-auto pr-1">
       {rides.data.map((r) => (
         <li key={r.id} className="flex flex-wrap items-center gap-3 rounded-2xl border bg-card p-4">
           <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -427,7 +419,7 @@ function LiveTracking({ orgId }: { orgId: string }) {
 
   return (
     <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
-      <div className="relative h-[420px] overflow-hidden rounded-3xl border bg-muted lg:h-[560px]">
+      <div className="relative isolate z-0 h-[420px] overflow-hidden rounded-3xl border bg-muted lg:h-[560px]">
         <ClientOnly fallback={<MapFallback />}>
           <Suspense fallback={<MapFallback />}>
             <FleetMap buses={mapBuses} focusId={focus} />
@@ -583,8 +575,46 @@ function Buses({ orgId, classes }: { orgId: string; classes: string[] }) {
       return count ?? 0;
     },
   });
-  // A bus past the allowance is allowed, it just adds to the monthly bill, so
-  // the only hard stop is a plan without transport.
+  // Each school has its own buses: the main school carries the plan's main
+  // allowance and every extra school brings two with it. Nobody goes past that
+  // allowance — not even head office — until more buses are bought below, so a
+  // bus is never added on credit. Bought slots are part of the allowance.
+  const perBranch = useQuery({
+    queryKey: ["fleet", "branch-count", orgId],
+    queryFn: async (): Promise<Record<string, number>> => {
+      const { data, error } = await supabase.from("buses").select("branch_id").eq("org_id", orgId);
+      if (error) throw error;
+      return (data ?? []).reduce<Record<string, number>>((counts, row) => {
+        const key = row.branch_id ?? "";
+        counts[key] = (counts[key] ?? 0) + 1;
+        return counts;
+      }, {});
+    },
+  });
+  // Buses the school bought from this screen, on top of what the plan includes.
+  // The database counts them too, and its own ceiling rises with them, so a
+  // bought bus can really be added the moment the payment lands.
+  const bought = useQuery({
+    queryKey: ["fleet", "bus-slots", orgId],
+    queryFn: async (): Promise<number> => {
+      const { data, error } = await supabase
+        .from("organizations")
+        .select("*")
+        .eq("id", orgId)
+        .maybeSingle();
+      if (error) return 0;
+      return (data as { extra_buses?: number } | null)?.extra_buses ?? 0;
+    },
+  });
+  const branchOf = branches.find((b) => b.id === busBranch) ?? null;
+  const plan = PLANS[state.effectivePlan];
+  const boughtSlots = bought.data ?? 0;
+  const allowance: number =
+    (branchOf?.is_main ? plan.mainBuses : plan.campusBuses) + boughtSlots;
+  const usedHere = perBranch.data?.[busBranch] ?? 0;
+  const branchFull = usedHere >= allowance;
+  const branchLocked = branchFull;
+  // The only hard stop for head office is a plan without transport at all.
   const busBlocked = !state.transportActive;
   const bill = quote(state.effectivePlan, {
     campuses: Math.max(1, branches.length),
@@ -593,27 +623,53 @@ function Buses({ orgId, classes }: { orgId: string; classes: string[] }) {
   const [form, setForm] = useState({ bus_number: "", plate_number: "", route_axis: "" });
   const [ridersFor, setRidersFor] = useState<BusRow | null>(null);
 
+  // Buying more buses: the count is chosen here, the price comes from the
+  // server, and the slots open as soon as Paystack confirms.
+  const startSlots = useServerFn(startBusSlotCheckout);
+  const [buyOpen, setBuyOpen] = useState(false);
+  const [buyCount, setBuyCount] = useState(1);
+  const [buying, setBuying] = useState(false);
+
+  async function buySlots() {
+    setBuying(true);
+    try {
+      const res = await startSlots({ data: { count: buyCount } });
+      if ("url" in res) {
+        window.location.href = res.url;
+        return;
+      }
+      toast.error(res.error);
+    } catch {
+      toast.error("Couldn't start the payment. Please try again.");
+    }
+    setBuying(false);
+  }
+
   const add = useMutation({
     mutationFn: async () => {
       if (busBlocked)
         throw new Error("Basic doesn't include school buses. Choose Standard or Pro to run buses.");
-      if (!busBranch) throw new Error("Choose a branch.");
+      if (!busBranch) throw new Error("Choose the school this bus belongs to.");
+      if (branchLocked)
+        throw new Error(
+          me?.branchId
+            ? `${branchOf?.name ?? "This school"} has all ${allowance} of its buses. Ask your head office to buy another bus for this school.`
+            : `${branchOf?.name ?? "This school"} has all ${allowance} of its buses. Buy more buses below to add another one.`,
+        );
       const bus_number = form.bus_number.trim();
       const plate_number = form.plate_number.trim().toUpperCase();
       if (!bus_number || !plate_number) throw new Error("Enter the bus number and plate number.");
-      const { error } = await supabase
-        .from("buses")
-        .insert({
-          org_id: orgId,
-          branch_id: busBranch,
-          bus_number,
-          plate_number,
-          route_axis: form.route_axis.trim(),
-        });
+      const { error } = await supabase.from("buses").insert({
+        org_id: orgId,
+        branch_id: busBranch,
+        bus_number,
+        plate_number,
+        route_axis: form.route_axis.trim(),
+      });
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("Bus added");
+      toast.success(`Bus added to ${branchOf?.name ?? "this school"}`);
       setForm({ bus_number: "", plate_number: "", route_axis: "" });
       queryClient.invalidateQueries({ queryKey: ["fleet"] });
     },
@@ -660,9 +716,23 @@ function Buses({ orgId, classes }: { orgId: string; classes: string[] }) {
           <Plus className="size-5" /> Add bus
         </h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          {total.data ?? "…"} {total.data === 1 ? "bus" : "buses"} · {bill.includedBuses}{" "}
-          included in {PLANS[state.effectivePlan].label}
+          {branchOf ? `${branchOf.name}: ` : ""}
+          {usedHere} of {allowance} {allowance === 1 ? "bus" : "buses"} used
+          {plan.id === "pro"
+            ? branchOf?.is_main
+              ? " — 3 at the main school, 2 at each extra school"
+              : " — each extra school brings 2 buses"
+            : ""}
         </p>
+        {branchLocked ? (
+          <p className="mt-2 rounded-xl bg-signal/15 p-3 text-sm">
+            {branchOf?.name ?? "This school"} is using all {allowance}{" "}
+            {allowance === 1 ? "bus" : "buses"} its plan allows.{" "}
+            {me?.branchId
+              ? "Your head office can buy another bus for this school."
+              : "Buy more buses below to add another one."}
+          </p>
+        ) : null}
         {total.isError && <p className="text-sm text-destructive">Could not load the bus count.</p>}
         {busBlocked ? (
           <div className="mt-3 rounded-xl bg-signal/15 p-3 text-sm">
@@ -731,11 +801,79 @@ function Buses({ orgId, classes }: { orgId: string; classes: string[] }) {
             type="submit"
             variant="signal"
             className="w-full"
-            disabled={add.isPending || busBlocked}
+            disabled={add.isPending || busBlocked || branchLocked}
           >
             {add.isPending && <Loader2 className="animate-spin" />} Add bus
           </Button>
         </form>
+
+        {/* Once every bus this school is allowed is in use, the extra buses can
+            be bought right here instead of waiting for a plan change. */}
+        {state.transportActive && usedHere >= allowance && (
+          <div className="mt-4 rounded-2xl border border-dashed p-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-sm font-medium">
+                  All {allowance} {allowance === 1 ? "bus" : "buses"} here are in use
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Buy more buses for {branchOf?.name ?? "this school"} now, without changing plan.
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setBuyOpen((v) => !v)}
+                aria-expanded={buyOpen}
+              >
+                <Plus /> Add bus
+              </Button>
+            </div>
+            {buyOpen &&
+              (me?.branchId ? (
+                <p className="mt-3 rounded-xl bg-signal/15 p-3 text-sm">
+                  Extra buses are bought by your head office. Ask them to add one for this school.
+                </p>
+              ) : (
+                <div className="mt-3 space-y-3">
+                  <Field label="How many more buses">
+                    <select
+                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                      value={buyCount}
+                      onChange={(e) => setBuyCount(Number(e.target.value))}
+                    >
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <option key={n} value={n}>
+                          {n} {n === 1 ? "bus" : "buses"}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <p className="text-sm">
+                    {buyCount} × {formatNaira(EXTRA_BUS_NAIRA)} ={" "}
+                    <span className="font-semibold">
+                      {formatNaira(buyCount * EXTRA_BUS_NAIRA)}
+                    </span>{" "}
+                    paid now.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="signal"
+                    className="w-full"
+                    disabled={buying}
+                    onClick={() => void buySlots()}
+                  >
+                    {buying && <Loader2 className="animate-spin" />} Pay{" "}
+                    {formatNaira(buyCount * EXTRA_BUS_NAIRA)}
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    The buses are allowed the moment the payment lands, on this school's plan.
+                  </p>
+                </div>
+              ))}
+          </div>
+        )}
       </section>
 
       {ridersFor && (
@@ -1185,7 +1323,7 @@ function BusPupils({ orgId }: { orgId: string }) {
           </span>
         </h2>
         {needsBus.length ? (
-          <ul className="space-y-2">{needsBus.map(row)}</ul>
+          <ul className="max-h-80 space-y-2 overflow-y-auto pr-1">{needsBus.map(row)}</ul>
         ) : (
           <div className="rounded-3xl border border-dashed p-6 text-center text-sm text-muted-foreground">
             Every bus pupil has a bus.
@@ -1201,7 +1339,7 @@ function BusPupils({ orgId }: { orgId: string }) {
               <span className="text-sm font-normal text-muted-foreground">· {list.length}</span>
             </h2>
             {list.length ? (
-              <ul className="space-y-2">{list.map(row)}</ul>
+              <ul className="max-h-80 space-y-2 overflow-y-auto pr-1">{list.map(row)}</ul>
             ) : (
               <p className="text-sm text-muted-foreground">No pupils on this bus yet.</p>
             )}

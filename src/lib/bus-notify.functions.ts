@@ -89,10 +89,18 @@ export const notifyRideEvent = createServerFn({ method: "POST" })
       .maybeSingle();
 
     const boarded = data.status === "boarded";
-    const direction = trip.direction === "to_home" ? "afternoon drop-off" : "morning pick-up";
+    const toSchool = trip.direction !== "to_home";
+    const child = `${member.full_name}${member.identifier_code ? ` (${member.identifier_code})` : ""}`;
+    const busLabel = bus?.bus_number ? `Bus ${bus.bus_number}` : "the bus";
+    // Plain, warm sentences: this same line is the email a parent reads, so it
+    // should sound like the school office talking, not like a log entry.
     const message = boarded
-      ? `${member.full_name}${member.identifier_code ? ` (${member.identifier_code})` : ""} boarded Bus ${bus?.bus_number ?? ""} for the ${direction}.`
-      : `${member.full_name}${member.identifier_code ? ` (${member.identifier_code})` : ""} was dropped off from Bus ${bus?.bus_number ?? ""}.`;
+      ? toSchool
+        ? `${child} is on ${busLabel} and on the way to school.`
+        : `${child} is on ${busLabel} and heading home.`
+      : toSchool
+        ? `${child} arrived at school on ${busLabel}.`
+        : `${child} has been dropped off home from ${busLabel}.`;
 
     // The notice is both what the school feed shows and the retry queue. If one
     // already exists but was never emailed (mail hiccup, signal lost mid-send),
@@ -137,6 +145,106 @@ export const notifyRideEvent = createServerFn({ method: "POST" })
       message,
     });
     return { sent, message };
+  });
+
+/* -------------------------------------------------------------------------- */
+/* "The bus is here" — the attendant's tap at a child's stop                  */
+/* -------------------------------------------------------------------------- */
+
+/** One tap is enough: a second tap from the same bus is ignored this long. */
+export const ARRIVAL_REPEAT_MS = 2 * 60_000;
+
+/**
+ * The attendant taps "Bus is here" beside a waiting child when the bus is at
+ * that child's house. It is not a boarding and it does not change the pupil's
+ * place on the ride: it only tells that one family to come to the door.
+ */
+export const notifyBusArrival = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z
+      .object({
+        tripId: z.string().uuid(),
+        memberId: z.string().uuid(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const mine = await callerOrg(supabaseAdmin, context.userId);
+    if (!mine) return { sent: 0, reason: "not_found" as const };
+
+    const { data: trip } = await supabaseAdmin
+      .from("bus_trips")
+      .select("id, org_id, bus_id, direction, status")
+      .eq("id", data.tripId)
+      .maybeSingle();
+    if (!trip || trip.org_id !== mine.org_id || trip.status !== "in_transit")
+      return { sent: 0, reason: "no_ride" as const };
+
+    const [{ data: bus }, { data: member }] = await Promise.all([
+      supabaseAdmin
+        .from("buses")
+        .select("bus_number")
+        .eq("id", trip.bus_id)
+        .maybeSingle(),
+      supabaseAdmin
+        .from("members")
+        .select("id, org_id, full_name, bus_id")
+        .eq("id", data.memberId)
+        .maybeSingle(),
+    ]);
+    // Only a child on this ride's bus can be announced from this ride.
+    if (!member || member.org_id !== trip.org_id || member.bus_id !== trip.bus_id)
+      return { sent: 0, reason: "not_found" as const };
+
+    // A double tap (or two crew phones) must not buzz the family twice.
+    const since = new Date(Date.now() - ARRIVAL_REPEAT_MS).toISOString();
+    const { data: recent } = await supabaseAdmin
+      .from("transport_notices")
+      .select("id")
+      .eq("trip_id", trip.id)
+      .eq("member_id", member.id)
+      .eq("kind", "bus_arriving")
+      .gte("created_at", since)
+      .limit(1)
+      .maybeSingle();
+    if (recent) return { sent: 0, reason: "recent" as const };
+
+    const short = member.full_name.split(" ")[0] || member.full_name;
+    const busLabel = bus?.bus_number ? `Bus ${bus.bus_number}` : "the bus";
+    const message =
+      trip.direction === "to_home"
+        ? `The bus is here with ${short}. Please come to the door to collect them from ${busLabel}.`
+        : `The bus is here for ${short}. Please send them out — ${busLabel} is waiting.`;
+
+    const { data: notice, error } = await supabaseAdmin
+      .from("transport_notices")
+      .insert({
+        org_id: trip.org_id,
+        branch_id: mine.branch_id,
+        bus_id: trip.bus_id,
+        trip_id: trip.id,
+        member_id: member.id,
+        guardian_id: null,
+        kind: "bus_arriving",
+        message,
+      })
+      .select("id")
+      .single();
+    if (error || !notice) {
+      console.error("[bus] could not record arrival notice", error);
+      return { sent: 0, reason: "error" as const };
+    }
+
+    const { deliverArrivalNotice } = await import("./bus-email.server");
+    const sent = await deliverArrivalNotice({
+      id: notice.id,
+      org_id: trip.org_id,
+      member_id: member.id,
+      message,
+    });
+    return { sent, reason: "sent" as const, message };
   });
 
 /* -------------------------------------------------------------------------- */

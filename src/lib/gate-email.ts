@@ -28,18 +28,27 @@ export function gateEmail(input: {
   const arrived = input.action === "check_in";
   const subject = `${child} ${arrived ? "arrived at" : "left"} ${input.orgName}`;
   const action = arrived ? "arrived at school" : "left school";
-  const when = new Date().toLocaleString("en-NG", { timeZone: "Africa/Lagos" });
+  // "Sat 29 Nov, 8:12 am" reads like a person wrote it; an ISO string does not.
+  const when = new Date().toLocaleString("en-GB", {
+    timeZone: "Africa/Lagos",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
 
   const lines = [
     `Hello ${input.recipient.name.trim() || "there"},`,
     "",
-    `${child} ${action} at ${input.orgName}. The pass was scanned by ${guardian}.`,
+    `${child} ${action} at ${input.orgName} at ${when}. The gate checked ${guardian}'s pass before letting them through.`,
     "",
-    `Time: ${when}`,
+    "Nothing for you to do — this note is just so you always know where your child is.",
   ];
   if (input.emergencyPhone?.trim())
-    lines.push("", `School emergency line: ${input.emergencyPhone}`);
-  lines.push("", `Open GoGuard: ${input.siteUrl.replace(/\/$/, "")}/dashboard`);
+    lines.push("", `If this wasn't expected, call the school on ${input.emergencyPhone}.`);
+  if (input.parentAppLink) lines.push("", `See live status: ${input.parentAppLink}`);
   const text = lines.join("\n");
 
   const rows: [string, string][] = [
@@ -60,9 +69,11 @@ export function gateEmail(input: {
   const html = emailLayout({
     orgName: input.orgName,
     label: arrived ? "Arrival" : "Pick-up",
-    preheader: `${child} ${action} at ${input.orgName}.`,
+    preheader: `${child} ${action} at ${input.orgName} at ${when}.`,
     heading: arrived ? `${child} arrived safely` : `${child} has been picked up`,
-    intro: `The pass was scanned by ${guardian}.`,
+    intro: arrived
+      ? `The gate scanned ${guardian}'s pass and ${child} came in at ${when}.`
+      : `The gate scanned ${guardian}'s pass and ${child} left at ${when}.`,
     body: `${emailDetails(rows)}
 ${phoneRow}
 ${
@@ -73,7 +84,7 @@ ${
     : ""
 }
 ${emailParagraph(
-  "You are receiving this because you are registered as a parent or guardian for this child.",
+  "Nothing for you to do — this note is just so you always know where your child is.",
 )}`,
     footerNote: emailFooter(input.orgName),
     siteUrl: input.siteUrl,

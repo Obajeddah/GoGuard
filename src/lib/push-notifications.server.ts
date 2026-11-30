@@ -303,7 +303,8 @@ export type PushEvent =
   | "dropped_school"
   | "dropped_home"
   | "still_waiting"
-  | "bus_coming";
+  | "bus_coming"
+  | "bus_arriving";
 
 export function eventPush(
   orgName: string | null | undefined,
@@ -319,6 +320,8 @@ export function eventPush(
     dropped_home: `${who} has been dropped off at home.`,
     still_waiting: `${who} has not been picked up yet.`,
     bus_coming: `The school bus is on its way. Get ${who} ready so the bus isn't kept waiting.`,
+    // Sent by the attendant from the bus, at the child's own stop.
+    bus_arriving: `The bus is here for ${who}. Please come to the door now.`,
   };
   return { title: orgName?.trim() || "School update", body: body[event] };
 }

@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { friendlyError } from "@/lib/form-errors";
 
 type Admin = (typeof import("@/integrations/supabase/client.server"))["supabaseAdmin"];
 
@@ -27,11 +28,11 @@ async function createAccount(
     user_metadata: { full_name: input.full_name },
   });
   if (error || !created.user) {
-    throw new Error(
-      error?.message?.includes("already")
-        ? "An account with this email already exists."
-        : "Could not create the account.",
-    );
+    // The auth service's own wording ("Password should be at least 6
+    // characters", "known to be weak") is the one thing the person at the
+    // keyboard can fix, so it is translated and shown instead of "couldn't
+    // create the account".
+    throw new Error(error ? friendlyError(error) : "Could not create the account.");
   }
   return created.user.id;
 }
@@ -267,7 +268,7 @@ export const submitGuardInvite = createServerFn({ method: "POST" })
     if (data.role === "admin") {
       const { data: org } = await supabaseAdmin
         .from("organizations")
-        .select("plan, trial_ends_at, paid_until")
+        .select("plan, admin_email, trial_ends_at, paid_until")
         .eq("id", b.org_id)
         .maybeSingle();
       const { billingState } = await import("@/lib/billing");
@@ -322,8 +323,7 @@ async function fleetAdmin(
   busId: string,
 ) {
   const ctx = await adminCtx(context);
-  if (!ctx.admin.plan.transportActive)
-    throw new Error("Buses need the Standard or Pro plan.");
+  if (!ctx.admin.plan.transportActive) throw new Error("Buses need the Standard or Pro plan.");
   const bus = await busFor(ctx.supabaseAdmin, busId);
   if (!bus || bus.org_id !== ctx.admin.orgId) throw new Error("Bus not found.");
   if (ctx.admin.branchId && bus.branch_id !== ctx.admin.branchId)

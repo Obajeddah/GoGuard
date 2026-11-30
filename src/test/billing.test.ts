@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   billingState,
   includedBuses,
+  isCompedAccount,
   nextPaidUntil,
   planAmountKobo,
   planFits,
@@ -194,6 +195,22 @@ describe("Payment periods", () => {
       plan: "pro",
     };
     expect(nextPaidUntil(paid, "pro", at(20)).toISOString()).toBe("2027-01-15T09:00:00.000Z");
+  });
+  it("keeps a comped account fully paid years after every date has passed", () => {
+    const state = billingState({ ...unpaid, admin_email: "GoGuard@gmail.com" }, at(3650));
+    expect(state.status).toBe("active");
+    expect(state.comped).toBe(true);
+    expect(state.plan).toBe("pro");
+    expect(state.canSendEmails).toBe(true);
+    expect(state.canExport).toBe(true);
+    expect(state.transportActive).toBe(true);
+    expect(state.multiCampus).toBe(true);
+  });
+  it("leaves every other school on its own dates", () => {
+    expect(isCompedAccount("head@school.edu.ng")).toBe(false);
+    expect(billingState({ ...unpaid, admin_email: "head@school.edu.ng" }, at(14)).status).toBe(
+      "expired",
+    );
   });
   it("extends the same plan from its active paid period", () => {
     expect(

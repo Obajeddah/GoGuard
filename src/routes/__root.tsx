@@ -116,11 +116,21 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       .reverse()
       .find((m) => typeof m.routeId === "string" && m.routeId.startsWith("/parent"));
     const parentToken = (parentMatch?.params as { token?: string } | undefined)?.token;
+    // The driver and the guard each get their own phone app: saving it from
+    // their page installs only that app, opening straight on that screen.
+    const phoneApp = [...matches]
+      .reverse()
+      .map((m) => m.routeId as string)
+      .find((id) => id === "/_authenticated/bus-app" || id === "/_authenticated/gate-scanner");
     const manifestHref = parentToken
       ? `/api/parent-manifest/${parentToken}`
       : parentMatch
         ? "/parent-manifest.json"
-        : "/manifest.webmanifest";
+        : phoneApp === "/_authenticated/bus-app"
+          ? "/bus-manifest.json"
+          : phoneApp === "/_authenticated/gate-scanner"
+            ? "/guard-manifest.json"
+            : "/manifest.webmanifest";
 
     return {
       meta: [
@@ -179,7 +189,7 @@ function RootComponent() {
   const router = useRouter();
 
   useEffect(() => {
-    // End sign-ins that weren't kept (browser was closed) or are past 90 days.
+    // End sign-ins that weren't kept (browser was closed) or are past 30 days.
     if (sessionShouldEnd()) {
       clearRememberChoice();
       void supabase.auth.signOut({ scope: "local" });

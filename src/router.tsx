@@ -22,6 +22,9 @@ export const getRouter = () => {
     context: { queryClient },
     scrollRestoration: true,
     defaultPreload: "intent",
+    // Start fetching the page and its data the moment a link is touched, so a
+    // tap opens it instead of waiting for the download to begin.
+    defaultPreloadDelay: 0,
     defaultPreloadStaleTime: 30_000,
   });
 

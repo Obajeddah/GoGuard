@@ -323,6 +323,13 @@
   animation: pulse-dot 1.6s ease-out infinite;
 }
 
+/* Keep the map's own layers (up to z-index 800) inside the map box, so the
+   mobile menu, dialogs and drawers always open above it. */
+.leaflet-container {
+  isolation: isolate;
+  z-index: 0;
+}
+
 /* Bus markers on the fleet map */
 .fleet-pin {
   transform: translate(-50%, -50%);

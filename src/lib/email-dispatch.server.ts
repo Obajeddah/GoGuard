@@ -163,7 +163,17 @@ export async function sendPendingEmails(
   const rideNotices = (notices ?? []).filter(
     (n) => n.member_id && (n.kind === "pupil_boarded" || n.kind === "pupil_dropped_off"),
   );
-  const adminNotices = (notices ?? []).filter((n) => !n.member_id || !rideNotices.includes(n));
+  // Only notices the school office actually acts on. Pupil ride notices go to
+  // families, pick-up warnings are for families, and "the bus is here" taps are
+  // for that one household -- the office must not get an email per child.
+  const ADMIN_KINDS = new Set([
+    "crew_change",
+    "driver_emergency",
+    "driver_logout",
+    "driver_tamper",
+    "driver_offline",
+  ]);
+  const adminNotices = (notices ?? []).filter((n) => ADMIN_KINDS.has(n.kind));
   const alerts = emergencies ?? [];
 
   const orgs = await loadOrgs([
@@ -267,14 +277,15 @@ export async function sendPendingEmails(
     const messages = [
       {
         to: org.admin_email,
-        subject: `Fleet notice: ${org.name}`,
+        subject: `Bus alert: ${org.name}`,
         text: notice.message,
         html: emailLayout({
           orgName: org.name,
-          label: "Fleet notice",
-          heading: "Fleet notice",
+          label: "Bus alert",
+          preheader: notice.message,
+          heading: "A bus needs your attention",
           intro: notice.message,
-          body: "",
+          body: `<p style="margin:0;font:400 14px/21px Helvetica,Arial,sans-serif;color:#1f3733;">Open GoGuard to see the bus, the driver and the last location we have for it.</p>`,
           footerNote: emailFooter(org.name),
           siteUrl,
         }),

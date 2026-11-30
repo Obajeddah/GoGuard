@@ -12,6 +12,7 @@ import {
   decideGuardRequest,
   removeGuard,
 } from "@/lib/staff.functions";
+import { friendlyError, passwordProblem } from "@/lib/form-errors";
 import { Field } from "@/components/auth-frame";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,6 +31,7 @@ export function GateStaff() {
   const branchId = branch.branchId ?? targetBranch ?? null;
   const remove = useServerFn(removeGuard);
   const [form, setForm] = useState({ full_name: "", email: "", password: "", phone: "" });
+  const [pwError, setPwError] = useState("");
 
   const staffQuery = useQuery({
     queryKey: ["staff", orgId, branch.branchId],
@@ -57,15 +59,24 @@ export function GateStaff() {
   const add = useMutation({
     mutationFn: () => {
       const target = branchId || (branch.branches.length === 1 ? branch.branches[0]?.id : null);
-      if (!target) throw new Error("Select a branch before creating an account.");
+      if (!target) throw new Error("Choose the branch this account belongs to.");
+      const problem = passwordProblem(form.password);
+      if (problem) throw new Error(problem);
       return (role === "admin" ? createAdmin : create)({ data: { ...form, branch_id: target } });
     },
     onSuccess: () => {
       toast.success(`Account created. Share the sign-in details with ${form.full_name}.`);
       setForm({ full_name: "", email: "", password: "", phone: "" });
+      setPwError("");
       queryClient.invalidateQueries({ queryKey: ["staff"] });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't create the account."),
+    onError: (e) => {
+      const message = friendlyError(e);
+      // A password that is refused is fixed at the field, not in a toast that
+      // disappears while the guard is still typing.
+      if (/password|characters|too easy/i.test(message)) setPwError(message);
+      else toast.error(message);
+    },
   });
 
   const del = useMutation({
@@ -74,7 +85,7 @@ export function GateStaff() {
       toast.success("Access removed");
       queryClient.invalidateQueries({ queryKey: ["staff"] });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't remove this account."),
+    onError: (e) => toast.error(friendlyError(e)),
   });
 
   const requests = useQuery({
@@ -100,7 +111,7 @@ export function GateStaff() {
       queryClient.invalidateQueries({ queryKey: ["guard-requests"] });
       toast.success("Request updated");
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error(friendlyError(e)),
   });
 
   return (
@@ -111,7 +122,7 @@ export function GateStaff() {
           Create a sign-in for each guard. They use the same Sign in page, can view live activity
           and reports, and scan passes, but can't change any settings or records.
         </p>
-        <ul className="mt-5 space-y-2">
+        <ul className="mt-5 max-h-80 space-y-2 overflow-y-auto pr-1">
           {staffQuery.isLoading && (
             <Loader2 className="size-5 animate-spin text-muted-foreground" />
           )}
@@ -264,10 +275,13 @@ export function GateStaff() {
           </Field>
           <Field
             label="Password"
+            error={pwError || undefined}
             hint={
-              role === "admin"
-                ? "At least 8 characters. Share it with them in person."
-                : "At least 8 characters. Share it with the guard in person."
+              pwError
+                ? undefined
+                : role === "admin"
+                  ? "At least 8 characters. Share it with them in person."
+                  : "At least 8 characters. Share it with the guard in person."
             }
           >
             <Input
@@ -275,7 +289,10 @@ export function GateStaff() {
               required
               minLength={8}
               value={form.password}
-              onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+              onChange={(e) => {
+                setForm((f) => ({ ...f, password: e.target.value }));
+                setPwError("");
+              }}
             />
           </Field>
           <Field label="Phone (optional)">

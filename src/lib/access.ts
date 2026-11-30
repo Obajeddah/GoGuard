@@ -37,18 +37,25 @@ export interface AccessInput {
 }
 
 const GATE_PAGES: AppPage[] = ["/dashboard", "/members", "/scanner", "/reports", "/attendance"];
+/** The scanner belongs to the guard phone, so it is never offered on an admin dashboard. */
+const ADMIN_PAGES: AppPage[] = ["/dashboard", "/members", "/reports", "/attendance"];
 
 /** Pages in the main app a signed-in user can open. */
 export function pagesFor(a: AccessInput): AppPage[] {
   if (a.isAdmin)
-    return [...GATE_PAGES, ...(a.transport ? (["/fleet"] as AppPage[]) : []), "/team", "/settings"];
+    return [
+      ...ADMIN_PAGES,
+      ...(a.transport ? (["/fleet"] as AppPage[]) : []),
+      "/team",
+      "/settings",
+    ];
   if (a.isGuard) return GATE_PAGES;
   return [];
 }
 
-/** Bus logins use the bus app; admins may open it to watch a bus (they never send location). */
+/** Only a bus login opens the bus app: it is the driver's phone app, not a dashboard page. */
 export function canOpenBusApp(a: AccessInput): boolean {
-  return !!a.transport && (!!a.isBus || a.isAdmin);
+  return !!a.transport && !!a.isBus && !a.isAdmin;
 }
 
 /** Only a bus login's device reports where the bus is. */

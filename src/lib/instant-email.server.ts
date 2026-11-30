@@ -324,13 +324,14 @@ export const processInstantEmailQueue = createServerFn({ method: "POST" })
             {
               to: org.admin_email,
               subject: `Bus emergency: ${org.name}`,
-              text: `An emergency was reported. Open GoGuard for details: ${siteUrl}/dashboard`,
+              text: `A driver pressed the emergency button on a school bus. Open GoGuard now to see the bus and its last location: ${siteUrl}/dashboard`,
               html: emailLayout({
                 orgName: org.name,
                 label: "Bus emergency",
-                heading: "Bus emergency reported",
-                intro: "An emergency was reported on one of your buses.",
-                body: `<p style="margin:0;font:400 14px/21px Helvetica,Arial,sans-serif;">Open GoGuard for the details.</p>`,
+                preheader: "A driver pressed the emergency button on a school bus.",
+                heading: "A driver needs help",
+                intro: "The emergency button was pressed on one of your school buses.",
+                body: `<p style="margin:0;font:400 14px/21px Helvetica,Arial,sans-serif;color:#1f3733;">Open GoGuard now to see the bus, the driver and the last location we have for it.</p>`,
                 siteUrl,
               }),
             },

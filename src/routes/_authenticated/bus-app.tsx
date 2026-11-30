@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -10,9 +10,9 @@ import {
   CloudOff,
   Loader2,
   LogOut,
+  MapPin,
   MapPinOff,
   Navigation,
-  PhoneCall,
   QrCode,
   RefreshCw,
   ShieldAlert,
@@ -39,12 +39,19 @@ import {
   type TripDirection,
 } from "@/lib/bus";
 import { enqueue, loadQueue, newId, saveQueue, sendOrder, type QueueItem } from "@/lib/bus-offline";
-import { alertFleet, notifyRideEvent, notifyTripStart } from "@/lib/bus-notify.functions";
+import {
+  ARRIVAL_REPEAT_MS,
+  alertFleet,
+  notifyBusArrival,
+  notifyRideEvent,
+  notifyTripStart,
+} from "@/lib/bus-notify.functions";
 import { drainParentEmails } from "@/lib/email-retry.functions";
 import { checkPass, PASS_REJECTION } from "@/lib/pass-check";
 import { beep, extractPassHash } from "@/lib/beep";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { InstallGuide } from "@/components/install-guide";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/bus-app")({
@@ -83,19 +90,21 @@ function BusAppPage() {
   const [pickedBus, setPickedBus] = useState<string | null>(null);
   const access = accessOf(me);
 
+  // Saving the bus app installs only this app, opening straight on the bus.
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    navigator.serviceWorker
+      .register("/bus-sw.js", { scope: "/bus-app", updateViaCache: "none" })
+      .then((reg) => reg.update())
+      .catch(() => {
+        // Saving to the home screen still works; only the saved copy is skipped.
+      });
+  }, []);
+
   const buses = useQuery({
-    queryKey: ["bus-app", "buses", me?.userId, me?.isAdmin],
+    queryKey: ["bus-app", "buses", me?.userId],
     enabled: !!me?.org && canOpenBusApp(access),
     queryFn: async (): Promise<BusInfo[]> => {
-      if (me!.isAdmin) {
-        const { data } = await supabase
-          .from("buses")
-          .select(
-            "id, bus_number, plate_number, route_axis, driver_name, driver_phone, attendant_name",
-          )
-          .order("bus_number");
-        return data ?? [];
-      }
       const { data } = await supabase
         .from("buses")
         .select(
@@ -142,7 +151,7 @@ function BusAppPage() {
         ) : !bus ? (
           buses.data && buses.data.length > 1 ? (
             <div className="space-y-3 py-6">
-              <TopBar isAdmin={me.isAdmin} onSignOut={signOut} />
+              <TopBar onSignOut={signOut} />
               <h1 className="pt-4 text-2xl font-bold">Choose a bus</h1>
               {buses.data.map((b) => (
                 <button
@@ -181,7 +190,6 @@ function BusAppPage() {
             bus={bus}
             orgId={me.org.id}
             userId={me.userId}
-            isAdmin={me.isAdmin}
             canOperate={sendsBusLocation(access)}
             onSignOut={signOut}
             onSwitchBus={buses.data && buses.data.length > 1 ? () => setPickedBus(null) : undefined}
@@ -198,28 +206,12 @@ function Centered({ children }: { children: React.ReactNode }) {
   );
 }
 
-function TopBar({
-  isAdmin,
-  onSignOut,
-  right,
-}: {
-  isAdmin: boolean;
-  onSignOut: () => void;
-  right?: React.ReactNode;
-}) {
+function TopBar({ onSignOut, right }: { onSignOut: () => void; right?: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-2">
-      {isAdmin ? (
-        <Button asChild variant="ghost" size="sm">
-          <Link to="/fleet">
-            <ArrowLeft /> Fleet
-          </Link>
-        </Button>
-      ) : (
-        <span className="font-display text-sm font-bold tracking-tight text-muted-foreground">
-          GoGuard Bus
-        </span>
-      )}
+      <span className="font-display text-sm font-bold tracking-tight text-muted-foreground">
+        GoGuard Bus
+      </span>
       <div className="flex items-center gap-1">
         {right}
         <Button variant="ghost" size="icon" onClick={onSignOut} aria-label="Sign out">
@@ -262,7 +254,6 @@ function BusConsole({
   bus,
   orgId,
   userId,
-  isAdmin,
   canOperate,
   onSignOut,
   onSwitchBus,
@@ -270,7 +261,6 @@ function BusConsole({
   bus: BusInfo;
   orgId: string;
   userId: string;
-  isAdmin: boolean;
   canOperate: boolean;
   onSignOut: () => void;
   onSwitchBus?: (() => void) | undefined;
@@ -279,6 +269,7 @@ function BusConsole({
   const notifyRide = useServerFn(notifyRideEvent);
   const alertBus = useServerFn(alertFleet);
   const notifyStart = useServerFn(notifyTripStart);
+  const notifyArrival = useServerFn(notifyBusArrival);
   const drain = useServerFn(drainParentEmails);
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const queueRef = useRef<QueueItem[]>([]);
@@ -292,6 +283,10 @@ function BusConsole({
   const [ending, setEnding] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [confirmAll, setConfirmAll] = useState(false);
+  // Children whose family was just told "the bus is here", with the moment of
+  // the tap, so the button cannot buzz the same parent twice.
+  const [announced, setAnnounced] = useState<Record<string, number>>({});
+  const announceTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const posRef = useRef<GeolocationPosition | null>(null);
   const lastPointRef = useRef<number | null>(null);
 
@@ -306,9 +301,7 @@ function BusConsole({
     } catch {
       // ignore
     }
-    setDirection(
-      morningPickupDone.data || new Date().getHours() >= 12 ? "to_home" : "to_school",
-    );
+    setDirection(morningPickupDone.data || new Date().getHours() >= 12 ? "to_home" : "to_school");
     const update = () => setOnline(navigator.onLine);
     update();
     window.addEventListener("online", update);
@@ -611,12 +604,50 @@ function BusConsole({
         ),
       { enableHighAccuracy: true, maximumAge: 15_000, timeout: 30_000 },
     );
-    const tick = setInterval(() => sendPoint("tick"), 5_000);
+    // One timer at the same pace as the points we actually send: waking the
+    // phone every few seconds all shift costs battery for nothing.
+    const tick = setInterval(() => sendPoint("tick"), 20_000);
     return () => {
       navigator.geolocation.clearWatch(watch);
       clearInterval(tick);
     };
   }, [trip, sendPoint, canOperate, paused]);
+
+  // Keep the driver's screen awake during a ride. Phones stop reporting the
+  // bus's position once the screen sleeps, so this is what keeps it on the map
+  // without the driver touching the phone between stops.
+  const tripId = trip?.id;
+  useEffect(() => {
+    if (!tripId) return;
+    type Sentinel = { release: () => Promise<void> };
+    const locks = (
+      navigator as Navigator & {
+        wakeLock?: { request: (type: "screen") => Promise<Sentinel> };
+      }
+    ).wakeLock;
+    if (!locks) return;
+    let sentinel: Sentinel | null = null;
+    let stopped = false;
+    const hold = async () => {
+      if (stopped || document.visibilityState !== "visible") return;
+      try {
+        sentinel = await locks.request("screen");
+      } catch {
+        // Some phones refuse: the ride still works, the screen just sleeps.
+      }
+    };
+    void hold();
+    // Returning to the app after a call or a notification takes the lock again.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void hold();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      stopped = true;
+      document.removeEventListener("visibilitychange", onVisible);
+      void sentinel?.release().catch(() => {});
+    };
+  }, [tripId]);
 
   const handledRequests = useRef(new Set<string>());
   useEffect(() => {
@@ -783,6 +814,46 @@ function BusConsole({
     record(pupil, action);
   }
 
+  /**
+   * "Bus is here": the attendant taps this at a child's stop. It tells that one
+   * family to come to the door and changes nothing about the ride or the
+   * child's place on it. One tap per child per two minutes.
+   */
+  function announceArrival(pupil: Pupil) {
+    if (!trip || !canOperate || announced[pupil.id]) return;
+    if (!navigator.onLine) {
+      toast.error("No signal right now. Try again when the phone is back online.");
+      return;
+    }
+    const first = pupil.full_name.split(" ")[0] || pupil.full_name;
+    setAnnounced((m) => ({ ...m, [pupil.id]: Date.now() }));
+    if (announceTimers.current[pupil.id]) clearTimeout(announceTimers.current[pupil.id]);
+    announceTimers.current[pupil.id] = setTimeout(() => {
+      setAnnounced((m) => {
+        const next = { ...m };
+        delete next[pupil.id];
+        return next;
+      });
+    }, ARRIVAL_REPEAT_MS);
+
+    void notifyArrival({ data: { tripId: trip.id, memberId: pupil.id } })
+      .then((res) => {
+        if (res.sent > 0) toast.success(`${first}'s family knows the bus is here.`);
+        else if (res.reason === "recent") toast.message(`${first}'s family was told a moment ago.`);
+        else if (res.reason === "error" || res.reason === "not_found" || res.reason === "no_ride")
+          toast.error("That didn't reach the parent. Try again in a moment.");
+        else toast.message("Saved, but the family couldn't be reached just now.");
+      })
+      .catch(() => toast.error("That didn't reach the parent. Try again in a moment."));
+  }
+
+  useEffect(() => {
+    const timers = announceTimers.current;
+    return () => {
+      for (const timer of Object.values(timers)) clearTimeout(timer);
+    };
+  }, []);
+
   /* -------------------------------- view ------------------------------- */
 
   const waiting = pupils.filter((p) => states.get(p.id) === "waiting");
@@ -793,7 +864,6 @@ function BusConsole({
   return (
     <>
       <TopBar
-        isAdmin={isAdmin}
         onSignOut={leaveDevice}
         right={
           <span
@@ -816,18 +886,13 @@ function BusConsole({
         }
       />
 
-      {isAdmin && (
-        <p className="mt-3 text-sm text-muted-foreground">
-          Watching Bus {bus.bus_number}. Only the bus login shares location.
-        </p>
-      )}
-      {isAdmin && bus.driver_phone && (
-        <Button asChild variant="outline" className="mt-3 w-full">
-          <a href={`tel:${bus.driver_phone.replace(/[^+0-9]/g, "")}`}>
-            <PhoneCall /> Call driver{bus.driver_name ? ` (${bus.driver_name})` : ""}
-          </a>
-        </Button>
-      )}
+      <InstallGuide
+        appName="GoGuard Bus"
+        blurb="Save the bus app to this phone. It opens straight on the bus, ready for the next ride."
+        storageKey="goguard_bus_guide_dismissed"
+        startOpen={false}
+        className="mt-3"
+      />
       {canOperate && <EmergencyButton onFire={raiseEmergency} />}
       {/* Bus header */}
       <header className="glass-strong mt-3 rounded-[2rem] p-5">
@@ -1040,6 +1105,8 @@ function BusConsole({
                   direction={trip.direction}
                   readOnly={!canOperate}
                   onTap={() => tap(p)}
+                  onAnnounce={() => announceArrival(p)}
+                  announcedAt={announced[p.id]}
                 />
               ))}
               {(tab === "waiting" ? waiting : onboard).length === 0 && (
@@ -1133,6 +1200,8 @@ function PupilRow({
   photoUrl,
   direction,
   onTap,
+  onAnnounce,
+  announcedAt,
   readOnly = false,
 }: {
   pupil: Pupil;
@@ -1140,9 +1209,18 @@ function PupilRow({
   photoUrl: string | null;
   direction: TripDirection;
   onTap: () => void;
+  onAnnounce?: (() => void) | undefined;
+  announcedAt?: number | undefined;
   readOnly?: boolean;
 }) {
   const action = readOnly ? null : nextAction(state);
+  // A child about to be collected (morning) or about to be dropped home
+  // (afternoon) is the one whose family needs the heads-up.
+  const canAnnounce =
+    !readOnly &&
+    !!onAnnounce &&
+    (state === "waiting" || (state === "onboard" && direction === "to_home"));
+  const told = !!announcedAt;
   return (
     <li className="glass flex items-center gap-3 rounded-3xl p-3">
       <Face url={photoUrl} name={pupil.full_name} />
@@ -1153,19 +1231,35 @@ function PupilRow({
         </p>
       </div>
       {readOnly && <span className="text-xs text-muted-foreground">{state}</span>}
-      {action && (
-        <Button
-          variant={action === "boarded" ? "checkin" : "checkout"}
-          size="lg"
-          className="min-w-28 rounded-2xl font-bold"
-          onClick={onTap}
-        >
-          {action === "boarded"
-            ? "Board"
-            : needsGuardianCheck(direction, action)
-              ? "Hand over"
-              : "Drop off"}
-        </Button>
+      {(canAnnounce || action) && (
+        <div className="flex shrink-0 flex-col items-stretch gap-1.5">
+          {canAnnounce && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="min-w-28 rounded-2xl text-xs font-bold"
+              disabled={told}
+              onClick={onAnnounce}
+            >
+              {told ? <Check className="!size-4 text-checkin" /> : <MapPin className="!size-4" />}
+              {told ? "Family told" : "Bus is here"}
+            </Button>
+          )}
+          {action && (
+            <Button
+              variant={action === "boarded" ? "checkin" : "checkout"}
+              size="lg"
+              className="min-w-28 rounded-2xl font-bold"
+              onClick={onTap}
+            >
+              {action === "boarded"
+                ? "Board"
+                : needsGuardianCheck(direction, action)
+                  ? "Hand over"
+                  : "Drop off"}
+            </Button>
+          )}
+        </div>
       )}
     </li>
   );

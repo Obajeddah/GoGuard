@@ -1,7 +1,7 @@
 // Server-only: one reminder to the school office a few days before the Pro free
 // month ends. Nothing is charged automatically, so this email is the nudge.
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { formatNaira, PLANS, quote, planOf } from "./billing";
+import { formatNaira, isCompedAccount, PLANS, quote, planOf } from "./billing";
 import { emailIndex } from "./contact-crypto.server";
 import { emailConfigured, sendEmail } from "./email.server";
 import { emailLayout, emailParagraph } from "./email-template";
@@ -40,6 +40,8 @@ export async function sendTrialReminders(siteUrl: string): Promise<{ sent: numbe
     // A school that has already paid does not need reminding.
     if (org.paid_until && new Date(org.paid_until) > now) continue;
     if (!org.admin_email) continue;
+    // Comped accounts never expire, so there is nothing to warn them about.
+    if (isCompedAccount(org.admin_email)) continue;
     const plan = planOf(org.plan);
     if (!PLANS[plan].trial) continue;
 
@@ -54,7 +56,10 @@ export async function sendTrialReminders(siteUrl: string): Promise<{ sent: numbe
       .maybeSingle();
     if (already) continue;
 
-    const daysLeft = Math.max(1, Math.ceil((new Date(org.trial_ends_at).getTime() - now.getTime()) / DAY));
+    const daysLeft = Math.max(
+      1,
+      Math.ceil((new Date(org.trial_ends_at).getTime() - now.getTime()) / DAY),
+    );
     const subject = `Your free GoGuard Pro month ends in ${daysLeft} ${daysLeft === 1 ? "day" : "days"}`;
     const body = [
       emailParagraph(

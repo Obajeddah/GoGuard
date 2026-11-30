@@ -155,7 +155,7 @@ export function emailLayout(input: {
                 : ""
             }
             <p style="margin:0;font:400 12px/19px ${EMAIL.font};color:${EMAIL.muted};">
-              GoGuard: picture-verified gate safety<br>
+              GoGuard · safe school journeys, every one on record<br>
               <a href="${escapeHtml(site)}" style="color:${EMAIL.muted};">${escapeHtml(
                 site.replace(/^https?:\/\//, ""),
               )}</a>

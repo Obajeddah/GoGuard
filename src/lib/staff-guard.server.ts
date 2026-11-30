@@ -26,7 +26,9 @@ export async function requireAdmin(
     throw new Error("Finish two-step sign-in first.");
   const { data: profile } = await supabase
     .from("profiles")
-    .select("org_id, branch_id, organization:organizations(plan, trial_ends_at, paid_until)")
+    .select(
+      "org_id, branch_id, organization:organizations(plan, admin_email, trial_ends_at, paid_until)",
+    )
     .eq("id", userId)
     .maybeSingle();
   if (!profile?.org_id || !profile.organization)
@@ -35,7 +37,12 @@ export async function requireAdmin(
     orgId: profile.org_id,
     branchId: profile.branch_id,
     plan: billingState(
-      profile.organization as { plan: string; trial_ends_at: string; paid_until: string | null },
+      profile.organization as {
+        plan: string;
+        admin_email: string | null;
+        trial_ends_at: string;
+        paid_until: string | null;
+      },
     ),
   };
 }

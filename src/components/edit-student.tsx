@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/auth-frame";
 import { ClassSelect } from "@/components/class-select";
+import { friendlyError } from "@/lib/form-errors";
 import {
   Dialog,
   DialogContent,
@@ -58,7 +59,7 @@ export function EditStudent({ student }: { student: Student }) {
       setOpen(false);
       setPin("");
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error(friendlyError(e)),
   });
   return (
     <>

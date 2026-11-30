@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, PhoneCall, Plus, X } from "lucide-react";
+import { Loader2, PhoneCall, Plus, Send, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -12,23 +12,14 @@ import { termsFor } from "@/lib/org-terms";
 import { GateStaff } from "@/components/gate-staff";
 import { SchoolSecurity } from "@/components/school-security";
 import { AppShell } from "@/components/app-shell";
-import { PlanCards } from "@/components/plan-cards";
-import {
-  billingState,
-  EXTRA_BUS_NAIRA,
-  EXTRA_CAMPUS_NAIRA,
-  formatNaira,
-  MIN_PRO_CAMPUSES,
-  PLANS,
-  planFits,
-  quote,
-  type PlanId,
-} from "@/lib/billing";
-import { startCheckout } from "@/lib/payment.functions";
-import { getMySubscription } from "@/lib/finance.functions";
+import { Schools } from "@/components/schools";
+import { UsageAndPayments } from "@/components/usage-and-payments";
+import { billingState } from "@/lib/billing";
 import { saveOrgEmergencyLine } from "@/lib/org-contact.functions";
+import { askSupport } from "@/lib/support.functions";
 import { format } from "date-fns";
 import { Field } from "@/components/auth-frame";
+import { friendlyError, passwordProblem } from "@/lib/form-errors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -58,30 +49,37 @@ export const Route = createFileRoute("/_authenticated/settings")({
 
 /**
  * Settings is split into categories so a school never scrolls a long page to
- * find one switch. Links elsewhere in the app point at #billing, which opens the
- * billing category straight away.
+ * find one switch. Plan and usage live together under "Usage & payments"; old
+ * links to #billing still open it.
  */
 const SECTIONS = [
   { id: "profile", label: "School profile", hint: "Name, classes, parent app" },
-  { id: "billing", label: "Billing", hint: "Plan, schools, buses" },
+  { id: "usage", label: "Usage & payments", hint: "Plan, limits and receipts" },
+  { id: "schools", label: "Schools", hint: "Add a school or branch" },
   { id: "team", label: "Team", hint: "Gate and office accounts" },
-  { id: "security", label: "Security", hint: "Password, edit code, schools" },
+  { id: "security", label: "Security", hint: "Password and edit code" },
+  { id: "support", label: "Support", hint: "Ask the GoGuard assistant" },
 ] as const;
 
 type SectionId = (typeof SECTIONS)[number]["id"];
 
 const isSection = (value: string): value is SectionId => SECTIONS.some((s) => s.id === value);
 
+/** Old billing links open the merged usage screen. */
+const sectionFromHash = (hash: string): SectionId => {
+  const value = hash === "billing" ? "usage" : hash;
+  return isSection(value) ? value : "profile";
+};
+
 function SettingsPage() {
-  const [section, setSection] = useState<SectionId>(() => {
-    const hash = typeof window === "undefined" ? "" : window.location.hash.replace("#", "");
-    return isSection(hash) ? hash : "profile";
-  });
+  const [section, setSection] = useState<SectionId>(() =>
+    sectionFromHash(typeof window === "undefined" ? "" : window.location.hash.replace("#", "")),
+  );
 
   useEffect(() => {
     const onHash = () => {
       const hash = window.location.hash.replace("#", "");
-      if (isSection(hash)) setSection(hash);
+      if (hash) setSection(sectionFromHash(hash));
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -138,7 +136,8 @@ function SettingsPage() {
             <Transport />
           </>
         )}
-        {section === "billing" && <Billing />}
+        {section === "usage" && <UsageAndPayments />}
+        {section === "schools" && <Schools />}
         {section === "team" && <GateStaff />}
         {section === "security" && (
           <>
@@ -146,6 +145,7 @@ function SettingsPage() {
             <SchoolSecurity />
           </>
         )}
+        {section === "support" && <Support />}
       </div>
     </div>
   );
@@ -158,7 +158,8 @@ function ChangePassword() {
   const [confirm, setConfirm] = useState("");
   const save = useMutation({
     mutationFn: async () => {
-      if (password.length < 8) throw new Error("Use at least 8 characters.");
+      const problem = passwordProblem(password);
+      if (problem) throw new Error(problem);
       if (password !== confirm) throw new Error("The two passwords don't match.");
       const { data: userData } = await supabase.auth.getUser();
       const email = userData.user?.email;
@@ -171,7 +172,7 @@ function ChangePassword() {
       });
       if (verifyError) throw new Error("Current password is incorrect.");
       const { error } = await supabase.auth.updateUser({ password });
-      if (error) throw new Error(error.message);
+      if (error) throw new Error(friendlyError(error));
     },
     onSuccess: () => {
       setCurrent("");
@@ -179,7 +180,7 @@ function ChangePassword() {
       setConfirm("");
       toast.success("Password changed");
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't change your password."),
+    onError: (e) => toast.error(friendlyError(e)),
   });
 
   return (
@@ -263,7 +264,7 @@ function OrgProfile() {
       queryClient.invalidateQueries({ queryKey: ["me"] });
       toast.success("Profile updated");
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't save your changes."),
+    onError: (e) => toast.error(friendlyError(e)),
   });
 
   const dirty =
@@ -482,7 +483,7 @@ function Classes() {
       queryClient.invalidateQueries({ queryKey: ["me"] });
       toast.success("Classes saved");
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't save your classes."),
+    onError: (e) => toast.error(friendlyError(e)),
   });
 
   const addCustom = () => {
@@ -580,8 +581,9 @@ function Transport() {
 
 function TransportStatus({ org }: { org: NonNullable<Me["org"]> }) {
   const state = billingState(org);
-  const text =
-    state.status === "trial"
+  const text = state.comped
+    ? "Buses, extra schools and parent alerts are on for good on this account."
+    : state.status === "trial"
       ? `Buses and extra schools are on during your free month, until ${format(new Date(org.trial_ends_at), "d MMMM yyyy")}.`
       : state.transportActive && org.paid_until
         ? `Transport is on until ${format(new Date(org.paid_until), "d MMMM yyyy")}.`
@@ -605,7 +607,7 @@ function TransportStatus({ org }: { org: NonNullable<Me["org"]> }) {
         </Button>
       ) : (
         <Button asChild variant="signal">
-          <Link to="/settings" hash="billing">
+          <Link to="/settings" hash="usage">
             Choose a plan
           </Link>
         </Button>
@@ -614,191 +616,144 @@ function TransportStatus({ org }: { org: NonNullable<Me["org"]> }) {
   );
 }
 
-function Billing() {
-  const { data: me } = useMe();
-  const org = me!.org!;
-  const state = billingState(org);
-  const start = useServerFn(startCheckout);
-  const fetchSubscription = useServerFn(getMySubscription);
-  const [busy, setBusy] = useState<PlanId | null>(null);
-  const [cycle, setCycle] = useState<"monthly" | "termly">("monthly");
+/* -------------------------------- Support -------------------------------- */
 
-  // Active pupils decide the price band; the server counts them, never the browser.
-  const mine = useQuery({
-    queryKey: ["my-subscription", org.id],
-    queryFn: () => fetchSubscription(),
-  });
-  const pupils = mine.data?.ok ? Math.max(1, mine.data.data.pupils) : 1;
-  const capacity = mine.data?.ok ? mine.data.data.capacity : 0;
+type ChatTurn = { role: "user" | "assistant"; content: string };
 
-  // The bill follows what the school actually runs, so the numbers on this page
-  // and the amount Paystack charges both come from the same quote.
-  const fleet = useQuery({
-    queryKey: ["billing-fleet", org.id],
-    queryFn: async () => {
-      const [campuses, buses] = await Promise.all([
-        supabase.from("branches").select("id", { count: "exact", head: true }).eq("org_id", org.id),
-        supabase.from("buses").select("id", { count: "exact", head: true }).eq("org_id", org.id),
-      ]);
-      if (campuses.error || buses.error) throw new Error("Couldn't count your schools and buses.");
-      return { campuses: Math.max(1, campuses.count ?? 1), buses: buses.count ?? 0 };
-    },
-  });
+const SUPPORT_STARTERS = [
+  "How do I add a new pupil?",
+  "Why can't I add another bus?",
+  "How does the gate scanner work?",
+  "What does my plan include?",
+  "How do parents get alerts?",
+];
 
-  const pay = async (plan: PlanId) => {
-    setBusy(plan);
+/**
+ * The support chat. It answers from GoGuard's own product map plus this
+ * school's plan and counts, and it cannot change anything: billing, deletions
+ * and account changes stay with the administrator. That limit is stated to the
+ * admin and enforced on the server (the function has no write path).
+ */
+function Support() {
+  const ask = useServerFn(askSupport);
+  const [turns, setTurns] = useState<ChatTurn[]>([]);
+  const [draft, setDraft] = useState("");
+  const [pending, setPending] = useState(false);
+  const endRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+  }, [turns, pending]);
+
+  const send = async (text: string) => {
+    const question = text.trim();
+    if (!question || pending) return;
+    const next: ChatTurn[] = [...turns, { role: "user", content: question }];
+    setTurns(next);
+    setDraft("");
+    setPending(true);
     try {
-      const res = await start({ data: { plan, cycle } });
-      if ("url" in res) {
-        window.location.href = res.url;
-        return;
-      }
-      toast.error(res.error);
+      const res = await ask({ data: { message: question, history: turns.slice(-12) } });
+      setTurns([
+        ...next,
+        {
+          role: "assistant",
+          content: res.ok ? res.reply : res.error,
+        },
+      ]);
     } catch {
-      toast.error("Couldn't start the payment. Please try again.");
+      setTurns([
+        ...next,
+        {
+          role: "assistant",
+          content: "I couldn't reach support just now. Please try again, or email admin@goguard.ng.",
+        },
+      ]);
     }
-    setBusy(null);
+    setPending(false);
   };
 
-  const pricedFleet = { ...fleet.data, pupils, cycle };
-  const current = quote(state.effectivePlan, pricedFleet);
-  const summary =
-    state.status === "active"
-      ? `Your ${PLANS[state.effectivePlan].label} subscription is active until ${format(new Date(org.paid_until!), "d MMMM yyyy")}.`
-      : state.status === "trial"
-        ? `Your free month runs until ${format(new Date(org.trial_ends_at), "d MMMM yyyy")} (${state.daysLeft} ${state.daysLeft === 1 ? "day" : "days"} left).${
-            org.paid_until && new Date(org.paid_until) > new Date(org.trial_ends_at)
-              ? ` Your paid month then runs until ${format(new Date(org.paid_until), "d MMMM yyyy")}, with nothing to pay now.`
-              : ""
-          }`
-        : "Your plan isn't running. Parent emails, alerts, downloads, buses and extra schools are paused until you pay. Scan at the gate as normal.";
   return (
-    <section id="billing" className="scroll-mt-24 space-y-4">
+    <section className="space-y-4">
       <div>
-        <h2 className="text-xl font-bold">Plan and billing</h2>
-        <p
-          className={
-            state.status === "expired" ? "font-medium text-destructive" : "text-muted-foreground"
-          }
-        >
-          {summary}
+        <h2 className="text-xl font-bold">Support</h2>
+        <p className="text-sm text-muted-foreground">
+          Ask anything about GoGuard or your school's plan. The assistant can see this school's plan
+          and usage, but it can't change anything. Billing, deletions and accounts stay with you.
         </p>
       </div>
 
-      <div className="rounded-3xl border bg-card p-5 sm:p-6">
-        <p className="font-display text-lg font-bold">What your school costs</p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {fleet.data
-            ? `${pupils} active ${pupils === 1 ? "pupil" : "pupils"} (${current.tier.label}), ${fleet.data.buses} ${fleet.data.buses === 1 ? "bus" : "buses"} and ${fleet.data.campuses} ${fleet.data.campuses === 1 ? "school" : "schools"} on ${PLANS[state.effectivePlan].label}.`
-            : "Counting your pupils, schools and buses…"}
-        </p>
-        {capacity > 0 && (
-          <p className="mt-1 text-sm text-muted-foreground">
-            Your plan covers up to {capacity.toLocaleString("en-NG")} pupils. Withdrawn, graduated
-            and archived pupils are not counted.
-          </p>
-        )}
-        {mine.data?.ok && mine.data.data.capacityLevel !== "ok" && (
-          <p className="mt-3 rounded-xl bg-signal/15 p-3 text-sm">
-            {mine.data.data.capacityLevel === "notice"
-              ? `You are using ${mine.data.data.capacityPercent}% of your pupil capacity. It is a good time to plan the next band.`
-              : mine.data.data.capacityLevel === "warning"
-                ? `You are using ${mine.data.data.capacityPercent}% of your pupil capacity. Please upgrade soon so registration is not paused.`
-                : mine.data.data.capacityLevel === "at_limit"
-                  ? "You have reached your pupil capacity. Upgrade your plan to keep registering new pupils; existing records and safety alerts keep working during the grace period."
-                  : "You are enrolling more pupils than your plan covers. Please upgrade the plan; existing records and safety alerts keep working."}
-          </p>
-        )}
-        <div className="mt-4 grid max-w-xs grid-cols-2 gap-2">
-          {(["monthly", "termly"] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              onClick={() => setCycle(option)}
-              aria-pressed={cycle === option}
-              className={
-                cycle === option
-                  ? "rounded-xl border border-primary bg-primary/10 px-3 py-2 text-sm font-medium text-primary"
-                  : "rounded-xl border px-3 py-2 text-sm font-medium hover:bg-secondary"
-              }
+      <div className="rounded-3xl border bg-card">
+        <div className="max-h-[26rem] min-h-40 space-y-3 overflow-y-auto p-5">
+          {turns.length === 0 && !pending && (
+            <div className="space-y-3">
+              <p className="text-sm text-muted-foreground">
+                Hello. What would you like to do today? Try one of these:
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {SUPPORT_STARTERS.map((question) => (
+                  <button
+                    key={question}
+                    type="button"
+                    onClick={() => void send(question)}
+                    className="rounded-full border px-3 py-1.5 text-sm hover:bg-accent"
+                  >
+                    {question}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {turns.map((turn, index) => (
+            <div
+              key={`${turn.role}-${index}`}
+              className={cn("flex", turn.role === "user" ? "justify-end" : "justify-start")}
             >
-              {option === "monthly" ? "Monthly" : "Termly (3 months)"}
-            </button>
+              <p
+                className={cn(
+                  "max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm",
+                  turn.role === "user"
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-secondary text-foreground",
+                )}
+              >
+                {turn.content}
+              </p>
+            </div>
           ))}
+
+          {pending && (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" /> Guard is typing…
+            </p>
+          )}
+          <div ref={endRef} />
         </div>
-        <dl className="mt-4 max-w-md space-y-1.5 text-sm">
-          <div className="flex justify-between gap-4">
-            <dt>{PLANS[state.effectivePlan].label} plan</dt>
-            <dd className="font-medium">{formatNaira(current.baseNaira)}</dd>
-          </div>
-          {current.extraCampuses > 0 && (
-            <div className="flex justify-between gap-4">
-              <dt>
-                {current.extraCampuses} extra {current.extraCampuses === 1 ? "school" : "schools"}
-              </dt>
-              <dd className="font-medium">{formatNaira(current.campusNaira)}</dd>
-            </div>
-          )}
-          {current.extraBuses > 0 && (
-            <div className="flex justify-between gap-4">
-              <dt>
-                {current.extraBuses} extra {current.extraBuses === 1 ? "bus" : "buses"}
-              </dt>
-              <dd className="font-medium">{formatNaira(current.busNaira)}</dd>
-            </div>
-          )}
-          <div className="flex justify-between gap-4 border-t pt-2 text-base">
-            <dt className="font-semibold">{cycle === "monthly" ? "Monthly" : "Each term"}</dt>
-            <dd className="font-bold">{formatNaira(current.cycleNaira)}</dd>
-          </div>
-          {cycle === "termly" && (
-            <div className="flex justify-between gap-4 text-sm text-muted-foreground">
-              <dt>Monthly equivalent</dt>
-              <dd>{formatNaira(current.monthlyNaira)}</dd>
-            </div>
-          )}
-        </dl>
-        <p className="mt-3 text-sm text-muted-foreground">
-          {PLANS[state.effectivePlan].label} includes {current.includedBuses}{" "}
-          {current.includedBuses === 1 ? "bus" : "buses"} on your main school. Each bus beyond that
-          is {formatNaira(EXTRA_BUS_NAIRA)} a month
-          {state.effectivePlan === "pro"
-            ? `, and each school beyond your main one is ${formatNaira(EXTRA_CAMPUS_NAIRA)} a month`
-            : ""}
-          .
-        </p>
-        {state.effectivePlan === "pro" && fleet.data && fleet.data.campuses < MIN_PRO_CAMPUSES && (
-          <p className="mt-3 rounded-xl bg-signal/15 p-3 text-sm">
-            Pro is for two schools or more, so this bill already covers a second school. Add it
-            under Security, then add its pupils and buses as usual. Moving up from Standard is the
-            same payment: nothing extra to pay for the school you have just opened.
-          </p>
-        )}
+
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void send(draft);
+          }}
+          className="flex items-center gap-2 border-t p-3"
+        >
+          <Input
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder="Ask about pupils, buses, billing, alerts…"
+            aria-label="Your question"
+            maxLength={1500}
+          />
+          <Button type="submit" disabled={pending || !draft.trim()} aria-label="Send question">
+            <Send className="size-4" />
+          </Button>
+        </form>
       </div>
 
-      <PlanCards
-        current={state.status === "active" || state.status === "trial" ? state.effectivePlan : null}
-        action={(id) => {
-          const forSchool = quote(id, pricedFleet);
-          return (
-            <Button
-              variant={id === "pro" ? "signal" : "default"}
-              size="lg"
-              className="w-full"
-              disabled={busy !== null || !fleet.data || !planFits(id, fleet.data)}
-              onClick={() => pay(id)}
-            >
-              {busy === id && <Loader2 className="animate-spin" />}
-              {!planFits(id, fleet.data)
-                ? "Doesn't fit your school"
-                : `${state.status === "active" ? "Extend" : "Pay"} ${formatNaira(forSchool.cycleNaira)} ${cycle === "monthly" ? "/month" : "/term"}`}
-            </Button>
-          );
-        }}
-      />
-      <p className="text-sm text-muted-foreground">
-        Card, bank transfer or USSD, through Paystack. Each payment covers one month, and Pro's
-        first payment comes with a free month before billing starts.
+      <p className="text-xs text-muted-foreground">
+        Answers come from GoGuard's help information and your own figures. For account problems the
+        assistant cannot fix, email admin@goguard.ng.
       </p>
     </section>
   );

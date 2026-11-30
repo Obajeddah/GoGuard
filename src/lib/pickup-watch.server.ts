@@ -9,11 +9,8 @@
 // refreshing a screen cannot send it twice.
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { schoolDate } from "./attendance";
-import { emailConfigured, sendEmail } from "./email.server";
-import { emailFooter, emailLayout } from "./email-template";
-import { gateRecipients } from "./notification-recipients";
 import { redactValue } from "./redact";
-import { decryptGuardianRow, decryptMemberRow, decryptOrgRow } from "./contact-crypto.server";
+import { decryptMemberRow, decryptOrgRow } from "./contact-crypto.server";
 
 const CLOSE_DEFAULT = "15:00";
 const MAX_CHILDREN = 40;
@@ -117,12 +114,6 @@ export async function runPickupWatch(
   const members = (memberRows ?? []).filter((row) => !row.uses_bus).map(decryptMemberRow);
   if (!members.length) return { sent: 0, stage };
 
-  const { data: guardianRows } = await supabaseAdmin
-    .from("guardians")
-    .select("id, member_id, name, email, email_enc, receive_general_notifications")
-    .in("member_id", members.map((m) => m.id));
-  const guardians = (guardianRows ?? []).map(decryptGuardianRow);
-
   // One parent app link per family, used so the alert opens the right children.
   const linkTokens = [...new Set(members.map((m) => m.parent_link_token).filter(Boolean))] as string[];
   const { data: pwaRows } = linkTokens.length
@@ -133,17 +124,17 @@ export async function runPickupWatch(
     : { data: [] as { pwa_token: string; parent_link_token: string }[] };
   const pwaByLink = new Map((pwaRows ?? []).map((r) => [r.parent_link_token, r.pwa_token]));
 
-  const siteUrl = process.env["URL"] ?? "https://goguard.ng";
-  const minutesLate = stage === 2 ? 60 : 30;
   let sent = 0;
 
   for (const member of members) {
     if (already.has(`${member.id}|${kind}`)) continue;
 
     const child = `${member.full_name}${member.identifier_code ? ` (${member.identifier_code})` : ""}`;
+    const short = member.full_name.split(" ")[0] || member.full_name;
+    // Written the way the school office would say it on the phone.
     const message =
-      `${child} has not been picked up as of ${clock(now)}. That is ${minutesLate} minutes after school closed at ${clock(closing)}. ` +
-      `Please contact ${org.name}${org.emergency_phone ? ` on ${org.emergency_phone}` : ""} if you need help.`;
+      `${child} is still at ${org.name}. School closed at ${clock(closing)} and it is now ${clock(now)}. ` +
+      `If someone else is collecting ${short} today, please let us know so the record is right.`;
 
     const { data: notice } = await supabaseAdmin
       .from("transport_notices")
@@ -152,53 +143,16 @@ export async function runPickupWatch(
       .single();
     if (!notice) continue;
 
-    const recipients = gateRecipients({
-      parentEmail: member.primary_email,
-      parentName: member.parent_or_owner_name,
-      actingGuardianId: null,
-      guardians: (guardians ?? [])
-        .filter((g) => g.member_id === member.id)
-        .map((g) => ({
-          id: g.id,
-          name: g.name,
-          email: g.email,
-          receive_general_notifications: g.receive_general_notifications,
-        })),
-    });
-
-    if (emailConfigured() && recipients.length) {
-      for (const recipient of recipients) {
-        try {
-          await sendEmail({
-            to: recipient.email,
-            subject: `${member.full_name} is still at ${org.name}`,
-            text: `Hello ${recipient.name},\n\n${message}\n\nIf someone else collected your child, please tell the school so the records are corrected.`,
-            html: emailLayout({
-              orgName: org.name,
-              label: "Pick-up overdue",
-              preheader: message,
-              heading:
-                stage === 2 ? "Still at school an hour after closing" : "Not picked up yet",
-              intro: `Hello ${recipient.name},`,
-              body: `<p style="margin:0 0 14px;font:600 16px/24px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#15332c;">${message}</p>
-<p style="margin:0 0 14px;font:400 15px/23px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1f3733;">If someone else collected your child, please tell the school so the records are corrected.</p>`,
-              footerNote: emailFooter(org.name),
-              siteUrl,
-            }),
-          });
-          sent++;
-        } catch (error) {
-          console.error("[pickup] reminder email failed", redactValue(error));
-        }
-      }
-    }
-
-    // A phone alert too, so a parent not watching email still sees it.
+    // A late pick-up is a phone alert only. Email is reserved for gate scans,
+    // boarding and drop-offs; nothing else leaves the app as mail.
+    let pushed = 0;
     try {
       if (member.parent_link_token) {
         const { sendPushToParent, eventPush } = await import("./push-notifications.server");
-        await sendPushToParent(member.parent_link_token, {
+        pushed = await sendPushToParent(member.parent_link_token, {
           ...eventPush(org.name, member.full_name, "still_waiting"),
+          // A lock screen has room for one friendly sentence, so say it plainly.
+          body: `${short} is still with us — school closed at ${clock(closing)}. Please come for ${short} or call the school.`,
           icon: "/icons/icon-192x192.png",
           tag: `pickup-${kind}-${member.id}`,
           data: {
@@ -209,16 +163,17 @@ export async function runPickupWatch(
           },
         });
       }
-    } catch {
-      // push is optional
+    } catch (error) {
+      console.error("[pickup] reminder push failed", redactValue(error));
     }
+    if (pushed) sent++;
 
-    if (sent) {
-      await supabaseAdmin
-        .from("transport_notices")
-        .update({ emailed_at: new Date().toISOString() })
-        .eq("id", notice.id);
-    }
+    // Handled either way: this notice is a phone alert, so the school's email
+    // sweep must never wait on it.
+    await supabaseAdmin
+      .from("transport_notices")
+      .update({ emailed_at: new Date().toISOString() })
+      .eq("id", notice.id);
   }
 
   return { sent, stage };

@@ -93,9 +93,8 @@ function Landing() {
       <main className="mx-auto w-full max-w-6xl flex-1 px-4">
         <section className="grid items-center gap-12 pb-16 pt-12 md:grid-cols-[1fr_1.05fr] md:pt-20">
           <div>
-            <h1 className="max-w-md font-display text-2xl font-extrabold leading-tight sm:text-3xl">
-              GoGuard <span className="text-muted-foreground">—</span> School Management &amp; Child
-              Safety Platform
+            <h1 className="max-w-md text-xs font-semibold uppercase tracking-widest text-primary">
+              School management &amp; child safety platform
             </h1>
             <ul className="mt-6 grid max-w-xs gap-2">
               {POINTS.map((label) => (

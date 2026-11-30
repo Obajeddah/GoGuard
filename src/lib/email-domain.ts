@@ -59,12 +59,22 @@ export function isFreeEmailDomain(domain: string): boolean {
 // sync with the handle_new_org_admin trigger in the database.
 export const DOMAIN_CHECK_BYPASS_EMAILS = new Set(["goguard00@gmail.com"]);
 
+// PRE-LAUNCH ONLY. Personal addresses on these domains may register a school
+// for now; every other free mailbox domain is still rejected. Keep in sync with
+// c_allowed_personal_domains in the handle_new_org_admin trigger, and empty this
+// set (plus the matching DB entries) when school-domain-only signup resumes.
+export const TEMP_ALLOWED_PERSONAL_DOMAINS = new Set(["gmail.com", "googlemail.com"]);
+
 export function orgEmailPolicyError(email: string, type: OrgType): string | null {
   const domain = emailDomain(email);
   if (!domain || !domain.includes(".")) return "Enter a valid email address.";
   // Platform owner accounts may use a personal address to run a school org.
   if (DOMAIN_CHECK_BYPASS_EMAILS.has(email.trim().toLowerCase())) return null;
-  if (type === "school" && isFreeEmailDomain(domain)) {
+  if (
+    type === "school" &&
+    isFreeEmailDomain(domain) &&
+    !TEMP_ALLOWED_PERSONAL_DOMAINS.has(domain)
+  ) {
     return `Please use your school's official email address, such as admin@yourschool.edu.ng. Personal addresses (@${domain}) can't be used.`;
   }
   return null;

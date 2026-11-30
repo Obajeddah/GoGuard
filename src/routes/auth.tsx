@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { AuthFrame, Field } from "@/components/auth-frame";
 import { saveRememberChoice } from "@/lib/remember-me";
+import { friendlyError } from "@/lib/form-errors";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -53,7 +54,7 @@ function AuthPage() {
   const [mode, setMode] = useState<"signin" | "forgot">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [remember, setRemember] = useState(false);
+  const [remember, setRemember] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -75,10 +76,13 @@ function AuthPage() {
         setConfirmError(
           /expired|invalid/i.test(error.message)
             ? "That verification link has expired or was already used. Sign in below, or use \"Forgot password?\" to get a new one."
-            : error.message,
+            : friendlyError(error),
         );
         return;
       }
+      // Verifying from the email link is a real sign-in: keep the school signed
+      // in on this device for the same 30 days as a password sign-in.
+      saveRememberChoice(true);
       const me = await queryClient.fetchQuery({ ...meQueryOptions, staleTime: 0 });
       if (cancelled) return;
       setConfirming(false);
@@ -113,10 +117,16 @@ function AuthPage() {
   async function onForgot(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
-    await supabase.auth.resetPasswordForEmail(email.trim(), {
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
       redirectTo: `${window.location.origin}/reset-password`,
     });
     setBusy(false);
+    // A rate limit is the only failure worth mentioning: it is the only one the
+    // person can do something about, and it is not an account-existence leak.
+    if (error && /rate limit|too many|security purposes/i.test(error.message)) {
+      setNotice(friendlyError(error));
+      return;
+    }
     setNotice("If an account exists for that email, we've sent a reset link.");
   }
 
@@ -165,7 +175,7 @@ function AuthPage() {
                 onCheckedChange={(v) => setRemember(v === true)}
                 className="size-5"
               />
-              Keep me signed in for 90 days
+              Keep me signed in on this device for 30 days
             </label>
             {(confirmError || error) && (
               <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">

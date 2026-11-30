@@ -87,6 +87,8 @@ export function AppShell({
     : me?.isBus
       ? "Bus login"
       : "Gate staff";
+  // A guard's phone is the scanner and nothing else, so it gets no admin menu.
+  const simple = !!me?.isGuard && !me?.isAdmin;
 
   async function signOut() {
     await queryClient.cancelQueries();
@@ -99,7 +101,7 @@ export function AppShell({
     <div className={cn("min-h-screen", tone === "dark" && "dark bg-background text-foreground")}>
       <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4">
-          <Brand to="/dashboard" />
+          <Brand to={simple ? "/gate-scanner" : "/dashboard"} />
           {me?.org && (
             <div className="hidden min-w-0 border-l pl-4 leading-tight sm:block">
               <p className="truncate text-sm font-medium">{me.org.name}</p>
@@ -109,7 +111,7 @@ export function AppShell({
               </p>
             </div>
           )}
-          {branch.canSwitch && (
+          {!simple && branch.canSwitch && (
             <div className="hidden md:block">
               <Select
                 value={branch.branchId ?? "all"}
@@ -130,50 +132,55 @@ export function AppShell({
               </Select>
             </div>
           )}
-          <nav className="ml-auto hidden items-center gap-1 md:flex">
-            {me?.isSuperAdmin && (
-              <a
-                href="/finance"
-                className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
-              >
-                Finance
-              </a>
-            )}
-            {visible.map((n) => (
-              <Link
-                key={n.to}
-                to={n.to}
-                className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
-                activeProps={{ className: "bg-secondary text-foreground" }}
-              >
-                {n.label}
-              </Link>
-            ))}
-          </nav>
+          {!simple && (
+            <nav className="ml-auto hidden items-center gap-1 md:flex">
+              {me?.isSuperAdmin && (
+                <a
+                  href="/finance"
+                  className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+                >
+                  Finance
+                </a>
+              )}
+              {visible.map((n) => (
+                <Link
+                  key={n.to}
+                  to={n.to}
+                  className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+                  activeProps={{ className: "bg-secondary text-foreground" }}
+                >
+                  {n.label}
+                </Link>
+              ))}
+            </nav>
+          )}
           <Button
             variant="ghost"
             size="sm"
             onClick={signOut}
-            className="ml-auto md:ml-0"
+            className={cn("ml-auto", !simple && "md:ml-0")}
             aria-label="Sign out"
           >
             <LogOut /> <span className="hidden sm:inline">Sign out</span>
           </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="md:hidden"
-            onClick={() => setMenuOpen(true)}
-            aria-label="Open menu"
-            aria-expanded={menuOpen}
-            aria-controls="app-menu"
-          >
-            <Menu />
-          </Button>
+          {/* A guard's phone is the scanner: no pages, so nothing to open. */}
+          {!simple && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="md:hidden"
+              onClick={() => setMenuOpen(true)}
+              aria-label="Open menu"
+              aria-expanded={menuOpen}
+              aria-controls="app-menu"
+            >
+              <Menu />
+            </Button>
+          )}
         </div>
       </header>
 
-      {menuOpen && (
+      {!simple && menuOpen && (
         <div className="fixed inset-0 z-50 md:hidden">
           <button
             type="button"
@@ -187,7 +194,7 @@ export function AppShell({
             className="absolute inset-y-0 left-0 flex w-[82%] max-w-xs flex-col border-r bg-background shadow-2xl"
           >
             <div className="flex h-16 items-center justify-between border-b px-4">
-              <Brand to="/dashboard" />
+              <Brand to={simple ? "/gate-scanner" : "/dashboard"} />
               <Button
                 variant="ghost"
                 size="icon"
@@ -206,7 +213,7 @@ export function AppShell({
                 </p>
               </div>
             )}
-            {branch.canSwitch && (
+            {!simple && branch.canSwitch && (
               <div className="border-b px-4 py-3">
                 <label
                   htmlFor="menu-branch"
@@ -302,7 +309,7 @@ export function AppShell({
               Your gate staff account can view activity and scan passes, but can't change settings.
             </p>
             <Button asChild className="mt-6">
-              <Link to="/scanner">Open scanner</Link>
+              <Link to="/gate-scanner">Open scanner</Link>
             </Button>
           </div>
         ) : (

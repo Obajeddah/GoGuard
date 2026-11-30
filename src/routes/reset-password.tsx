@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AuthFrame, Field } from "@/components/auth-frame";
+import { friendlyError, passwordProblem } from "@/lib/form-errors";
 
 export const Route = createFileRoute("/reset-password")({
   head: () => ({
@@ -29,15 +30,21 @@ function ResetPasswordPage() {
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (password.length < 8) {
-      setError("Use at least 8 characters.");
+    const problem = passwordProblem(password);
+    if (problem) {
+      setError(problem);
       return;
     }
     setBusy(true);
     const { error } = await supabase.auth.updateUser({ password });
     setBusy(false);
     if (error) {
-      setError("This reset link has expired. Request a new one from the sign-in page.");
+      // A rejected password is not an expired link: say which one it is.
+      setError(
+        /session|expired|token|jwt/i.test(error.message) && !/password/i.test(error.message)
+          ? "This reset link has expired. Request a new one from the sign-in page."
+          : friendlyError(error),
+      );
       return;
     }
     toast.success("Password updated");
@@ -52,7 +59,10 @@ function ResetPasswordPage() {
           <Input
             type="password"
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              setError(null);
+            }}
             autoComplete="new-password"
           />
         </Field>

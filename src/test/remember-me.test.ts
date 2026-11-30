@@ -8,11 +8,11 @@ const open = { aliveMarker: true, markersSupported: true };
 const reopened = { aliveMarker: false, markersSupported: true };
 
 describe("Keep me signed in", () => {
-  it("keeps a ticked sign-in for 89 days, even after the browser is closed", () => {
-    expect(shouldEndSession(rememberRecord(true, now), now + 89 * day, reopened)).toBe(false);
+  it("keeps a ticked sign-in for 29 days, even after the browser is closed", () => {
+    expect(shouldEndSession(rememberRecord(true, now), now + 29 * day, reopened)).toBe(false);
   });
-  it("ends a ticked sign-in after 90 days", () => {
-    expect(shouldEndSession(rememberRecord(true, now), now + 90 * day, open)).toBe(true);
+  it("ends a ticked sign-in after 30 days", () => {
+    expect(shouldEndSession(rememberRecord(true, now), now + 30 * day, open)).toBe(true);
   });
   it("ends an unticked sign-in once the browser has been closed", () => {
     expect(shouldEndSession(rememberRecord(false, now), now + 60_000, reopened)).toBe(true);

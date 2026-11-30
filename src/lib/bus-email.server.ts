@@ -64,6 +64,13 @@ async function recordEmailed(noticeId: string, emails: string[]): Promise<void> 
   );
 }
 
+export interface ArrivalNoticeRow {
+  id: string;
+  org_id: string;
+  member_id: string | null;
+  message: string;
+}
+
 export interface RideNoticeRow {
   id: string;
   org_id: string;
@@ -193,5 +200,58 @@ export async function deliverRideNotice(notice: RideNoticeRow): Promise<number> 
   // Nothing got through: undo the claim so a later refresh retries it.
   // (If every address was already served, the claim stands: nothing to retry.)
   if (!sent && attempted) await releaseNotice(notice.id);
+  return sent;
+}
+
+/**
+ * "The bus is here" — the attendant tapped at a child's stop. A phone alert,
+ * never an email. Returns how many phones it reached.
+ */
+export async function deliverArrivalNotice(notice: ArrivalNoticeRow): Promise<number> {
+  if (!notice.member_id) return 0;
+
+  const [{ data: orgRow }, { data: memberRow }] = await Promise.all([
+    supabaseAdmin
+      .from("organizations")
+      .select("id, name, admin_email, emergency_phone, emergency_phone_enc, plan, trial_ends_at, paid_until")
+      .eq("id", notice.org_id)
+      .maybeSingle(),
+    supabaseAdmin
+      .from("members")
+      .select(
+        "id, full_name, primary_email, primary_email_enc, parent_or_owner_name, bus_track_token, parent_link_token",
+      )
+      .eq("id", notice.member_id)
+      .maybeSingle(),
+  ]);
+  if (!orgRow || !memberRow) return 0;
+  const org = decryptOrgRow(orgRow);
+  const member = decryptMemberRow(memberRow);
+
+  // "The bus is here" is a phone alert only: email goes out for gate scans,
+  // boarding and drop-offs, never for a heads-up at the door. Mark it handled
+  // at once so the school's email sweep never picks it up or waits on it.
+  await supabaseAdmin
+    .from("transport_notices")
+    .update({ emailed_at: new Date().toISOString() })
+    .eq("id", notice.id);
+
+  if (!billingState(org).canSendEmails) return 0;
+
+  let sent = 0;
+  try {
+    if (member.parent_link_token) {
+      const { sendPushToParent, eventPush } = await import("./push-notifications.server");
+      sent = await sendPushToParent(member.parent_link_token, {
+        ...eventPush(org.name, member.full_name, "bus_arriving"),
+        icon: "/icons/icon-192x192.png",
+        tag: `bus-arriving-${notice.id}`,
+        data: { type: "bus", url: "/parent/app" },
+      });
+    }
+  } catch (error) {
+    console.error("[bus] arrival push failed", redactValue(error));
+  }
+
   return sent;
 }

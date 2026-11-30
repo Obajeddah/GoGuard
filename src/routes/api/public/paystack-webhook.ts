@@ -21,6 +21,18 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
         if (parsed.kind === "ignore") return new Response("ok");
 
         try {
+          // A bus-slot payment adds buses to the school, not plan time, so it is
+          // settled by its own function. Both are safe to call twice.
+          if (parsed.charge.reference.startsWith("gb_")) {
+            const { settleBusSlots } = await import("@/lib/bus-slots.server");
+            const slots = await settleBusSlots(parsed.charge.reference, {
+              amountKobo: parsed.charge.amount,
+              currency: parsed.charge.currency,
+            });
+            if (slots === "mismatch")
+              console.error("[paystack] bus slot amount mismatch", parsed.charge.reference);
+            return new Response("ok");
+          }
           const result = await settlePayment(parsed.charge.reference, {
             amountKobo: parsed.charge.amount,
             currency: parsed.charge.currency,
