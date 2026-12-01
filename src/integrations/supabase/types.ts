@@ -890,6 +890,60 @@ export type Database = {
         };
         Relationships: [];
       };
+      org_subscriptions: {
+        Row: {
+          billing_cycle: string;
+          current_period_end: string | null;
+          current_period_start: string | null;
+          extra_schools: number;
+          grace_until: string | null;
+          included_buses: number;
+          monthly_naira: number;
+          next_billing_date: string | null;
+          notes: string | null;
+          org_id: string;
+          plan: string;
+          pupil_capacity: number;
+          status: string;
+          termly_naira: number;
+          updated_at: string;
+        };
+        Insert: {
+          billing_cycle?: string;
+          current_period_end?: string | null;
+          current_period_start?: string | null;
+          extra_schools?: number;
+          grace_until?: string | null;
+          included_buses?: number;
+          monthly_naira?: number;
+          next_billing_date?: string | null;
+          notes?: string | null;
+          org_id: string;
+          plan?: string;
+          pupil_capacity?: number;
+          status?: string;
+          termly_naira?: number;
+          updated_at?: string;
+        };
+        Update: {
+          billing_cycle?: string;
+          current_period_end?: string | null;
+          current_period_start?: string | null;
+          extra_schools?: number;
+          grace_until?: string | null;
+          included_buses?: number;
+          monthly_naira?: number;
+          next_billing_date?: string | null;
+          notes?: string | null;
+          org_id?: string;
+          plan?: string;
+          pupil_capacity?: number;
+          status?: string;
+          termly_naira?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       payments: {
         Row: {
           amount_kobo: number;

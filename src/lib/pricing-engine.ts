@@ -16,6 +16,13 @@
 export type PricingPlanId = "basic" | "standard" | "pro";
 export const PRICING_PLAN_IDS: PricingPlanId[] = ["basic", "standard", "pro"];
 
+/**
+ * Pro bought by a school that runs no buses. It is still Pro (several schools,
+ * one bill), each school pays the same 8,500 base, and nobody on the plan gets
+ * fleet tools.
+ */
+export const NO_BUS_PRO_NAME = "Pro No-Bus";
+
 export type BillingCycle = "monthly" | "termly";
 
 export interface PupilTier {
@@ -38,16 +45,52 @@ export interface CostRates {
   paymentProcessingPercent: number;
 }
 
+/** Free pupil slots a bigger school gets on top of what it pays for. */
+export interface FreePupilSlotRule {
+  /** The school must have more pupils than this to get the slots. */
+  abovePupils: number;
+  slots: number;
+}
+
+/**
+ * One pupil band above the free 100. The rate only applies to the pupils
+ * inside the band, so a school never pays less for admitting one more child.
+ */
+export interface PupilBand {
+  /** The last pupil count the rate covers. */
+  upToPupils: number;
+  /** Monthly price of each pupil inside the band. */
+  rateNaira: number;
+}
+
 export interface PricingConfig {
   currency: string;
   tiers: PupilTier[];
   /** Buses covered by the plan on the main school. */
   includedBuses: Record<PricingPlanId, number>;
   extraBusNaira: number;
+  /** Monthly price of the second school on Pro for its first 100 pupils. */
   extraSchoolNaira: number;
+  /** Monthly price of a third or further school on Pro for its first 100 pupils. */
+  extraBranchNaira: number;
+  /** Buses included with the second school on Pro. */
   extraSchoolBuses: number;
+  /** Buses included with each third or further school on Pro. */
+  extraBranchBuses: number;
+  /** What each pupil costs inside each band after the first 100. */
+  pupilBands: PupilBand[];
+  /** Pupils every school is billed for, however small it is. */
+  minimumPupils: number;
+  /** Pupil slots a bigger school may fill without paying for them. */
+  freePupilSlots: FreePupilSlotRule[];
   /** Price of each pupil above the highest band. 0 = ask for a tailored quote. */
   overagePupilNaira: number;
+  /**
+   * The smallest monthly bill on a plan, whatever it runs. Pro starts at
+   * 26,000 for two schools of up to 100 pupils each with seven buses, so its
+   * bill never sits below that figure.
+   */
+  minimumMonthlyNaira: Partial<Record<PricingPlanId, number>>;
   termlyMonths: number;
   termlyDiscountPercent: number;
   graceDays: number;
@@ -63,49 +106,75 @@ export const DEFAULT_PRICING: PricingConfig = {
       minPupils: 1,
       maxPupils: 100,
       label: "1–100 pupils",
-      amounts: { basic: 8_500, standard: 17_500, pro: 17_500 },
+      amounts: { basic: 8_500, standard: 13_500, pro: 8_500 },
     },
     {
       id: "pupils-101-200",
       minPupils: 101,
       maxPupils: 200,
       label: "101–200 pupils",
-      amounts: { basic: 10_500, standard: 20_000, pro: 20_000 },
+      amounts: { basic: 10_500, standard: 16_000, pro: 11_000 },
     },
     {
       id: "pupils-201-300",
       minPupils: 201,
       maxPupils: 300,
       label: "201–300 pupils",
-      amounts: { basic: 13_500, standard: 22_500, pro: 22_500 },
+      amounts: { basic: 13_500, standard: 18_500, pro: 13_500 },
     },
     {
       id: "pupils-301-500",
       minPupils: 301,
       maxPupils: 500,
       label: "301–500 pupils",
-      amounts: { basic: 17_500, standard: 27_500, pro: 27_500 },
+      amounts: { basic: 17_500, standard: 23_500, pro: 18_500 },
     },
     {
       id: "pupils-501-750",
       minPupils: 501,
       maxPupils: 750,
       label: "501–750 pupils",
-      amounts: { basic: 22_500, standard: 35_000, pro: 35_000 },
+      amounts: { basic: 22_500, standard: 31_000, pro: 26_000 },
     },
     {
       id: "pupils-751-1000",
       minPupils: 751,
       maxPupils: 1_000,
       label: "751–1,000 pupils",
-      amounts: { basic: 27_500, standard: 45_000, pro: 45_000 },
+      amounts: { basic: 27_500, standard: 41_000, pro: 36_000 },
     },
   ],
+  // Standard carries three buses, and Pro gives the main school the same three
+  // plus two at every extra school: five for two schools.
   includedBuses: { basic: 0, standard: 3, pro: 3 },
   extraBusNaira: 5_000,
-  extraSchoolNaira: 14_000,
+  // The second school on Pro is 7,500 for its first 100 pupils with two buses.
+  // Every school after that is 12,500 with three buses, one of them paid for.
+  // Pupils above 100 are charged on the same bands at every school.
+  extraSchoolNaira: 7_500,
+  extraBranchNaira: 12_500,
   extraSchoolBuses: 2,
+  extraBranchBuses: 3,
+  // Every pupil after the plan's first 100 is charged by band, and each rate
+  // only covers the pupils inside its own band: 565 pupils are 150 at 80, 250
+  // at 75 and 65 at 70, which is 30,800 on top of the 100-pupil price.
+  pupilBands: [
+    { upToPupils: 250, rateNaira: 80 },
+    { upToPupils: 500, rateNaira: 75 },
+    { upToPupils: 750, rateNaira: 70 },
+    { upToPupils: 1_000, rateNaira: 60 },
+  ],
+  minimumPupils: 100,
+  freePupilSlots: [
+    { abovePupils: 200, slots: 10 },
+    { abovePupils: 500, slots: 15 },
+    { abovePupils: 750, slots: 20 },
+  ],
   overagePupilNaira: 0,
+  // Pro is sold from two schools: 8,500 for the main school and 7,500 for the
+  // second, plus two paid buses at 5,000 each. Five buses come with the two
+  // schools, so 26,000 covers both schools at 100 pupils and seven buses.
+  minimumMonthlyNaira: { pro: 26_000 },
   termlyMonths: 3,
   termlyDiscountPercent: 0,
   graceDays: 14,
@@ -137,7 +206,7 @@ export function tierFor(pupils: number, config: PricingConfig = DEFAULT_PRICING)
       minPupils: 1,
       maxPupils: 100,
       label: "1–100 pupils",
-      amounts: { basic: 8_500, standard: 17_500, pro: 17_500 },
+      amounts: { basic: 8_500, standard: 13_500, pro: 8_500 },
     };
   return match ?? fallback;
 }
@@ -149,6 +218,110 @@ export function tierPriceNaira(
   config: PricingConfig = DEFAULT_PRICING,
 ): number {
   return tierFor(pupils, config).amounts[plan];
+}
+
+/** Pupils a school is billed for: never fewer than the plan's minimum. */
+export function chargedPupils(config: PricingConfig, pupils: number): number {
+  return Math.min(
+    maxBandPupils(config),
+    Math.max(1, Math.max(wholeNumber(config.minimumPupils, 100), wholeNumber(pupils, 1))),
+  );
+}
+
+/** The entry price of a plan: what its first 100 pupils cost. */
+export function entryPriceNaira(config: PricingConfig, plan: PricingPlanId): number {
+  const first = [...config.tiers].sort((a, b) => a.minPupils - b.minPupils)[0];
+  return first?.amounts[plan] ?? DEFAULT_PRICING.tiers[0]?.amounts[plan] ?? 0;
+}
+
+/** The configured pupil bands, smallest first, with any junk values dropped. */
+export function sortedPupilBands(config: PricingConfig): PupilBand[] {
+  return [...(config.pupilBands ?? [])]
+    .map((band) => ({
+      upToPupils: wholeNumber(band.upToPupils, 0),
+      rateNaira: wholeNumber(band.rateNaira, 0),
+    }))
+    .filter((band) => band.upToPupils > 0)
+    .sort((a, b) => a.upToPupils - b.upToPupils);
+}
+
+/**
+ * The monthly pupil charge for one school, band by band. Each rate covers only
+ * the pupils inside its own band, the way income tax works, so the bill never
+ * drops when a school admits one more child. 565 pupils are 150 at 80, 250 at
+ * 75 and 65 at 70: 30,800. Nothing is charged for the first 100 pupils, whose
+ * price is already inside the plan's base.
+ */
+export function bandChargeNaira(config: PricingConfig, pupils: number): number {
+  const charged = chargedPupils(config, pupils);
+  const start = Math.max(1, wholeNumber(config.minimumPupils, 100));
+  let total = 0;
+  let cursor = start;
+  for (const band of sortedPupilBands(config)) {
+    if (charged <= cursor) break;
+    const upTo = Math.min(charged, band.upToPupils);
+    if (upTo > cursor) total += (upTo - cursor) * band.rateNaira;
+    cursor = upTo;
+  }
+  return total;
+}
+
+/** The rate the very next pupil after this count would cost. */
+export function nextPupilRateNaira(config: PricingConfig, pupils: number): number {
+  const charged = chargedPupils(config, pupils);
+  return sortedPupilBands(config).find((band) => charged < band.upToPupils)?.rateNaira ?? 0;
+}
+
+/**
+ * Monthly pupil price for one school: the 100-pupil entry price plus the
+ * banded charge above it. A school with 565 pupils on Basic pays
+ * 8,500 + 30,800 = 39,300, and the count never reaches back below 100.
+ */
+export function pupilPriceNaira(
+  config: PricingConfig,
+  plan: PricingPlanId,
+  pupils: number,
+): number {
+  return entryPriceNaira(config, plan) + bandChargeNaira(config, pupils);
+}
+
+/** The pupil bands in one sentence, ready for pricing copy. */
+export function pupilBandSentence(config: PricingConfig): string {
+  const bands = sortedPupilBands(config);
+  const start = Math.max(1, wholeNumber(config.minimumPupils, 100));
+  return bands
+    .map((band, index) => {
+      const from = index === 0 ? start + 1 : Math.max(start, bands[index - 1]?.upToPupils ?? start) + 1;
+      return `₦${band.rateNaira.toLocaleString("en-NG")} for pupils ${from.toLocaleString(
+        "en-NG",
+      )} to ${band.upToPupils.toLocaleString("en-NG")}`;
+    })
+    .join(", ");
+}
+
+/** Free pupil slots a school of this size gets on top of what it pays for. */
+export function freePupilSlotsFor(config: PricingConfig, pupils: number): number {
+  const count = chargedPupils(config, pupils);
+  return [...(config.freePupilSlots ?? [])]
+    .sort((a, b) => a.abovePupils - b.abovePupils)
+    .reduce((slots, rule) => (count > rule.abovePupils ? Math.max(slots, rule.slots) : slots), 0);
+}
+
+/**
+ * One extra school on Pro. Each school brings its own 100-pupil base and then
+ * the same pupil bands: the second school is 7,500 with two buses, and a third
+ * or further school is 12,500 with three buses, one of them paid for. Basic and
+ * Standard cannot buy an extra school.
+ */
+export function extraSchoolPriceNaira(
+  config: PricingConfig,
+  plan: PricingPlanId,
+  pupils: number,
+  index = 0,
+): number {
+  if (plan !== "pro") return 0;
+  const base = index === 0 ? config.extraSchoolNaira : config.extraBranchNaira;
+  return Math.max(0, base) + bandChargeNaira(config, pupils);
 }
 
 /** Highest pupil count covered by the configured bands. */
@@ -164,6 +337,16 @@ export interface SubscriptionInput {
   schools?: number | undefined;
   /** Active buses on the road (inactive buses are not billed). */
   buses?: number | undefined;
+  /**
+   * Active pupils at the main school. When it is left out, the extra schools'
+   * pupils are taken off `pupils`, so a caller that only knows the total still
+   * gets the right main-school band.
+   */
+  mainPupils?: number | undefined;
+  /** Active pupils in each extra school, in branch order. */
+  branchPupils?: number[] | undefined;
+  /** Pro only: the school runs no buses, so none is covered or charged. */
+  noBuses?: boolean | undefined;
   cycle?: BillingCycle | undefined;
 }
 
@@ -175,11 +358,21 @@ export interface QuoteLine {
 
 export interface SubscriptionQuote {
   plan: PricingPlanId;
+  /** What the school is buying: Pro, or Pro No-Bus without school buses. */
+  planName: string;
+  /** Pro bought without school buses: nothing is covered or charged for buses. */
+  noBuses: boolean;
   cycle: BillingCycle;
   pupils: number;
   schools: number;
   activeBuses: number;
   tier: { id: string; label: string; minPupils: number; maxPupils: number };
+  /** Pupils at the main school, priced in the main pupil band. */
+  mainPupils: number;
+  /** Pupils in each extra school, in branch order. */
+  extraBranchPupils: number[];
+  /** Monthly price of each extra school, in branch order. */
+  extraBranchPrices: number[];
   includedPupilCapacity: number;
   billingMonths: number;
   baseNaira: number;
@@ -188,8 +381,10 @@ export interface SubscriptionQuote {
   includedBuses: number;
   extraBuses: number;
   extraBusNaira: number;
-  overagePupils: number;
-  overageNaira: number;
+  /** Pupils charged at the per-pupil rate, above each school's first 100. */
+  pupilChargeNaira: number;
+  /** Free pupil slots included on top of the paid pupil capacity. */
+  freePupilSlots: number;
   monthlyNaira: number;
   listNaira: number;
   discountNaira: number;
@@ -215,24 +410,85 @@ export function quoteSubscription(
 
   const requestedSchools = Math.max(1, wholeNumber(input.schools, 1));
   const schools = plan === "pro" ? Math.max(2, requestedSchools) : 1;
-  const activeBuses = plan === "basic" ? 0 : wholeNumber(input.buses, 0);
+  // Pro can be bought without school buses: every school then pays its own
+  // 8,500 base for its first 100 pupils, no bus is covered or charged, and the
+  // plan carries no fleet tools for any of its administrators.
+  const noBuses = plan === "pro" && input.noBuses === true;
+  const activeBuses = plan === "basic" || noBuses ? 0 : wholeNumber(input.buses, 0);
 
-  const tier = tierFor(pupils, config);
+  // Each extra school is priced on its own pupils, so a branch with 400 pupils
+  // pays for the 301–500 band rather than riding on the main school's band.
+  const extraCount = plan === "pro" ? Math.max(0, schools - 1) : 0;
+  const extraBranchPupils = Array.from({ length: extraCount }, (_, index) =>
+    Math.max(1, wholeNumber(input.branchPupils?.[index], 1)),
+  );
+  const branchPupilTotal = extraBranchPupils.reduce((sum, count) => sum + count, 0);
+  // A caller that sends the extra schools' pupils separately is sending the
+  // total as well, so the main school's share is what is left. A caller with
+  // no per-school figures is pricing one school, so the total is its own.
+  const mainPupils = Math.max(
+    1,
+    wholeNumber(
+      input.mainPupils ??
+        (input.branchPupils?.length ? pupils - branchPupilTotal : pupils),
+      1,
+    ),
+  );
+
+  const tier = tierFor(mainPupils, config);
   const topBand = maxBandPupils(config);
-  const overagePupils = Math.max(0, pupils - topBand);
-  const overageNaira = overagePupils * Math.max(0, config.overagePupilNaira);
+  const needsCustomQuote = pupils > topBand;
 
-  const baseNaira = tier.amounts[plan];
-  const extraSchools = plan === "pro" ? Math.max(0, schools - 1) : 0;
-  const extraSchoolNaira = extraSchools * config.extraSchoolNaira;
+  // Every school pays the banded rate for each pupil after its first 100, so a
+  // school that grows by one pupil pays for exactly that pupil. The minimum
+  // keeps a small school on the 100-pupil price instead of shrinking below it.
+  // Without buses every school is the same 8,500 base, so two schools start at
+  // 17,000 instead of Pro's 26,000 with its buses. Pupils above 100 are charged
+  // on the same bands at every school.
+  const schoolBaseNaira = (count: number) =>
+    noBuses
+      ? entryPriceNaira(config, plan) + bandChargeNaira(config, count)
+      : pupilPriceNaira(config, plan, count);
+  const baseNaira = schoolBaseNaira(mainPupils);
+  const extraBranchPrices = extraBranchPupils.map((count, index) =>
+    noBuses ? schoolBaseNaira(count) : extraSchoolPriceNaira(config, plan, count, index),
+  );
+  const extraSchools = extraBranchPrices.length;
+  const extraSchoolNaira = extraBranchPrices.reduce((sum, price) => sum + price, 0);
+  // What the bill pays for, plus the free slots a bigger school gets.
+  const billedPupilCapacity =
+    chargedPupils(config, mainPupils) +
+    extraBranchPupils.reduce((sum, count) => sum + chargedPupils(config, count), 0);
+  const freePupilSlots =
+    freePupilSlotsFor(config, mainPupils) +
+    extraBranchPupils.reduce((sum, count) => sum + freePupilSlotsFor(config, count), 0);
+  // The pupil part of the bill, added up school by school: what the bands
+  // charge at every school, none of the 100-pupil bases and no buses.
+  const pupilChargeNaira =
+    bandChargeNaira(config, mainPupils) +
+    extraBranchPupils.reduce((sum, count) => sum + bandChargeNaira(config, count), 0);
 
-  const includedBuses =
-    config.includedBuses[plan] +
-    (plan === "pro" ? config.extraSchoolBuses * Math.max(0, schools - 1) : 0);
+  // The second school brings two buses and each further school brings three.
+  const extraSchoolsBuses =
+    extraCount === 0
+      ? 0
+      : config.extraSchoolBuses + (extraCount - 1) * config.extraBranchBuses;
+  const includedBuses = noBuses
+    ? 0
+    : config.includedBuses[plan] + (plan === "pro" ? extraSchoolsBuses : 0);
   const extraBuses = Math.max(0, activeBuses - includedBuses);
   const extraBusNaira = extraBuses * config.extraBusNaira;
 
-  const monthlyNaira = baseNaira + extraSchoolNaira + extraBusNaira + overageNaira;
+  const rawMonthlyNaira = baseNaira + extraSchoolNaira + extraBusNaira;
+  // A plan can have a floor: Pro is sold from two schools with five buses, so
+  // nothing on it is billed below that figure.
+  // The Pro floor pays for its buses, so a Pro without buses has no floor: two
+  // schools of 100 pupils are billed 17,000, one school's base each.
+  const minimum = noBuses
+    ? 0
+    : Math.max(0, wholeNumber(config.minimumMonthlyNaira[plan] ?? 0, 0));
+  const minimumTopUp = Math.max(0, minimum - rawMonthlyNaira);
+  const monthlyNaira = rawMonthlyNaira + minimumTopUp;
   const billingMonths = cycle === "termly" ? Math.max(1, config.termlyMonths) : 1;
   const listNaira = monthlyNaira * billingMonths;
   const discountNaira = Math.round(
@@ -242,18 +498,28 @@ export function quoteSubscription(
 
   const lines: QuoteLine[] = [
     {
-      label: `${planLabel(plan)} plan`,
-      detail: tier.label,
+      label: `${planName(plan, noBuses)} plan`,
+      detail: `${chargedPupils(config, mainPupils).toLocaleString("en-NG")} pupils`,
       amountNaira: baseNaira,
     },
   ];
-  if (extraSchools > 0)
+  extraBranchPupils.forEach((count, index) => {
+    const buses = noBuses ? 0 : index === 0 ? config.extraSchoolBuses : config.extraBranchBuses;
     lines.push({
-      label: `${extraSchools} extra ${extraSchools === 1 ? "school" : "schools"}`,
-      detail: "Additional school on Pro",
-      amountNaira: extraSchoolNaira,
+      label: extraCount === 1 ? "Extra school" : `Extra school ${index + 2}`,
+      detail: `${chargedPupils(config, count).toLocaleString("en-NG")} pupils${
+        buses > 0 ? `, ${buses} buses included` : ""
+      }`,
+      amountNaira: extraBranchPrices[index] ?? 0,
     });
-  if (plan !== "basic")
+  });
+  if (noBuses)
+    lines.push({
+      label: "No buses",
+      detail: "This plan has no school transport, so no bus is charged",
+      amountNaira: 0,
+    });
+  else if (plan !== "basic")
     lines.push({
       label: "Buses included",
       detail: `${includedBuses} ${includedBuses === 1 ? "bus" : "buses"} covered by the plan`,
@@ -265,11 +531,11 @@ export function quoteSubscription(
       detail: "Above the buses included in your plan",
       amountNaira: extraBusNaira,
     });
-  if (overagePupils > 0 && overageNaira > 0)
+  if (minimumTopUp > 0)
     lines.push({
-      label: `${overagePupils} pupils above ${topBand}`,
-      detail: "Pupils beyond the highest configured band",
-      amountNaira: overageNaira,
+      label: `${planLabel(plan)} minimum`,
+      detail: "The smallest bill on this plan, with its first schools and buses",
+      amountNaira: minimumTopUp,
     });
   if (discountNaira > 0)
     lines.push({
@@ -280,6 +546,8 @@ export function quoteSubscription(
 
   return {
     plan,
+    planName: planName(plan, noBuses),
+    noBuses,
     cycle,
     pupils,
     schools,
@@ -290,7 +558,12 @@ export function quoteSubscription(
       minPupils: tier.minPupils,
       maxPupils: tier.maxPupils,
     },
-    includedPupilCapacity: tier.maxPupils,
+    mainPupils,
+    extraBranchPupils,
+    extraBranchPrices,
+    // The gate opens for every pupil the bill pays for, plus the free slots a
+    // bigger school gets, so a school can always register what it bought.
+    includedPupilCapacity: billedPupilCapacity + freePupilSlots,
     billingMonths,
     baseNaira,
     extraSchools,
@@ -298,13 +571,13 @@ export function quoteSubscription(
     includedBuses,
     extraBuses,
     extraBusNaira,
-    overagePupils,
-    overageNaira,
+    pupilChargeNaira,
+    freePupilSlots,
     monthlyNaira,
     listNaira,
     discountNaira,
     totalNaira,
-    needsCustomQuote: overagePupils > 0 && config.overagePupilNaira <= 0,
+    needsCustomQuote,
     lines,
   };
 }
@@ -313,6 +586,11 @@ export function planLabel(plan: PricingPlanId): string {
   if (plan === "basic") return "Basic";
   if (plan === "standard") return "Standard";
   return "Pro";
+}
+
+/** The name a school sees for what it is buying. */
+export function planName(plan: PricingPlanId, noBuses = false): string {
+  return plan === "pro" && noBuses ? NO_BUS_PRO_NAME : planLabel(plan);
 }
 
 export function planNote(plan: PricingPlanId): string {
@@ -476,13 +754,28 @@ export function normalisePricingConfig(
     includedBuses: { ...base.includedBuses, ...(stored?.includedBuses ?? {}) },
     extraBusNaira: wholeNumber(stored?.extraBusNaira, base.extraBusNaira),
     extraSchoolNaira: wholeNumber(stored?.extraSchoolNaira, base.extraSchoolNaira),
+    extraBranchNaira: wholeNumber(stored?.extraBranchNaira, base.extraBranchNaira),
     extraSchoolBuses: wholeNumber(stored?.extraSchoolBuses, base.extraSchoolBuses),
+    extraBranchBuses: wholeNumber(stored?.extraBranchBuses, base.extraBranchBuses),
+    pupilBands:
+      Array.isArray(stored?.pupilBands) && stored.pupilBands.length > 0
+        ? sortedPupilBands({ ...base, pupilBands: stored.pupilBands })
+        : base.pupilBands,
+    minimumPupils: Math.max(1, wholeNumber(stored?.minimumPupils, base.minimumPupils)),
+    freePupilSlots:
+      Array.isArray(stored?.freePupilSlots) && stored.freePupilSlots.length > 0
+        ? stored.freePupilSlots
+        : base.freePupilSlots,
     overagePupilNaira: wholeNumber(stored?.overagePupilNaira, base.overagePupilNaira),
     termlyMonths: Math.max(1, wholeNumber(stored?.termlyMonths, base.termlyMonths)),
     termlyDiscountPercent: Math.max(
       0,
       Math.min(100, Number(stored?.termlyDiscountPercent) || base.termlyDiscountPercent),
     ),
+    minimumMonthlyNaira: {
+      ...base.minimumMonthlyNaira,
+      ...(stored?.minimumMonthlyNaira ?? {}),
+    },
     graceDays: wholeNumber(stored?.graceDays, base.graceDays),
     trialDays: wholeNumber(stored?.trialDays, base.trialDays),
     costRates: { ...base.costRates, ...(stored?.costRates ?? {}) },

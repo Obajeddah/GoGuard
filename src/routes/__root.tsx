@@ -189,6 +189,19 @@ function RootComponent() {
   const router = useRouter();
 
   useEffect(() => {
+    // A password reset link that lands on the front page (because the mail
+    // service falls back to the site address) still has to open the reset
+    // screen, tokens and all, instead of the marketing page.
+    if (typeof window !== "undefined" && !window.location.pathname.startsWith("/reset-password")) {
+      const search = new URLSearchParams(window.location.search);
+      const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+      const recovery =
+        search.get("type") === "recovery" || hash.get("type") === "recovery";
+      if (recovery)
+        window.location.replace(
+          `/reset-password${window.location.search}${window.location.hash}`,
+        );
+    }
     // End sign-ins that weren't kept (browser was closed) or are past 30 days.
     if (sessionShouldEnd()) {
       clearRememberChoice();

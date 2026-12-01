@@ -42,8 +42,6 @@ export async function sendTrialReminders(siteUrl: string): Promise<{ sent: numbe
     if (!org.admin_email) continue;
     // Comped accounts never expire, so there is nothing to warn them about.
     if (isCompedAccount(org.admin_email)) continue;
-    const plan = planOf(org.plan);
-    if (!PLANS[plan].trial) continue;
 
     const hash = emailIndex(org.admin_email);
     if (!hash) continue;
@@ -60,13 +58,13 @@ export async function sendTrialReminders(siteUrl: string): Promise<{ sent: numbe
       1,
       Math.ceil((new Date(org.trial_ends_at).getTime() - now.getTime()) / DAY),
     );
-    const subject = `Your free GoGuard Pro month ends in ${daysLeft} ${daysLeft === 1 ? "day" : "days"}`;
+    const subject = `Your free GoGuard month ends in ${daysLeft} ${daysLeft === 1 ? "day" : "days"}`;
     const body = [
       emailParagraph(
-        `${org.name}'s free Pro month ends on ${dateOf(org.trial_ends_at)}. Nothing is charged automatically, so there is no surprise bill.`,
+        `${org.name}'s free month ends on ${dateOf(org.trial_ends_at)}. Nothing is charged automatically, so there is no surprise bill.`,
       ),
       emailParagraph(
-        `To keep Pro after that, pay for one month from Settings. Your bill is worked out from your schools and buses and shown before you pay: ${formatNaira(quote("pro").totalNaira)} a month for two schools and ${quote("pro").includedBuses} buses, the smallest a Pro school can be. Everything you have set up stays as it is.`,
+        `To keep your school running after that, pay from Settings. Your bill is worked out from your plan, your schools and your buses, and it is shown before you pay. Everything you have set up stays as it is.`,
       ),
       emailParagraph(
         "When the free month ends before payment, the gate keeps scanning and your records stay safe. Parent emails and phone alerts, bus management and extra schools pause until the plan is paid.",
@@ -80,10 +78,10 @@ export async function sendTrialReminders(siteUrl: string): Promise<{ sent: numbe
       await sendEmail({
         to: org.admin_email,
         subject,
-        text: `${org.name}'s free GoGuard Pro month ends on ${dateOf(org.trial_ends_at)} (${daysLeft} ${daysLeft === 1 ? "day" : "days"} left). Nothing is charged automatically. Pay from Settings to keep Pro: ${siteUrl.replace(/\/$/, "")}/settings`,
+        text: `${org.name}'s free GoGuard month ends on ${dateOf(org.trial_ends_at)} (${daysLeft} ${daysLeft === 1 ? "day" : "days"} left). Nothing is charged automatically. Pay from Settings to keep your plan: ${siteUrl.replace(/\/$/, "")}/settings`,
         html: emailLayout({
           orgName: org.name,
-          preheader: `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left on your free GoGuard Pro month`,
+          preheader: `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left on your free GoGuard month`,
           label: "Free month ending",
           heading: subject,
           body,

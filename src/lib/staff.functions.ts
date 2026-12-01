@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { friendlyError } from "@/lib/form-errors";
+import { orgSlug, schoolSignInProblem } from "@/lib/email-domain";
 
 type Admin = (typeof import("@/integrations/supabase/client.server"))["supabaseAdmin"];
 
@@ -15,6 +16,37 @@ async function adminCtx(context: { supabase: any; userId: string; claims: unknow
   const admin = await requireAdmin(context.supabase, context.userId, context.claims);
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   return { admin, assertBranch, supabaseAdmin };
+}
+
+/**
+ * School-created sign-ins live on the school's own domain: a guard, a branch
+ * administrator and a bus phone all get an address like bus2@greenfield.edu.ng.
+ * The same short name at another school is therefore a different account with
+ * its own password, never one login that two schools fight over.
+ */
+async function assertSchoolSignIn(
+  sb: Admin,
+  admin: { orgId: string; orgName: string; emailDomain: string },
+  email: string,
+) {
+  const problem = schoolSignInProblem(email, admin.emailDomain);
+  if (problem) throw new Error(problem);
+  const address = email.trim().toLowerCase();
+  // An address already owned by a different school would otherwise come back
+  // from the auth service as "already registered", pushing someone to sign in
+  // to a stranger's school. Refused here in words the school can act on.
+  const { data: taken } = await sb
+    .from("profiles")
+    .select("org_id")
+    .eq("email", address)
+    .neq("org_id", admin.orgId)
+    .limit(1);
+  if (taken?.length) {
+    const local = address.split("@")[0] || "staff";
+    throw new Error(
+      `That address already belongs to another school on GoGuard. Put this school's name in front, like ${orgSlug(admin.orgName)}-${local}@${admin.emailDomain}, so the two never share a sign-in.`,
+    );
+  }
 }
 
 async function createAccount(
@@ -81,6 +113,7 @@ export const createGuard = createServerFn({ method: "POST" })
       .eq("id", data.branch_id)
       .maybeSingle();
     assertBranch(admin, branch);
+    await assertSchoolSignIn(supabaseAdmin, admin, data.email);
     const uid = await createAccount(supabaseAdmin, data);
     await addStaff(
       supabaseAdmin,
@@ -95,6 +128,67 @@ export const createGuard = createServerFn({ method: "POST" })
       "guard",
     );
     return { id: uid };
+  });
+
+/**
+ * HQ admin adds a branch (school or campus). Done on the server so the plan
+ * rule, the duplicate-name check and the branch limit produce a sentence the
+ * school can act on, instead of a database policy message.
+ */
+export const createBranch = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z
+      .object({
+        name: z.string().trim().min(1, "Enter the branch name").max(80),
+        address: z.string().trim().max(200).optional().default(""),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { admin } = await adminCtx(context);
+    if (admin.branchId) throw new Error("Only headquarters can add a branch.");
+    if (!admin.plan.multiCampus)
+      throw new Error(
+        "Adding another school or branch is part of the Pro plan. Move to Pro in Billing first.",
+      );
+    // The school's own signed-in client is enough here: the database already
+    // allows a headquarters admin to add a branch, so this needs no server
+    // secret.
+    const db = context.supabase;
+    const { data: existing, error: listError } = await db
+      .from("branches")
+      .select("name")
+      .eq("org_id", admin.orgId);
+    if (listError) throw new Error("Couldn't load your branches. Please try again.");
+    const wanted = data.name.trim().toLowerCase();
+    if ((existing ?? []).some((branch) => branch.name.trim().toLowerCase() === wanted))
+      throw new Error("A branch with that name is already on this account. Use a different name.");
+    const { error } = await db.from("branches").insert({
+      org_id: admin.orgId,
+      name: data.name.trim(),
+      address: data.address.trim() || null,
+    });
+    if (error) {
+      if (/multi-campus|group plan/i.test(error.message))
+        throw new Error("Adding another school or branch is part of the Pro plan.");
+      if (/row-level security|permission/i.test(error.message))
+        throw new Error(
+          "Couldn't add that branch. Check that you finished two-step sign-in and your plan includes branches, then try again.",
+        );
+      if (/duplicate key|branches_org_name/i.test(error.message))
+        throw new Error("A branch with that name is already on this account.");
+      throw new Error("We couldn't add that branch just now. Please try again in a moment.");
+    }
+    // Read it back through the same client, so the new branch shows up in the
+    // picker straight away.
+    const { data: created } = await db
+      .from("branches")
+      .select("id, name")
+      .eq("org_id", admin.orgId)
+      .eq("name", data.name.trim())
+      .maybeSingle();
+    return { id: created?.id ?? null, name: created?.name ?? data.name.trim() };
   });
 
 /** HQ admin on Multi-Campus Group creates an administrator for one branch. */
@@ -122,6 +216,7 @@ export const createBranchAdmin = createServerFn({ method: "POST" })
       .eq("id", data.branch_id)
       .maybeSingle();
     assertBranch(admin, branch);
+    await assertSchoolSignIn(supabaseAdmin, admin, data.email);
     const uid = await createAccount(supabaseAdmin, data);
     await addStaff(
       supabaseAdmin,
@@ -163,6 +258,41 @@ export const removeGuard = createServerFn({ method: "POST" })
     const { error } = await supabaseAdmin.auth.admin.deleteUser(data.userId);
     if (error) throw new Error("Could not remove this account.");
     return { ok: true };
+  });
+
+/**
+ * A fresh password for one staff sign-in. The office hands it over in person,
+ * so it never depends on an email inbox or a guard's spam folder, and the
+ * generated password is shown once and then only known to that staff member.
+ */
+export const resetStaffPassword = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ userId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { admin, supabaseAdmin } = await adminCtx(context);
+    const { data: profile } = await supabaseAdmin
+      .from("profiles")
+      .select("org_id, branch_id")
+      .eq("id", data.userId)
+      .maybeSingle();
+    if (!profile || profile.org_id !== admin.orgId) throw new Error("Staff member not found.");
+    if (admin.branchId && profile.branch_id !== admin.branchId)
+      throw new Error("You can only manage your own branch.");
+    const { data: roles } = await supabaseAdmin
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", data.userId);
+    if (roles?.some((r) => r.role === "bus")) throw new Error("Bus logins are managed in Fleet.");
+
+    // Readable but not guessable: the office reads it out loud once.
+    const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
+    const bytes = crypto.getRandomValues(new Uint8Array(8));
+    const pass = `gg-${Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("")}`;
+    const { error } = await supabaseAdmin.auth.admin.updateUserById(data.userId, {
+      password: pass,
+    });
+    if (error) throw new Error("Could not reset that password. Please try again.");
+    return { password: pass };
   });
 
 /** Approve or decline a guard who signed up through a branch invite link. */
@@ -337,9 +467,10 @@ export const createBusLogin = createServerFn({ method: "POST" })
     z.object({ busId: z.string().uuid(), email, password }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { supabaseAdmin, bus } = await fleetAdmin(context, data.busId);
+    const { supabaseAdmin, bus, admin } = await fleetAdmin(context, data.busId);
     if (bus.login_user_id)
       throw new Error("This bus already has a login. Change its password instead.");
+    await assertSchoolSignIn(supabaseAdmin, admin, data.email);
     const name = `Bus ${bus.bus_number}`;
     const uid = await createAccount(supabaseAdmin, {
       email: data.email,

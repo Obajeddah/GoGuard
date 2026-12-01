@@ -26,6 +26,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { accessOf, useMe } from "@/hooks/use-me";
 import { canOpenBusApp, sendsBusLocation } from "@/lib/access";
+import { CAMERA_BLOCKED_HELP, cameraPermission, requestCamera } from "@/lib/camera";
 import {
   canDropAllAtSchool,
   DIRECTION_LABEL,
@@ -47,6 +48,7 @@ import {
   notifyTripStart,
 } from "@/lib/bus-notify.functions";
 import { drainParentEmails } from "@/lib/email-retry.functions";
+import { getBusAbsences } from "@/lib/parent-app.functions";
 import { checkPass, PASS_REJECTION } from "@/lib/pass-check";
 import { beep, extractPassHash } from "@/lib/beep";
 import { Button } from "@/components/ui/button";
@@ -271,6 +273,7 @@ function BusConsole({
   const notifyStart = useServerFn(notifyTripStart);
   const notifyArrival = useServerFn(notifyBusArrival);
   const drain = useServerFn(drainParentEmails);
+  const busAbsences = useServerFn(getBusAbsences);
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const queueRef = useRef<QueueItem[]>([]);
   const [online, setOnline] = useState(true);
@@ -372,6 +375,15 @@ function BusConsole({
   const paused =
     pendingPause?.kind === "location_pause" ? pendingPause.paused : !!trip?.location_paused;
 
+  // Children whose family told the school they are away today. They stay on
+  // the list so the crew can see why, but cannot be boarded or dropped.
+  const absences = useQuery({
+    queryKey: ["bus-app", "absences", bus.id],
+    refetchInterval: 60_000,
+    queryFn: async () => (await busAbsences()).memberIds,
+  });
+  const absentIds = useMemo(() => new Set(absences.data ?? []), [absences.data]);
+
   const manifest = useQuery({
     queryKey: ["bus-app", "manifest", bus.id],
     staleTime: 5 * 60_000,
@@ -440,10 +452,10 @@ function BusConsole({
   const states = useMemo(
     () =>
       pupilStates(
-        pupils.map((p) => p.id),
+        pupils.filter((p) => !absentIds.has(p.id)).map((p) => p.id),
         logs,
       ),
-    [pupils, logs],
+    [pupils, logs, absentIds],
   );
   const progress = tripProgress(states);
 
@@ -856,9 +868,10 @@ function BusConsole({
 
   /* -------------------------------- view ------------------------------- */
 
-  const waiting = pupils.filter((p) => states.get(p.id) === "waiting");
+  const waiting = pupils.filter((p) => !absentIds.has(p.id) && states.get(p.id) === "waiting");
   const onboard = pupils.filter((p) => states.get(p.id) === "onboard");
   const dropped = pupils.filter((p) => states.get(p.id) === "dropped");
+  const absentPupils = pupils.filter((p) => absentIds.has(p.id));
   const pending = queue.length;
 
   return (
@@ -1104,6 +1117,7 @@ function BusConsole({
                   photoUrl={photo(p.photo_path)}
                   direction={trip.direction}
                   readOnly={!canOperate}
+                  absent={absentIds.has(p.id)}
                   onTap={() => tap(p)}
                   onAnnounce={() => announceArrival(p)}
                   announcedAt={announced[p.id]}
@@ -1115,6 +1129,23 @@ function BusConsole({
                 </li>
               )}
             </ul>
+            {tab === "waiting" && absentPupils.length > 0 && (
+              <div className="mt-3 rounded-2xl bg-signal/10 px-3 py-2.5">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Absent today · {absentPupils.length}
+                </p>
+                <ul className="mt-1 space-y-1">
+                  {absentPupils.map((p) => (
+                    <li key={p.id} className="flex items-center justify-between gap-2 text-sm">
+                      <span className="truncate">{p.full_name}</span>
+                      <span className="shrink-0 text-[11px] text-muted-foreground">
+                        Skip this stop
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {tab === "waiting" && dropped.length > 0 && (
               <div className="mt-6">
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -1203,6 +1234,7 @@ function PupilRow({
   onAnnounce,
   announcedAt,
   readOnly = false,
+  absent = false,
 }: {
   pupil: Pupil;
   state: PupilState;
@@ -1212,17 +1244,19 @@ function PupilRow({
   onAnnounce?: (() => void) | undefined;
   announcedAt?: number | undefined;
   readOnly?: boolean;
+  absent?: boolean;
 }) {
-  const action = readOnly ? null : nextAction(state);
+  const action = readOnly || absent ? null : nextAction(state);
   // A child about to be collected (morning) or about to be dropped home
   // (afternoon) is the one whose family needs the heads-up.
   const canAnnounce =
     !readOnly &&
+    !absent &&
     !!onAnnounce &&
     (state === "waiting" || (state === "onboard" && direction === "to_home"));
   const told = !!announcedAt;
   return (
-    <li className="glass flex items-center gap-3 rounded-3xl p-3">
+    <li className={cn("glass flex items-center gap-3 rounded-3xl p-3", absent && "opacity-60")}>
       <Face url={photoUrl} name={pupil.full_name} />
       <div className="min-w-0 flex-1">
         <p className="truncate font-semibold">{pupil.full_name}</p>
@@ -1230,7 +1264,12 @@ function PupilRow({
           {pupil.identifier_code ?? "No class"}
         </p>
       </div>
-      {readOnly && <span className="text-xs text-muted-foreground">{state}</span>}
+      {absent && (
+        <span className="shrink-0 rounded-full bg-signal/20 px-2.5 py-1 text-[11px] font-semibold">
+          Absent today
+        </span>
+      )}
+      {readOnly && !absent && <span className="text-xs text-muted-foreground">{state}</span>}
       {(canAnnounce || action) && (
         <div className="flex shrink-0 flex-col items-stretch gap-1.5">
           {canAnnounce && (
@@ -1334,6 +1373,18 @@ function HandoverSheet({
     setRejected(null);
     setScanning(true);
     try {
+      // Ask from the tap itself, otherwise iPhone refuses without prompting.
+      const asked = await requestCamera();
+      if (asked !== "ok") {
+        const state = await cameraPermission();
+        setScanning(false);
+        if (state === "denied") toast.error(CAMERA_BLOCKED_HELP);
+        else if (asked === "busy")
+          toast.error("Another app is using the camera. Close it, then try again.");
+        else if (asked === "missing") toast.error("This browser can't open the camera.");
+        else toast.error("Tap Scan their pass again and allow the camera when your phone asks.");
+        return;
+      }
       const { Html5Qrcode } = await import("html5-qrcode");
       const scanner = new Html5Qrcode("handover-reader", { verbose: false });
       scannerRef.current = scanner as unknown as typeof scannerRef.current;
@@ -1362,8 +1413,13 @@ function HandoverSheet({
         () => {},
       );
     } catch {
+      const state = await cameraPermission();
       setScanning(false);
-      toast.error("The camera isn't available. Check the guardian against the photos instead.");
+      toast.error(
+        state === "denied"
+          ? CAMERA_BLOCKED_HELP
+          : "The camera isn't available. Check the guardian against the photos instead.",
+      );
     }
   }
 

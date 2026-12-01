@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { PASS_CARD_SCAN_KIND } from "./pickup-pass";
 import { emailConfigured, sendEmail } from "./email.server";
 import { EMAIL, escapeHtml } from "./email-template";
 
@@ -27,7 +28,7 @@ async function signedPhotoUrl(path: string | null): Promise<string | null> {
  * not to a single child, so children registered together (same guardians, same
  * bus) all appear in the same app.
  */
-async function familyMemberIds(
+export async function familyMemberIds(
   anchorId: string,
   orgId: string,
   parentLinkToken: string | null,
@@ -442,15 +443,44 @@ async function buildChildStatus(
     .gte("timestamp", fiveDaysAgo)
     .order("timestamp", { ascending: false })
     .limit(25);
+  // Gate entries made with a printed physical card are written beside the scan,
+  // so the activity list can say the card was used instead of a phone.
+  const { data: cardScans } = await supabaseAdmin
+    .from("transport_notices")
+    .select("id, message, created_at")
+    .eq("member_id", member.id)
+    .eq("kind", PASS_CARD_SCAN_KIND)
+    .gte("created_at", fiveDaysAgo)
+    .order("created_at", { ascending: false })
+    .limit(25);
+  const cardAtLatestGate =
+    !!cardScans?.length && Math.abs(new Date(cardScans[0]!.created_at).getTime() - gateAt) < 120_000;
+  if (cardAtLatestGate && statusNote) statusNote = `${statusNote} with a GoGuard Pass card`;
+  // A gate line reads once, with the card noted on it, instead of twice.
+  const cardScanTimes = (cardScans ?? []).map((c) => new Date(c.created_at).getTime());
+  const cardScanUsed = new Set<number>();
+  const cardForGate = (timestamp: string): boolean => {
+    const at = new Date(timestamp).getTime();
+    const index = cardScanTimes.findIndex(
+      (t, i) => !cardScanUsed.has(i) && Math.abs(t - at) < 120_000,
+    );
+    if (index < 0) return false;
+    cardScanUsed.add(index);
+    return true;
+  };
   const recentLogs = [
-    ...(gateLogs ?? []).map((g) => ({
-      type: g.action_type === "check_in" ? "gate_in" : "gate_out",
-      at: g.timestamp,
-      label:
-        g.action_type === "check_in"
-          ? `Checked in at the gate${g.verified_guardian_name ? ` by ${g.verified_guardian_name}` : ""}`
-          : `Picked up${g.verified_guardian_name ? ` by ${g.verified_guardian_name}` : ""}`,
-    })),
+    ...(gateLogs ?? []).map((g) => {
+      const card = cardForGate(g.timestamp);
+      const by = g.verified_guardian_name ? ` by ${g.verified_guardian_name}` : "";
+      return {
+        type: g.action_type === "check_in" ? "gate_in" : "gate_out",
+        at: g.timestamp,
+        label:
+          g.action_type === "check_in"
+            ? `Checked in at the gate${by}${card ? " with a GoGuard Pass card" : ""}`
+            : `Picked up${by}${card ? " with a GoGuard Pass card" : ""}`,
+      };
+    }),
     ...(busLogs ?? []).map((b) => {
       const goingHome = busTripDirection(b) === "to_home";
       return {
@@ -464,6 +494,17 @@ async function buildChildStatus(
               : "Dropped off at school",
       };
     }),
+    ...(cardScans ?? []).flatMap((c, i) =>
+      cardScanUsed.has(i)
+        ? []
+        : [
+            {
+              type: "pass_card",
+              at: c.created_at,
+              label: c.message,
+            },
+          ],
+    ),
   ]
     .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
     .slice(0, 20);
@@ -496,8 +537,8 @@ async function buildChildStatus(
         ? {
             label:
               latestGate.action_type === "check_in"
-                ? "Checked in at the gate"
-                : "Picked up from school",
+                ? `Checked in at the gate${cardAtLatestGate ? " with a GoGuard Pass card" : ""}`
+                : `Picked up${cardAtLatestGate ? " with a GoGuard Pass card" : ""}`,
             at: latestGate.timestamp,
             by: gatePerson?.name ?? null,
             byRole: gatePerson?.role ?? null,
@@ -900,6 +941,7 @@ ${parentSetupEmailHtml()}`,
   try {
     await sendEmail({
       to: member.primary_email,
+      fromName: tokenRow.org?.name ?? undefined,
       subject,
       text,
       html,

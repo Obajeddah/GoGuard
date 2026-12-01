@@ -1,7 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
-import { billingState } from "@/lib/billing";
+import { billingState, isNoBusPro } from "@/lib/billing";
 import { getOrgEmergencyLine } from "@/lib/org-contact.functions";
 import type { OrgType } from "@/lib/org-terms";
 
@@ -23,6 +23,8 @@ export interface Me {
     name: string;
     type: OrgType;
     admin_email: string;
+    /** The school's own domain: staff and bus sign-ins are made on it. */
+    email_domain: string | null;
     emergency_phone: string | null;
     trial_ends_at: string;
     paid_until: string | null;
@@ -39,6 +41,8 @@ export interface Me {
   isBus: boolean;
   /** GoGuard finance administrator (platform role, not a school role). */
   isSuperAdmin: boolean;
+  /** Pro bought without school buses: no fleet tools on any of its accounts. */
+  noBuses: boolean;
   /** Has a pending guard request waiting for the school's approval. */
   pendingRequest: { full_name: string; status: string } | null;
 }
@@ -50,12 +54,12 @@ export const meQueryOptions = queryOptions({
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) return null;
-    const [{ data: profile }, { data: roles }, { data: branches }, { data: request }, line] =
+    const [{ data: profile }, { data: roles }, { data: branches }, { data: request }, line, sub] =
       await Promise.all([
         supabase
           .from("profiles")
           .select(
-            "full_name, branch_id, organization:organizations(id, name, type, admin_email, emergency_phone, trial_ends_at, paid_until, plan, classes)",
+            "full_name, branch_id, organization:organizations(id, name, type, admin_email, email_domain, emergency_phone, trial_ends_at, paid_until, plan, classes)",
           )
           .eq("id", user.id)
           .maybeSingle(),
@@ -72,9 +76,13 @@ export const meQueryOptions = queryOptions({
           .maybeSingle(),
         // The emergency line is decrypted server-side, for this school only.
         getOrgEmergencyLine().catch(() => null),
+        // A Pro school can be bought without buses. The subscription row holds
+        // that choice, and it keeps fleet tools off for all its administrators.
+        supabase.from("org_subscriptions").select("plan,included_buses").maybeSingle(),
       ]);
     const org = (profile?.organization as Me["org"]) ?? null;
     if (org) org.emergency_phone = line;
+    const noBuses = isNoBusPro(sub?.data ?? null);
     return {
       userId: user.id,
       email: user.email ?? "",
@@ -86,6 +94,7 @@ export const meQueryOptions = queryOptions({
       isGuard: !!roles?.some((r) => r.role === "guard"),
       isBus: !!roles?.some((r) => r.role === "bus"),
       isSuperAdmin: !!roles?.some((r) => r.role === "super_admin"),
+      noBuses,
       pendingRequest: request ?? null,
     };
   },
@@ -94,7 +103,7 @@ export const meQueryOptions = queryOptions({
 
 /** The permission flags `src/lib/access.ts` needs, read from the signed-in user. */
 export function accessOf(me: Me | null | undefined) {
-  const state = me?.org ? billingState(me.org) : null;
+  const state = me?.org ? billingState(me.org, new Date(), { noBuses: me.noBuses }) : null;
   return {
     isAdmin: !!me?.isAdmin,
     isGuard: !!me?.isGuard,

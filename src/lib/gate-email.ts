@@ -44,7 +44,7 @@ export function gateEmail(input: {
     "",
     `${child} ${action} at ${input.orgName} at ${when}. The gate checked ${guardian}'s pass before letting them through.`,
     "",
-    "Nothing for you to do — this note is just so you always know where your child is.",
+    "Nothing for you to do. This note is just so you always know where your child is.",
   ];
   if (input.emergencyPhone?.trim())
     lines.push("", `If this wasn't expected, call the school on ${input.emergencyPhone}.`);
@@ -84,7 +84,7 @@ ${
     : ""
 }
 ${emailParagraph(
-  "Nothing for you to do — this note is just so you always know where your child is.",
+  "Nothing for you to do. This note is just so you always know where your child is.",
 )}`,
     footerNote: emailFooter(input.orgName),
     siteUrl: input.siteUrl,

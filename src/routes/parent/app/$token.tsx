@@ -1,18 +1,29 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect, useRef } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Loader2, Smartphone, AlertCircle, RefreshCw, MapPin, Bus, CheckCircle2, Clock, UserRound, Bell, WifiOff, LogOut, Phone, Home, School } from "lucide-react";
+import { Loader2, Smartphone, AlertCircle, RefreshCw, MapPin, Bus, CheckCircle2, Clock, UserRound, Bell, WifiOff, LogOut, Phone, Home, School, Inbox, Settings2, KeyRound } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { format, formatDistanceToNow } from "date-fns";
 
 import { getParentChildStatus, registerParentWebAuthn } from "@/lib/parent-pwa.functions";
+import { registerParentDevice } from "@/lib/parent-app.functions";
+import { parentDeviceId, parentDeviceName } from "@/lib/parent-device";
 import { drainParentEmails } from "@/lib/email-retry.functions";
 import { runParentPickupWatch } from "@/lib/pickup-watch.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { getPushPublicKey, subscribePush } from "@/lib/push-notifications.server";
-import { GateMark } from "@/components/brand";
 import { ParentInstallGuide } from "@/components/parent-install-guide";
+import { ParentTodayActions, ParentAwayToggle } from "@/components/parent/parent-today";
+import { ParentInboxView } from "@/components/parent/parent-inbox-view";
+import { ParentSettingsView } from "@/components/parent/parent-settings-view";
+import {
+  clearParentPin,
+  hasParentPin,
+  isParentUnlocked,
+  parentPinMatches,
+  unlockParentSession,
+} from "@/lib/parent-pin";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -48,9 +59,17 @@ function ParentAppLayout() {
   // The school's own name sits beside the brand, so the app always says which
   // school a family belongs to.
   const [orgName, setOrgName] = useState<string | null>(null);
+  const [tab, setTab] = useState<"home" | "inbox" | "settings">("home");
+  // A PIN set on this phone keeps the app closed until it is entered. The
+  // check runs after mount because local storage is not available on the server.
+  const [lock, setLock] = useState<"checking" | "locked" | "open">("checking");
 
   useEffect(() => {
-    if (orgName) document.title = `GoGuard · ${orgName}`;
+    setLock(hasParentPin() && !isParentUnlocked() ? "locked" : "open");
+  }, []);
+
+  useEffect(() => {
+    if (orgName) document.title = orgName;
   }, [orgName]);
 
   // Register service worker for PWA and push notifications
@@ -69,10 +88,138 @@ function ParentAppLayout() {
 
   return (
     <div className="min-h-screen bg-background">
-      <ParentHeader pwaToken={pwaToken} orgName={orgName} />
-      <main className="pb-20 px-4 pt-5">
-        <ParentChildStatus onOrgName={setOrgName} />
-      </main>
+      {lock === "checking" ? (
+        <div className="flex min-h-screen items-center justify-center">
+          <Loader2 className="size-7 animate-spin text-primary" />
+        </div>
+      ) : lock === "locked" ? (
+        <ParentPinLock onOpen={() => setLock("open")} />
+      ) : (
+        <>
+          <ParentHeader pwaToken={pwaToken} orgName={orgName} />
+          <main className="mx-auto w-full max-w-md pb-24 px-4 pt-5">
+            {tab === "home" ? (
+              <ParentChildStatus onOrgName={setOrgName} />
+            ) : tab === "inbox" ? (
+              <ParentInboxView pwaToken={pwaToken} />
+            ) : (
+              <ParentSettingsView pwaToken={pwaToken} />
+            )}
+          </main>
+          <ParentTabBar tab={tab} onChange={setTab} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function ParentTabBar({
+  tab,
+  onChange,
+}: {
+  tab: "home" | "inbox" | "settings";
+  onChange: (tab: "home" | "inbox" | "settings") => void;
+}) {
+  const items = [
+    { id: "home" as const, label: "Home", icon: Home },
+    { id: "inbox" as const, label: "Inbox", icon: Inbox },
+    { id: "settings" as const, label: "Settings", icon: Settings2 },
+  ];
+  return (
+    <nav
+      className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 backdrop-blur"
+      aria-label="Parent app sections"
+    >
+      <div className="mx-auto flex max-w-md items-stretch justify-around pb-[env(safe-area-inset-bottom)]">
+        {items.map((item) => {
+          const Icon = item.icon;
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onChange(item.id)}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex flex-1 flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium transition-colors",
+                active ? "text-primary" : "text-muted-foreground",
+              )}
+            >
+              <Icon className="size-5" />
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
+/** The phone's own PIN lock, shown before anything about the children. */
+function ParentPinLock({ onOpen }: { onOpen: () => void }) {
+  const { pwaToken } = Route.useLoaderData();
+  const [pin, setPin] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [wrong, setWrong] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setWrong(false);
+    try {
+      if (await parentPinMatches(pin)) {
+        unlockParentSession();
+        onOpen();
+      } else {
+        setWrong(true);
+        setPin("");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-6">
+      <div className="text-center">
+        <KeyRound className="mx-auto size-9 text-primary" />
+        <h1 className="mt-3 text-2xl font-bold">Enter your PIN</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          This phone is locked so only you can see your children's status.
+        </p>
+      </div>
+      <form onSubmit={submit} className="mt-6 space-y-3">
+        <input
+          type="password"
+          inputMode="numeric"
+          autoFocus
+          maxLength={6}
+          value={pin}
+          onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+          className="w-full rounded-xl border bg-background px-4 py-3 text-center text-2xl tracking-[0.4em]"
+          aria-label="PIN"
+        />
+        {wrong && <p className="text-center text-sm text-destructive">That PIN isn't right.</p>}
+        <Button type="submit" variant="signal" className="w-full" disabled={busy || pin.length < 4}>
+          {busy ? <Loader2 className="animate-spin" /> : "Open"}
+        </Button>
+        <button
+          type="button"
+          className="w-full text-center text-xs text-muted-foreground underline"
+          onClick={() => {
+            clearParentPin();
+            onOpen();
+          }}
+        >
+          Forgot the PIN? Remove it on this phone
+        </button>
+        <a
+          href={`/parent/${pwaToken}`}
+          className="block text-center text-xs text-muted-foreground underline"
+        >
+          Use my access link instead
+        </a>
+      </form>
     </div>
   );
 }
@@ -81,11 +228,9 @@ function ParentHeader({ pwaToken, orgName }: { pwaToken: string; orgName: string
   return (
     <header className="sticky top-0 z-40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-b">
       <div className="mx-auto max-w-md px-4 py-3 flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <GateMark className="size-6 shrink-0" />
-          <span className="truncate font-display font-semibold">
-            GoGuard
-            {orgName ? <span className="font-normal text-muted-foreground"> • {orgName}</span> : null}
+        <div className="flex min-w-0 items-center">
+          <span className="min-h-7 truncate font-display text-lg font-semibold">
+            {orgName}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -176,6 +321,8 @@ function ParentChildStatus({ onOrgName }: { onOrgName?: (name: string) => void }
   // Which child's card is open. The whole family comes down in one response, so
   // switching children is instant and does not need a round trip.
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Recent activity can be read as arrivals, collections, or both.
+  const [activity, setActivity] = useState<"all" | "drop" | "pickup">("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -185,6 +332,7 @@ function ParentChildStatus({ onOrgName }: { onOrgName?: (name: string) => void }
     "unknown",
   );
   const drain = useServerFn(drainParentEmails);
+  const registerDevice = useServerFn(registerParentDevice);
   const publicKeyFn = useServerFn(getPushPublicKey);
   const pickupWatch = useServerFn(runParentPickupWatch);
   const lastWatch = useRef(0);
@@ -205,6 +353,23 @@ function ParentChildStatus({ onOrgName }: { onOrgName?: (name: string) => void }
     navigator.serviceWorker?.ready
       .then((reg) => reg.active?.postMessage({ type: "parent-token", token: pwaToken }))
       .catch(() => {});
+  }, [pwaToken]);
+
+  // Remember which phone is open, so the family sees its own devices and the
+  // first phone keeps the right to remove the others.
+  useEffect(() => {
+    const deviceId = parentDeviceId();
+    void registerDevice({
+      data: {
+        pwaToken,
+        deviceId,
+        label: parentDeviceName(),
+        userAgent: navigator.userAgent,
+      },
+    }).catch(() => {
+      // A phone that cannot be saved still opens the app.
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pwaToken]);
 
   async function loadStatus(force = false) {
@@ -623,6 +788,9 @@ function ParentChildStatus({ onOrgName }: { onOrgName?: (name: string) => void }
   const { children } = status;
   const child = children.find((c) => c.id === selectedId) ?? status.child;
   const terms = termsFor(child.orgType as "school" | "estate" | "corporate");
+  const activityLogs = child.recentLogs.filter(
+    (log) => activity === "all" || activityPhase(log) === activity,
+  );
 
   return (
     <div className="mx-auto max-w-md space-y-4">
@@ -647,6 +815,12 @@ function ParentChildStatus({ onOrgName }: { onOrgName?: (name: string) => void }
             <Bell className="mr-2 size-4" /> Alerts
           </Button>
         )}
+        <ParentAwayToggle
+          pwaToken={pwaToken}
+          childId={child.id}
+          childName={child.name}
+          onChanged={() => void loadStatus(true)}
+        />
       </div>
       <p className="text-center text-xs text-muted-foreground">
         {lastUpdated ? `Updated ${format(lastUpdated, "h:mm:ss a")}` : "Loading…"} · this screen
@@ -682,6 +856,8 @@ function ParentChildStatus({ onOrgName }: { onOrgName?: (name: string) => void }
           </CardContent>
         </Card>
       )}
+
+      <ParentTodayActions pwaToken={pwaToken} />
 
       {children.length > 1 && (
         <Card>
@@ -955,11 +1131,41 @@ function ParentChildStatus({ onOrgName }: { onOrgName?: (name: string) => void }
             <h3 className="font-semibold">Recent activity</h3>
             <span className="text-sm text-muted-foreground">Last 5 days</span>
           </div>
-          {child.recentLogs.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No recent activity for this child.</p>
+          <div className="mb-3 grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">
+            {(
+              [
+                ["all", "All"],
+                ["drop", "Drop off"],
+                ["pickup", "Pick up"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setActivity(id)}
+                aria-pressed={activity === id}
+                className={cn(
+                  "rounded-lg py-1.5 text-xs font-medium transition",
+                  activity === id
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {activityLogs.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              {child.recentLogs.length === 0
+                ? "No recent activity for this child."
+                : activity === "drop"
+                  ? "No drop-offs in the last 5 days."
+                  : "No pick-ups in the last 5 days."}
+            </p>
           ) : (
             <ul className="space-y-2">
-              {child.recentLogs.map((log, i) => (
+              {activityLogs.map((log, i) => (
                 <li key={i} className="flex items-start gap-2 text-sm">
                   <span className="mt-1 size-2 shrink-0 rounded-full bg-primary" />
                   <div className="min-w-0 flex-1">
@@ -985,6 +1191,12 @@ function ParentChildStatus({ onOrgName }: { onOrgName?: (name: string) => void }
 }
 
 /** A scan from an earlier day must never read like it happened today. */
+function activityPhase(log: { type: string; label: string }): "drop" | "pickup" {
+  if (log.type === "gate_in" || log.type === "bus_board") return "drop";
+  if (log.type === "gate_out") return "pickup";
+  return /at home/i.test(log.label) ? "pickup" : "drop";
+}
+
 function eventTime(iso: string): string {
   const at = new Date(iso);
   const now = new Date();

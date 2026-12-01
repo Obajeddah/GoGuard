@@ -592,6 +592,61 @@ export interface MySubscription {
 }
 
 /** A school sees only its own subscription and usage, and only its admins. */
+export interface MySchoolFleet {
+  /** Schools on the account, including the main one. */
+  branches: number;
+  /** Active buses on the road. */
+  buses: number;
+  /** Active pupils across every school. */
+  pupils: number;
+  /** Active pupils at the main school. */
+  mainPupils: number;
+  /** Active pupils at each extra school, in branch order. */
+  branchPupils: number[];
+  /** Names of the extra schools, so the calculator can name them. */
+  branchNames: string[];
+}
+
+/**
+ * What the signed-in school runs today. The pricing calculator opens with these
+ * numbers, so a school that added branches and pupils on its dashboard sees them
+ * already filled in and priced before it touches the calculator.
+ */
+export const getMyFleet = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<Result<MySchoolFleet>> => {
+    try {
+      const { requireAdmin } = await import("@/lib/staff-guard.server");
+      const admin = await requireAdmin(context.supabase, context.userId, context.claims);
+      const db = await financeClient();
+      const { countOrgFleet, countBranchPupils } = await import("@/lib/pricing.server");
+      const [fleet, byBranch, branches] = await Promise.all([
+        countOrgFleet(db, admin.orgId),
+        countBranchPupils(db, admin.orgId),
+        db.from("branches").select("id,name,is_main").eq("org_id", admin.orgId),
+      ]);
+      const list = (branches.data ?? []) as { id: string; name: string; is_main: boolean }[];
+      const main = list.find((branch) => branch.is_main) ?? list[0] ?? null;
+      const extras = list.filter((branch) => branch.id !== main?.id);
+      return {
+        ok: true,
+        data: {
+          branches: Math.max(1, fleet.branches),
+          buses: fleet.busesActive,
+          pupils: fleet.pupilsActive,
+          mainPupils: Math.max(0, byBranch.main),
+          branchPupils: byBranch.extras,
+          branchNames: extras.map((branch) => branch.name),
+        },
+      };
+    } catch (e) {
+      return {
+        ok: false,
+        error: e instanceof Error ? e.message : "Couldn't read your school's numbers.",
+      };
+    }
+  });
+
 export const getMySubscription = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<Result<MySubscription>> => {
@@ -1101,6 +1156,8 @@ const pricingInput = z.object({
     extraBusNaira: z.number().int().min(0).max(1_000_000),
     extraSchoolNaira: z.number().int().min(0).max(1_000_000),
     extraSchoolBuses: z.number().int().min(0).max(50),
+    extraBranchNaira: z.number().int().min(0).max(1_000_000),
+    extraBranchBuses: z.number().int().min(0).max(50),
     overagePupilNaira: z.number().int().min(0).max(100_000),
     termlyMonths: z.number().int().min(1).max(12),
     termlyDiscountPercent: z.number().min(0).max(100),

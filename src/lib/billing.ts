@@ -14,28 +14,40 @@ import {
  * The whole billing model lives here so the pricing page, the signup form, the
  * school's own invoice and the Paystack checkout all read the same numbers.
  *
- *   Basic      8,500  1 school, no buses (1–100 pupils, then bands)
- *   Standard  17,500  1 school, 3 buses (1–100 pupils, then bands)
- *   Pro       17,500  for the main school, 3 buses, plus 14,000 for the first
- *                     extra school, so a Pro school starts at 31,500 for two
- *                     schools. No limit on schools or buses: every one beyond
- *                     the allowance is priced and managed like the rest.
+ *   Basic      8,500  1 school, up to 100 pupils, no buses
+ *   Standard  13,500  1 school, up to 100 pupils, 3 buses: 1 paid, 2 free
+ *   Pro       26,000  two schools of up to 100 pupils each, seven buses: five
+ *                     come with the two schools and two are paid at 5,000 each.
+ *
+ * Every pupil after a school's first 100 is charged by band, on every plan:
+ * 80 from 101 to 250, 75 to 500, 70 to 750 and 60 to 1,000. Each rate covers
+ * only the pupils inside its band, so 565 pupils are 150 at 80, 250 at 75 and
+ * 65 at 70: 30,800 on top of the 100-pupil price. Billing never drops below
+ * 100 pupils, and above 1,000 we agree a tailored quote. Bigger schools also
+ * get free pupil slots: above 200 pupils 10, above 500 15, above 750 20.
  *
  * Pro is for schools running more than one branch, so it is always billed from
- * two schools up: a single-school office stays on Standard and moves to Pro in
- * Settings when it opens its second school.
+ * two schools up. Each school is priced on its own pupils.
+ *
+ * A proprietor whose schools run no buses buys Pro No-Bus instead. Every school
+ * pays the same 8,500 base for its first 100 pupils, so two schools are 17,000,
+ * no bus is covered or charged, and no administrator gets fleet tools. Pupils
+ * above 100 are charged on the same bands, and it is still one Pro bill.
  *
  * Add-ons, identical on every plan that allows them:
- *   each extra bus     5,000 / month
- *   each extra school  14,000 / month (Pro only), and it brings 2 buses with it
+ *   each extra bus     5,000 / month (Standard's first three are included, and
+ *                     so are the five buses of Pro's two schools)
+ *   second school      7,500 / month for its first 100 pupils with 2 buses
+ *   third school on    12,500 / month for its first 100 pupils with 3 buses,
+ *                     one of them paid for
  *
  * Pro carries one free month, and only after the first payment: the paid month
  * starts when the free one ends.
  */
 
-/** Buses included with one campus on Standard and Pro. */
+/** Buses included with one campus on Standard. */
 export const MAIN_BUSES = 3;
-/** Buses each additional Pro school brings with it. */
+/** Every extra school on Pro brings two buses with it. */
 export const CAMPUS_BUSES = 2;
 /**
  * Schools a Pro office must run to be on Pro. Pro exists for schools with more
@@ -45,8 +57,10 @@ export const CAMPUS_BUSES = 2;
 export const MIN_PRO_CAMPUSES = 2;
 /** Monthly price of one bus above the plan's allowance. */
 export const EXTRA_BUS_NAIRA = DEFAULT_PRICING.extraBusNaira;
-/** Monthly price of one school above Pro's main school. */
+/** Monthly price of the second school on Pro, for its first 100 pupils. */
 export const EXTRA_CAMPUS_NAIRA = DEFAULT_PRICING.extraSchoolNaira;
+/** Monthly price of a third or further school on Pro, for its first 100 pupils. */
+export const EXTRA_BRANCH_NAIRA = DEFAULT_PRICING.extraBranchNaira;
 /** Buses each additional Pro school brings with it. */
 export const EXTRA_SCHOOL_BUSES = DEFAULT_PRICING.extraSchoolBuses;
 /**
@@ -54,7 +68,7 @@ export const EXTRA_SCHOOL_BUSES = DEFAULT_PRICING.extraSchoolBuses;
  * full table lives in the pricing engine and in the database; this is only the
  * entry price used for "from" copy.
  */
-const ENTRY_AMOUNTS = { basic: 8_500, standard: 17_500, pro: 17_500 };
+const ENTRY_AMOUNTS = { basic: 8_500, standard: 13_500, pro: 8_500 };
 /** Free months that come with the first Pro payment. */
 export const TRIAL_MONTHS = 1;
 /** The same free month, in days, for copy that speaks in days. */
@@ -95,6 +109,8 @@ export const PLANS = {
     /** null: as many schools as the office runs, each extra one priced. */
     maxCampuses: null,
     minCampuses: MIN_PRO_CAMPUSES,
+    // Three buses at the main school plus two at each extra school: five for
+    // the two schools Pro starts with.
     mainBuses: MAIN_BUSES,
     campusBuses: CAMPUS_BUSES,
     transport: true,
@@ -149,12 +165,20 @@ export interface FleetSize {
   buses: number;
   /** Active enrolled pupils; decides the price band. */
   pupils?: number;
+  /** Active pupils in each extra school, in branch order. */
+  branchPupils?: number[];
+  /** Pro bought by a school that runs no buses: no fleet tools, no bus charge. */
+  noBuses?: boolean;
   /** Billing cycle; termly is only charged when a school asks for it. */
   cycle?: "monthly" | "termly";
 }
 
 export interface Quote {
   plan: PlanId;
+  /** What the school is buying: Basic, Standard, Pro, or Pro No-Bus. */
+  name: string;
+  /** Pro bought without school buses: nothing is covered for buses. */
+  noBuses: boolean;
   /** Schools counted on the bill: at least 1, and at least 2 on Pro. */
   campuses: number;
   buses: number;
@@ -185,13 +209,19 @@ const whole = (n: number | undefined, fallback: number) =>
   Number.isFinite(n) ? Math.max(0, Math.trunc(n as number)) : fallback;
 
 /**
- * Buses the plan pays for on its own. Standard always covers one campus, Pro
- * covers the main campus plus two buses for every additional campus.
+ * Buses the plan pays for on its own. Standard covers three at its one campus.
+ * Pro covers three at the main school, two at the second school and three at
+ * every branch after that, so two campuses come with five buses.
  */
 export function includedBuses(plan: PlanId, campuses = 1): number {
   const p = PLANS[plan];
   const covered = Math.max(1, whole(campuses, 1));
-  return p.mainBuses + p.campusBuses * (covered - 1);
+  if (plan !== "pro" || covered <= 1) return p.mainBuses;
+  return (
+    p.mainBuses +
+    DEFAULT_PRICING.extraSchoolBuses +
+    (covered - 2) * DEFAULT_PRICING.extraBranchBuses
+  );
 }
 
 /**
@@ -206,6 +236,8 @@ export function quote(plan: PlanId, fleet: Partial<FleetSize> = {}): Quote {
     pupils,
     schools: fleet.campuses,
     buses: fleet.buses,
+    branchPupils: fleet.branchPupils,
+    noBuses: fleet.noBuses,
     cycle: fleet.cycle,
   });
 
@@ -218,6 +250,8 @@ export function quote(plan: PlanId, fleet: Partial<FleetSize> = {}): Quote {
 
   return {
     plan,
+    name: detail.planName,
+    noBuses: detail.noBuses,
     campuses: billedCampuses,
     buses: detail.activeBuses,
     pupils,
@@ -225,7 +259,7 @@ export function quote(plan: PlanId, fleet: Partial<FleetSize> = {}): Quote {
     baseNaira: detail.baseNaira,
     campusNaira: detail.extraSchoolNaira,
     busNaira: detail.extraBusNaira,
-    pupilNaira: detail.overageNaira,
+    pupilNaira: detail.pupilChargeNaira,
     totalNaira: detail.monthlyNaira,
     monthlyNaira: detail.monthlyNaira,
     cycleNaira: detail.totalNaira,
@@ -263,6 +297,17 @@ export function planFits(plan: PlanId, fleet: Partial<FleetSize> = {}): boolean 
   const p = PLANS[plan];
   if (p.maxCampuses !== null && Math.max(1, whole(fleet.campuses, 1)) > p.maxCampuses) return false;
   return p.transport || whole(fleet.buses, 0) === 0;
+}
+
+/**
+ * A Pro school that bought its plan without buses. Its subscription row carries
+ * the choice (Pro, with no bus included), and it keeps fleet tools off for every
+ * one of its administrators until the school pays for a plan with buses.
+ */
+export function isNoBusPro(
+  subscription: { plan?: string | null; included_buses?: number | null } | null | undefined,
+): boolean {
+  return subscription?.plan === "pro" && (subscription.included_buses ?? 0) === 0;
 }
 
 /* ------------------------------- Subscription ----------------------------- */
@@ -321,6 +366,8 @@ export type BillingStatus = "trial" | "active" | "expired";
 
 export interface BillingState {
   status: BillingStatus;
+  /** Pro bought without school buses: no fleet tools, while it is live. */
+  noBuses: boolean;
   /** The plan whose features are on right now; Pro during the trial, null when lapsed. */
   plan: PlanId | null;
   /** Whole days left in the trial or paid period (0 when expired). */
@@ -344,7 +391,11 @@ export interface BillingState {
 
 const DAY = 86_400_000;
 
-export function billingState(org: BillingInput, now: Date = new Date()): BillingState {
+export function billingState(
+  org: BillingInput,
+  now: Date = new Date(),
+  options: { noBuses?: boolean } = {},
+): BillingState {
   // Comped schools are paid on every plan, with no end date, before any date
   // is looked at.
   if (isCompedAccount(org.admin_email))
@@ -355,8 +406,9 @@ export function billingState(org: BillingInput, now: Date = new Date()): Billing
       daysLeft: 0,
       canSendEmails: true,
       canExport: true,
-      transportActive: true,
+      transportActive: !options.noBuses,
       multiCampus: true,
+      noBuses: !!options.noBuses,
       comped: true,
     };
   const t = now.getTime();
@@ -372,8 +424,10 @@ export function billingState(org: BillingInput, now: Date = new Date()): Billing
       daysLeft: Math.ceil((trial - t) / DAY),
       canSendEmails: true,
       canExport: true,
-      transportActive: true,
+      // The free month never adds fleet tools a no-bus school did not buy.
+      transportActive: !options.noBuses,
       multiCampus: true,
+      noBuses: !!options.noBuses,
       comped: false,
     };
   if (paid > t) {
@@ -386,8 +440,9 @@ export function billingState(org: BillingInput, now: Date = new Date()): Billing
       daysLeft: Math.ceil((paid - t) / DAY),
       canSendEmails: true,
       canExport: true,
-      transportActive: p.transport,
+      transportActive: p.transport && !options.noBuses,
       multiCampus: p.multiCampus,
+      noBuses: !!options.noBuses,
       comped: false,
     };
   }
@@ -400,6 +455,7 @@ export function billingState(org: BillingInput, now: Date = new Date()): Billing
     canExport: false,
     transportActive: false,
     multiCampus: false,
+    noBuses: false,
     comped: false,
   };
 }

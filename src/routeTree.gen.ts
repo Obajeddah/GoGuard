@@ -29,10 +29,12 @@ import { Route as AuthenticatedScannerRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedTeamRouteImport } from './routes/_authenticated/team'
 import { Route as BusTokenRouteImport } from './routes/bus.$token'
+import { Route as GuardianInviteRouteImport } from './routes/guardian.$invite'
 import { Route as OnboardGuardRouteImport } from './routes/onboard/guard'
 import { Route as ParentTokenRouteImport } from './routes/parent/$token'
 import { Route as ParentAppRouteImport } from './routes/parent.app'
 import { Route as PassHashRouteImport } from './routes/pass.$hash'
+import { Route as PickupSelfiePassIdRouteImport } from './routes/pickup-selfie.$passId'
 import { Route as RegisterTokenRouteImport } from './routes/register.$token'
 import { Route as ApiCronInstantEmailsRouteImport } from './routes/api/cron/instant-emails'
 import { Route as ApiCronSendEmailsRouteImport } from './routes/api/cron/send-emails'
@@ -141,6 +143,11 @@ const BusTokenRoute = BusTokenRouteImport.update({
   path: '/bus/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GuardianInviteRoute = GuardianInviteRouteImport.update({
+  id: '/guardian/$invite',
+  path: '/guardian/$invite',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OnboardGuardRoute = OnboardGuardRouteImport.update({
   id: '/onboard/guard',
   path: '/onboard/guard',
@@ -159,6 +166,11 @@ const ParentAppRoute = ParentAppRouteImport.update({
 const PassHashRoute = PassHashRouteImport.update({
   id: '/pass/$hash',
   path: '/pass/$hash',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PickupSelfiePassIdRoute = PickupSelfiePassIdRouteImport.update({
+  id: '/pickup-selfie/$passId',
+  path: '/pickup-selfie/$passId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RegisterTokenRoute = RegisterTokenRouteImport.update({
@@ -218,10 +230,12 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AuthenticatedSettingsRoute
   '/team': typeof AuthenticatedTeamRoute
   '/bus/$token': typeof BusTokenRoute
+  '/guardian/$invite': typeof GuardianInviteRoute
   '/onboard/guard': typeof OnboardGuardRoute
   '/parent/$token': typeof ParentTokenRoute
   '/parent/app': typeof ParentAppRouteWithChildren
   '/pass/$hash': typeof PassHashRoute
+  '/pickup-selfie/$passId': typeof PickupSelfiePassIdRoute
   '/register/$token': typeof RegisterTokenRoute
   '/api/cron/instant-emails': typeof ApiCronInstantEmailsRoute
   '/api/cron/send-emails': typeof ApiCronSendEmailsRoute
@@ -250,10 +264,12 @@ export interface FileRoutesByTo {
   '/settings': typeof AuthenticatedSettingsRoute
   '/team': typeof AuthenticatedTeamRoute
   '/bus/$token': typeof BusTokenRoute
+  '/guardian/$invite': typeof GuardianInviteRoute
   '/onboard/guard': typeof OnboardGuardRoute
   '/parent/$token': typeof ParentTokenRoute
   '/parent/app': typeof ParentAppRouteWithChildren
   '/pass/$hash': typeof PassHashRoute
+  '/pickup-selfie/$passId': typeof PickupSelfiePassIdRoute
   '/register/$token': typeof RegisterTokenRoute
   '/api/cron/instant-emails': typeof ApiCronInstantEmailsRoute
   '/api/cron/send-emails': typeof ApiCronSendEmailsRoute
@@ -284,10 +300,12 @@ export interface FileRoutesById {
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/team': typeof AuthenticatedTeamRoute
   '/bus/$token': typeof BusTokenRoute
+  '/guardian/$invite': typeof GuardianInviteRoute
   '/onboard/guard': typeof OnboardGuardRoute
   '/parent/$token': typeof ParentTokenRoute
   '/parent/app': typeof ParentAppRouteWithChildren
   '/pass/$hash': typeof PassHashRoute
+  '/pickup-selfie/$passId': typeof PickupSelfiePassIdRoute
   '/register/$token': typeof RegisterTokenRoute
   '/api/cron/instant-emails': typeof ApiCronInstantEmailsRoute
   '/api/cron/send-emails': typeof ApiCronSendEmailsRoute
@@ -318,10 +336,12 @@ export interface FileRouteTypes {
     | '/settings'
     | '/team'
     | '/bus/$token'
+    | '/guardian/$invite'
     | '/onboard/guard'
     | '/parent/$token'
     | '/parent/app'
     | '/pass/$hash'
+    | '/pickup-selfie/$passId'
     | '/register/$token'
     | '/api/cron/instant-emails'
     | '/api/cron/send-emails'
@@ -350,10 +370,12 @@ export interface FileRouteTypes {
     | '/settings'
     | '/team'
     | '/bus/$token'
+    | '/guardian/$invite'
     | '/onboard/guard'
     | '/parent/$token'
     | '/parent/app'
     | '/pass/$hash'
+    | '/pickup-selfie/$passId'
     | '/register/$token'
     | '/api/cron/instant-emails'
     | '/api/cron/send-emails'
@@ -383,10 +405,12 @@ export interface FileRouteTypes {
     | '/_authenticated/settings'
     | '/_authenticated/team'
     | '/bus/$token'
+    | '/guardian/$invite'
     | '/onboard/guard'
     | '/parent/$token'
     | '/parent/app'
     | '/pass/$hash'
+    | '/pickup-selfie/$passId'
     | '/register/$token'
     | '/api/cron/instant-emails'
     | '/api/cron/send-emails'
@@ -405,10 +429,12 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignupRoute: typeof SignupRoute
   BusTokenRoute: typeof BusTokenRoute
+  GuardianInviteRoute: typeof GuardianInviteRoute
   OnboardGuardRoute: typeof OnboardGuardRoute
   ParentTokenRoute: typeof ParentTokenRoute
   ParentAppRoute: typeof ParentAppRouteWithChildren
   PassHashRoute: typeof PassHashRoute
+  PickupSelfiePassIdRoute: typeof PickupSelfiePassIdRoute
   RegisterTokenRoute: typeof RegisterTokenRoute
   ApiCronInstantEmailsRoute: typeof ApiCronInstantEmailsRoute
   ApiCronSendEmailsRoute: typeof ApiCronSendEmailsRoute
@@ -559,6 +585,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BusTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/guardian/$invite': {
+      id: '/guardian/$invite'
+      path: '/guardian/$invite'
+      fullPath: '/guardian/$invite'
+      preLoaderRoute: typeof GuardianInviteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/onboard/guard': {
       id: '/onboard/guard'
       path: '/onboard/guard'
@@ -585,6 +618,13 @@ declare module '@tanstack/react-router' {
       path: '/pass/$hash'
       fullPath: '/pass/$hash'
       preLoaderRoute: typeof PassHashRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pickup-selfie/$passId': {
+      id: '/pickup-selfie/$passId'
+      path: '/pickup-selfie/$passId'
+      fullPath: '/pickup-selfie/$passId'
+      preLoaderRoute: typeof PickupSelfiePassIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/register/$token': {
@@ -693,10 +733,12 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   SignupRoute: SignupRoute,
   BusTokenRoute: BusTokenRoute,
+  GuardianInviteRoute: GuardianInviteRoute,
   OnboardGuardRoute: OnboardGuardRoute,
   ParentTokenRoute: ParentTokenRoute,
   ParentAppRoute: ParentAppRouteWithChildren,
   PassHashRoute: PassHashRoute,
+  PickupSelfiePassIdRoute: PickupSelfiePassIdRoute,
   RegisterTokenRoute: RegisterTokenRoute,
   ApiCronInstantEmailsRoute: ApiCronInstantEmailsRoute,
   ApiCronSendEmailsRoute: ApiCronSendEmailsRoute,

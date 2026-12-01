@@ -185,6 +185,7 @@ export async function deliverRideNotice(notice: RideNoticeRow): Promise<number> 
     try {
       await sendEmail({
         to: recipient.email,
+        fromName: org.name,
         subject: content.subject,
         text: [content.message, ...content.links.map((l) => `${l.label}: ${l.href}`)].join("\n\n"),
         html: rideEmailHtml(content, { orgName: org.name, siteUrl }),

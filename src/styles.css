@@ -152,6 +152,12 @@
 
   html {
     -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    /* The page never waits to rule out a double-tap zoom, so the first tap
+       lands immediately and scrolling follows the finger. */
+    touch-action: manipulation;
+    scroll-behavior: auto;
   }
 
   body {
@@ -159,6 +165,24 @@
     color: var(--color-foreground);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+  }
+
+  /* Every control answers the first tap, on phones and in the installed app. */
+  a,
+  button,
+  [role="button"],
+  input,
+  select,
+  textarea,
+  label,
+  summary {
+    touch-action: manipulation;
+  }
+
+  /* Pictures and scans stay inside their box, so nothing reflows mid-scroll. */
+  img,
+  video {
+    max-width: 100%;
   }
 
   h1,
@@ -321,6 +345,23 @@
 
 @utility animate-pulse-dot {
   animation: pulse-dot 1.6s ease-out infinite;
+}
+
+/* A thin, visible scrollbar for the sideways tab strips (Settings), so the bar
+   hints that there is more without crowding the words above it. */
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--foreground) 35%, transparent) transparent;
+}
+.scroll-thin::-webkit-scrollbar {
+  height: 3px;
+}
+.scroll-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scroll-thin::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--foreground) 35%, transparent);
 }
 
 /* Keep the map's own layers (up to z-index 800) inside the map box, so the

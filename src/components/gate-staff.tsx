@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, ShieldCheck, Trash2, UserPlus } from "lucide-react";
+import { Copy, KeyRound, Loader2, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useMe, accessOf } from "@/hooks/use-me";
@@ -11,8 +11,10 @@ import {
   createBranchAdmin,
   decideGuardRequest,
   removeGuard,
+  resetStaffPassword,
 } from "@/lib/staff.functions";
 import { friendlyError, passwordProblem } from "@/lib/form-errors";
+import { schoolSignInDomain, schoolSignInProblem } from "@/lib/email-domain";
 import { Field } from "@/components/auth-frame";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,9 +29,19 @@ export function GateStaff() {
   const decide = useServerFn(decideGuardRequest);
   const access = accessOf(me);
   const [role, setRole] = useState("guard");
-  const [targetBranch, setTargetBranch] = useState("");
-  const branchId = branch.branchId ?? targetBranch ?? null;
+  // New accounts belong to the branch picked in the header. Headquarters takes
+  // a branch first, then adds the administrator from that branch's own screen,
+  // so nobody can be created for the wrong school by accident.
+  const branchId = branch.branchId ?? (branch.branches.length === 1 ? branch.branches[0]!.id : null);
   const remove = useServerFn(removeGuard);
+  const resetPassword = useServerFn(resetStaffPassword);
+  const [freshPassword, setFreshPassword] = useState<{ name: string; password: string } | null>(
+    null,
+  );
+  // Guards and branch administrators are made on the school's own domain, so
+  // "guard2" at one school and "guard2" at another are two different sign-ins
+  // and neither can end up typing into the other school's app.
+  const domain = schoolSignInDomain(me?.org);
   const [form, setForm] = useState({ full_name: "", email: "", password: "", phone: "" });
   const [pwError, setPwError] = useState("");
 
@@ -58,11 +70,19 @@ export function GateStaff() {
 
   const add = useMutation({
     mutationFn: () => {
-      const target = branchId || (branch.branches.length === 1 ? branch.branches[0]?.id : null);
-      if (!target) throw new Error("Choose the branch this account belongs to.");
+      const target = branchId;
+      if (!target) throw new Error("Pick the branch in the header first.");
       const problem = passwordProblem(form.password);
       if (problem) throw new Error(problem);
-      return (role === "admin" ? createAdmin : create)({ data: { ...form, branch_id: target } });
+      // Whatever they type, the sign-in lands on the school's own domain.
+      const local = form.email.trim().replace(/@.*$/, "");
+      if (!local) throw new Error("Enter the name for this sign-in, such as guard2.");
+      const address = domain ? `${local}@${domain}` : form.email.trim();
+      const addressProblem = schoolSignInProblem(address, domain);
+      if (addressProblem) throw new Error(addressProblem);
+      return (role === "admin" ? createAdmin : create)({
+        data: { ...form, email: address, branch_id: target },
+      });
     },
     onSuccess: () => {
       toast.success(`Account created. Share the sign-in details with ${form.full_name}.`);
@@ -85,6 +105,11 @@ export function GateStaff() {
       toast.success("Access removed");
       queryClient.invalidateQueries({ queryKey: ["staff"] });
     },
+    onError: (e) => toast.error(friendlyError(e)),
+  });
+
+  const resetPw = useMutation({
+    mutationFn: ({ userId }: { userId: string }) => resetPassword({ data: { userId } }),
     onError: (e) => toast.error(friendlyError(e)),
   });
 
@@ -139,6 +164,44 @@ export function GateStaff() {
                     {isAdmin ? "Administrator" : "Gate staff"} · {s.email}
                   </p>
                 </div>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label={`Copy ${s.email}`}
+                  title="Copy email"
+                  onClick={async () => {
+                    const address = s.email ?? "";
+                    if (!address) return;
+                    try {
+                      await navigator.clipboard.writeText(address);
+                      toast.success("Email copied");
+                    } catch {
+                      toast.error(`Copy it by hand: ${address}`);
+                    }
+                  }}
+                >
+                  <Copy className="size-4" />
+                </Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label={`New password for ${s.full_name || s.email}`}
+                  title="New password"
+                  disabled={resetPw.isPending}
+                  onClick={() => {
+                    const who = s.full_name || s.email || "this staff member";
+                    if (!confirm(`Give ${who} a new password? Their current one stops working.`))
+                      return;
+                    resetPw.mutate(
+                      { userId: s.id },
+                      {
+                        onSuccess: (res) => setFreshPassword({ name: who, password: res.password }),
+                      },
+                    );
+                  }}
+                >
+                  <KeyRound className="size-4" />
+                </Button>
                 {s.id !== me?.userId && (!isAdmin || (access.isHq && !!s.branch_id)) && (
                   <Button
                     size="icon"
@@ -157,6 +220,43 @@ export function GateStaff() {
             );
           })}
         </ul>
+        {freshPassword && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="New staff password"
+              className="w-full max-w-sm rounded-3xl border bg-card p-5"
+            >
+              <h3 className="text-lg font-bold">New password for {freshPassword.name}</h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                It works right away and is only shown here. Their old password no longer works.
+              </p>
+              <div className="mt-3 break-all rounded-xl bg-muted px-3 py-2 font-mono text-lg">
+                {freshPassword.password}
+              </div>
+              <div className="mt-3 flex gap-2">
+                <Button
+                  variant="signal"
+                  className="flex-1"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(freshPassword.password);
+                      toast.success("Password copied");
+                    } catch {
+                      toast.error("Copy it by hand.");
+                    }
+                  }}
+                >
+                  <Copy /> Copy
+                </Button>
+                <Button variant="outline" onClick={() => setFreshPassword(null)}>
+                  Done
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
         {!!requests.data?.length && (
           <div className="mt-6 space-y-3">
             <h3 className="font-semibold">Guard requests</h3>
@@ -214,27 +314,21 @@ export function GateStaff() {
               </select>
             </Field>
           )}
-          {!branch.branchId && branch.branches.length > 1 && (
-            <Field label="Branch">
-              <select
-                aria-label="Staff branch"
-                value={targetBranch}
-                onChange={(e) => setTargetBranch(e.target.value)}
-                className="h-10 w-full rounded-md border bg-background px-3"
-              >
-                <option value="">Choose branch</option>
-                {branch.branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
+          {!branchId && branch.branches.length > 1 && (
+            <p className="rounded-xl bg-signal/15 p-3 text-sm">
+              Pick the branch in the header first. This screen then adds its administrator and
+              guards, and they see only that branch when they sign in.
+            </p>
+          )}
+          {branchId && branch.multi && (
+            <p className="rounded-xl bg-secondary p-3 text-sm text-muted-foreground">
+              This account is created for {branch.nameOf(branchId)}.
+            </p>
           )}
           <Button
             type="button"
             variant="outline"
-            disabled={!branchId && branch.branches.length !== 1}
+            disabled={!branchId}
             onClick={async () => {
               const selected =
                 branch.branches.find((b) => b.id === branchId) ??
@@ -258,21 +352,47 @@ export function GateStaff() {
               onChange={(e) => setForm((f) => ({ ...f, full_name: e.target.value }))}
             />
           </Field>
-          <Field
-            label="Email"
-            hint={
-              role === "admin"
-                ? "Their sign-in for this branch. They see everything at their branch, nothing at others."
-                : "Used as their sign-in. It doesn't need to be a real inbox."
-            }
-          >
-            <Input
-              type="email"
-              required
-              value={form.email}
-              onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-            />
-          </Field>
+          {domain ? (
+            <Field
+              label="Email"
+              hint={
+                role === "admin"
+                  ? `They sign in with @${domain}. They see everything at their branch, nothing at others.`
+                  : `Every sign-in at this school ends with @${domain}, so another school's guard can never share it.`
+              }
+            >
+              <div className="flex items-stretch">
+                <Input
+                  required
+                  value={form.email}
+                  onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                  placeholder={role === "admin" ? "branch-admin" : "guard2"}
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="rounded-r-none"
+                />
+                <span className="flex items-center rounded-r-md border border-l-0 border-input bg-muted px-3 text-sm text-muted-foreground">
+                  @{domain}
+                </span>
+              </div>
+            </Field>
+          ) : (
+            <Field
+              label="Email"
+              hint={
+                role === "admin"
+                  ? "Their sign-in for this branch. They see everything at their branch, nothing at others."
+                  : "Used as their sign-in. It doesn't need to be a real inbox."
+              }
+            >
+              <Input
+                type="email"
+                required
+                value={form.email}
+                onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+              />
+            </Field>
+          )}
           <Field
             label="Password"
             error={pwError || undefined}
@@ -302,7 +422,12 @@ export function GateStaff() {
               onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
             />
           </Field>
-          <Button type="submit" variant="signal" className="w-full" disabled={add.isPending}>
+          <Button
+            type="submit"
+            variant="signal"
+            className="w-full"
+            disabled={add.isPending || !branchId}
+          >
             {add.isPending && <Loader2 className="animate-spin" />} Create account
           </Button>
         </form>

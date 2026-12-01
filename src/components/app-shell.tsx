@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Link, Navigate, useNavigate } from "@tanstack/react-router";
+import { Link, Navigate, useNavigate, useRouter } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   BarChart3,
@@ -17,8 +17,11 @@ import {
   X,
 } from "lucide-react";
 
+import { useServerFn } from "@tanstack/react-start";
+
 import { supabase } from "@/integrations/supabase/client";
 import { accessOf, useMe } from "@/hooks/use-me";
+import { startOnboardingMonth } from "@/lib/referral.functions";
 import { termsFor } from "@/lib/org-terms";
 import { pagesFor, type AppPage } from "@/lib/access";
 import { Button } from "@/components/ui/button";
@@ -46,9 +49,28 @@ export function AppShell({
 }) {
   const { data: me, isLoading } = useMe();
   const navigate = useNavigate();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const terms = termsFor(me?.org?.type);
   const [menuOpen, setMenuOpen] = useState(false);
+  const startPromo = useServerFn(startOnboardingMonth);
+
+  // Every new school gets one free month, on any plan. It starts on the first
+  // visit after signing in, once per school, and the server remembers it so it
+  // is never given twice.
+  useEffect(() => {
+    if (!me?.isAdmin || !me.org) return;
+    const key = `goguard.onboarding.${me.org.id}`;
+    if (sessionStorage.getItem(key)) return;
+    void startPromo()
+      .then((result) => {
+        // Only remember it once the server answered, so a two-step sign-in that
+        // finishes later still gets the month.
+        sessionStorage.setItem(key, "1");
+        if (result.started) void queryClient.invalidateQueries({ queryKey: ["me"] });
+      })
+      .catch(() => {});
+  }, [me?.isAdmin, me?.org?.id, startPromo, queryClient]);
 
   // The menu is a side panel, so it never sits on top of the page content.
   useEffect(() => {
@@ -78,6 +100,28 @@ export function AppShell({
   const allowed = pagesFor(access);
   const visible = nav.filter((n) => allowed.includes(n.to));
   const branch = useBranch();
+  // Warm the menu pages in the background once the screen is up, so tapping
+  // any of them opens instantly instead of fetching its code on the tap.
+  const warmPages = visible.map((n) => n.to).join(",");
+  useEffect(() => {
+    const pages = warmPages.split(",").filter(Boolean) as AppPage[];
+    if (!pages.length) return;
+    const warm = () => {
+      for (const to of pages) void router.preloadRoute({ to }).catch(() => {});
+    };
+    const idle = (
+      window as Window & {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+        cancelIdleCallback?: (id: number) => void;
+      }
+    ).requestIdleCallback;
+    if (idle) {
+      const id = idle(warm, { timeout: 3000 });
+      return () => (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback?.(id);
+    }
+    const timer = setTimeout(warm, 800);
+    return () => clearTimeout(timer);
+  }, [warmPages, router]);
   const roleLabel = me?.isAdmin
     ? me.branchId
       ? "Branch administrator"
@@ -103,11 +147,19 @@ export function AppShell({
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4">
           <Brand to={simple ? "/gate-scanner" : "/dashboard"} />
           {me?.org && (
-            <div className="hidden min-w-0 border-l pl-4 leading-tight sm:block">
-              <p className="truncate text-sm font-medium">{me.org.name}</p>
-              <p className="text-xs text-muted-foreground">
-                {roleLabel}
-                {me.branchId && branch.multi && ` · ${branch.nameOf(me.branchId)}`}
+            <div className="hidden min-w-0 max-w-60 flex-col justify-center gap-0.5 border-l pl-4 leading-tight sm:flex">
+              <p className="truncate text-sm font-medium">
+                {!me.branchId && branch.branch && !branch.branch.is_main
+                  ? branch.branch.name
+                  : me.org.name}
+              </p>
+              <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                <span className="shrink-0 rounded-full bg-secondary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-secondary-foreground">
+                  {roleLabel}
+                </span>
+                {me.branchId && branch.multi && (
+                  <span className="truncate">{branch.nameOf(me.branchId)}</span>
+                )}
               </p>
             </div>
           )}
@@ -206,7 +258,11 @@ export function AppShell({
             </div>
             {me?.org && (
               <div className="border-b px-4 py-3 leading-tight">
-                <p className="truncate text-sm font-medium">{me.org.name}</p>
+                <p className="truncate text-sm font-medium">
+                  {!me.branchId && branch.branch && !branch.branch.is_main
+                    ? branch.branch.name
+                    : me.org.name}
+                </p>
                 <p className="truncate text-xs text-muted-foreground">
                   {roleLabel}
                   {me.branchId && branch.multi && ` · ${branch.nameOf(me.branchId)}`}

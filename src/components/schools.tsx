@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -7,8 +8,15 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { accessOf, useMe } from "@/hooks/use-me";
 import { setSelectedBranch, useBranch } from "@/hooks/use-branch";
-import { billingState, EXTRA_CAMPUS_NAIRA, formatNaira, PLANS } from "@/lib/billing";
+import {
+  billingState,
+  EXTRA_CAMPUS_NAIRA,
+  EXTRA_SCHOOL_BUSES,
+  formatNaira,
+  PLANS,
+} from "@/lib/billing";
 import { friendlyError } from "@/lib/form-errors";
+import { createBranch } from "@/lib/staff.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/auth-frame";
@@ -46,16 +54,11 @@ export function Schools() {
     },
   });
 
+  const addBranch = useServerFn(createBranch);
   const add = useMutation({
     mutationFn: async () => {
-      if (!me?.org || !name.trim()) throw new Error("Enter the branch name");
-      const { data, error } = await supabase
-        .from("branches")
-        .insert({ org_id: me.org.id, name: name.trim(), address: address.trim() || null })
-        .select("id")
-        .single();
-      if (error) throw new Error(friendlyError(error));
-      return data;
+      if (!name.trim()) throw new Error("Enter the branch name");
+      return addBranch({ data: { name: name.trim(), address: address.trim() } });
     },
     onSuccess: (data) => {
       setName("");
@@ -63,7 +66,7 @@ export function Schools() {
       client.invalidateQueries({ queryKey: ["me"] });
       client.invalidateQueries({ queryKey: ["schools"] });
       if (data) setSelectedBranch(data.id);
-      toast.success("Branch added. Now give it an administrator from Team.");
+      toast.success(`${data?.name ?? "Branch"} added. Now give it an administrator from Team.`);
     },
     onError: (e) => toast.error(friendlyError(e)),
   });
@@ -80,7 +83,10 @@ export function Schools() {
         </p>
         <ol className="mt-3 space-y-1 text-sm text-muted-foreground">
           <li>1. Add the branch here.</li>
-          <li>2. Give it an administrator in Team, so they see only that branch.</li>
+          <li>
+            2. Pick that branch in the header, then give it an administrator in Team, so they see
+            only that branch.
+          </li>
           <li>3. Add its buses in Fleet, each assigned to that branch.</li>
         </ol>
       </div>
@@ -124,8 +130,9 @@ export function Schools() {
             {add.isPending ? <Plus className="animate-pulse" /> : <Plus />} Add branch
           </Button>
           <p className="text-xs text-muted-foreground sm:col-span-2">
-            {PLANS.pro.label} covers your first branch. Each one after that is{" "}
-            {formatNaira(EXTRA_CAMPUS_NAIRA)} a month and brings two buses with it.
+            {PLANS.pro.label} covers your first two branches. Each one after that is{" "}
+            {formatNaira(EXTRA_CAMPUS_NAIRA)} a month for up to 100 pupils, with{" "}
+            {EXTRA_SCHOOL_BUSES} buses included.
           </p>
         </form>
       ) : (

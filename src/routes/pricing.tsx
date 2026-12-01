@@ -19,14 +19,24 @@ import {
 import { Brand } from "@/components/brand";
 import { PricingCalculator } from "@/components/pricing-calculator";
 import { Button } from "@/components/ui/button";
+import { accessOf, useMe } from "@/hooks/use-me";
+import { homeFor } from "@/lib/access";
 import { formatNaira } from "@/lib/billing";
 import { getPublishedPricing } from "@/lib/finance.functions";
-import { DEFAULT_PRICING, type PricingConfig, type PricingPlanId } from "@/lib/pricing-engine";
+import {
+  DEFAULT_PRICING,
+  entryPriceNaira,
+  freePupilSlotsFor,
+  pupilBandSentence,
+  pupilPriceNaira,
+  type PricingConfig,
+  type PricingPlanId,
+} from "@/lib/pricing-engine";
 
 const ENTRY_AMOUNTS: Record<PricingPlanId, number> = DEFAULT_PRICING.tiers[0]?.amounts ?? {
   basic: 8_500,
-  standard: 17_500,
-  pro: 17_500,
+  standard: 13_500,
+  pro: 8_500,
 };
 
 export const Route = createFileRoute("/pricing")({
@@ -131,6 +141,9 @@ const STANDARD_POINTS = [
 ];
 
 function Pricing() {
+  // A school that is already signed in gets its dashboard here instead of an
+  // invite to sign in or register again.
+  const { data: me } = useMe();
   const fetchPricing = useServerFn(getPublishedPricing);
   const { data } = useQuery({
     queryKey: ["published-pricing"],
@@ -150,12 +163,20 @@ function Pricing() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button asChild variant="ghost" size="sm">
-            <Link to="/auth">Sign in</Link>
-          </Button>
-          <Button asChild size="sm">
-            <Link to="/signup">Register</Link>
-          </Button>
+          {me ? (
+            <Button asChild size="sm">
+              <a href={homeFor(accessOf(me))}>Open dashboard</a>
+            </Button>
+          ) : (
+            <>
+              <Button asChild variant="ghost" size="sm">
+                <Link to="/auth">Sign in</Link>
+              </Button>
+              <Button asChild size="sm">
+                <Link to="/signup">Register</Link>
+              </Button>
+            </>
+          )}
         </div>
       </header>
 
@@ -202,7 +223,11 @@ function Pricing() {
               ))}
             </div>
           </div>
-          <PriceBands config={config} plan="basic" note="One school, no school buses." />
+          <PriceBands
+            config={config}
+            plan="basic"
+            note="One school, no school buses. Buses and extra schools are added separately."
+          />
         </section>
 
         {/* D. Standard */}
@@ -274,18 +299,35 @@ function Pricing() {
               <p className="font-semibold">How the Pro price works</p>
               <ul className="mt-2 space-y-1 text-ink-muted">
                 <li>
-                  Main school: the Standard price for its pupil band, from{" "}
-                  {formatNaira(config.tiers[0]?.amounts.standard ?? 0)} a month.
+                  Main school: {formatNaira(pupilPriceNaira(config, "pro", 100))} a month for its
+                  first 100 pupils, with three buses.
                 </li>
                 <li>
-                  Each additional school: {formatNaira(config.extraSchoolNaira)} a month, with{" "}
-                  {config.extraSchoolBuses} buses included.
+                  Second school: {formatNaira(config.extraSchoolNaira)} a month for its first 100
+                  pupils, with {config.extraSchoolBuses} buses.
                 </li>
-                <li>Each bus above the allowance: {formatNaira(config.extraBusNaira)} a month.</li>
                 <li>
-                  Two schools on the smallest band start at{" "}
-                  {formatNaira((config.tiers[0]?.amounts.pro ?? 0) + config.extraSchoolNaira)} a
-                  month.
+                  A third school or more: {formatNaira(config.extraBranchNaira)} a month for its
+                  first 100 pupils, with {config.extraBranchBuses} buses, one of them paid for.
+                </li>
+                <li>Above a school's first 100 pupils: {pupilBandSentence(config)}.</li>
+                <li>
+                  Bigger schools get free pupil slots: 10 above 200 pupils, 15 above 500 and 20
+                  above 750, so those pupils cost nothing.
+                </li>
+                <li>
+                  Two schools of 100 pupils each with seven buses start at{" "}
+                  {formatNaira(config.minimumMonthlyNaira.pro ?? 0)} a month: five buses come with
+                  the two schools and two are paid for.
+                </li>
+                <li>
+                  No buses? Pro No-Bus is {formatNaira(entryPriceNaira(config, "pro"))} for each
+                  school's first 100 pupils, so two schools are{" "}
+                  {formatNaira(entryPriceNaira(config, "pro") * 2)} a month, with no fleet tools and
+                  no bus charge.
+                </li>
+                <li>
+                  Each bus above the included ones: {formatNaira(config.extraBusNaira)} a month.
                 </li>
               </ul>
             </div>
@@ -293,8 +335,8 @@ function Pricing() {
           <PriceBands
             config={config}
             plan="pro"
-            note="Priced per additional school, on the same pupil bands as the main school."
-            heading="Pro pupil bands (main school)"
+            note="Main school pupil price, before extra schools and buses."
+            heading="Pro pupil price (main school)"
           />
         </section>
 
@@ -316,9 +358,19 @@ function Pricing() {
             {[
               "Subscription is based on your active enrolled pupil capacity, not logins or parent accounts.",
               `Standard includes ${config.includedBuses.standard} buses. Each additional active bus has a separate monthly charge.`,
-              `Multi-school operators pay the main school price plus ${formatNaira(
+              `A second school on Pro is ${formatNaira(
                 config.extraSchoolNaira,
-              )} for each additional school.`,
+              )} a month for its first 100 pupils with ${config.extraSchoolBuses} buses, and a third or further school is ${formatNaira(
+                config.extraBranchNaira,
+              )} with ${config.extraBranchBuses} buses.`,
+              `Schools that run no buses buy Pro No-Bus at ${formatNaira(
+                entryPriceNaira(config, "pro"),
+              )} for each school's first 100 pupils, with no fleet tools and no bus charge.`,
+              `Billing starts at 100 pupils per school, so a school with fewer pays the 100-pupil price.`,
+              `Above 100 pupils every school pays by band: ${pupilBandSentence(
+                config,
+              )}. Each rate covers only the pupils inside its band, so the bill never falls when a school grows.`,
+              "Bigger schools get free pupil slots: 10 above 200 pupils, 15 above 500 and 20 above 750.",
               "Monthly and termly payment options are available where enabled.",
               "Any applicable extra charge is shown in your price breakdown before checkout.",
               "A retired bus is not billed, and a withdrawn or graduated pupil is not counted.",
@@ -345,9 +397,11 @@ function Pricing() {
             walk you through the pupil import.
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
-            <Button asChild variant="signal" size="lg">
-              <Link to="/signup">Register your school</Link>
-            </Button>
+            {!me && (
+              <Button asChild variant="signal" size="lg">
+                <Link to="/signup">Register your school</Link>
+              </Button>
+            )}
             <Button
               asChild
               variant="outline"
@@ -362,6 +416,9 @@ function Pricing() {
     </div>
   );
 }
+
+/** Sample sizes across the free-slot steps, used by the growth table. */
+const GROWTH_PUPILS = [100, 250, 500, 750, 1_000];
 
 function PriceBands({
   config,
@@ -381,7 +438,7 @@ function PriceBands({
         <p className="text-sm text-muted-foreground">{note}</p>
       </div>
       <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[420px] text-sm">
+        <table className="w-full min-w-[520px] text-sm">
           <thead>
             <tr className="border-b text-left text-muted-foreground">
               <th scope="col" className="py-2 pr-4 font-medium">
@@ -390,22 +447,40 @@ function PriceBands({
               <th scope="col" className="py-2 pr-4 font-medium">
                 Monthly price
               </th>
+              <th scope="col" className="py-2 pr-4 font-medium">
+                Free pupil slots
+              </th>
             </tr>
           </thead>
           <tbody>
-            {config.tiers.map((tier) => (
-              <tr key={tier.id} className="border-b last:border-0">
-                <td className="py-2.5 pr-4">{tier.label}</td>
-                <td className="py-2.5 pr-4 font-semibold">{formatNaira(tier.amounts[plan])}</td>
-              </tr>
-            ))}
+            {GROWTH_PUPILS.map((count) => {
+              const slots = freePupilSlotsFor(config, count);
+              return (
+                <tr key={count} className="border-b last:border-0">
+                  <td className="py-2.5 pr-4">{count.toLocaleString("en-NG")} pupils</td>
+                  <td className="py-2.5 pr-4 font-semibold">
+                    {formatNaira(pupilPriceNaira(config, plan, count))}
+                  </td>
+                  <td className="py-2.5 pr-4 text-muted-foreground">
+                    {slots > 0 ? `${slots} free pupils` : "None yet"}
+                  </td>
+                </tr>
+              );
+            })}
             <tr>
               <td className="py-2.5 pr-4">Above 1,000 pupils</td>
-              <td className="py-2.5 pr-4 text-muted-foreground">Tailored quote, agreed with you</td>
+              <td className="py-2.5 pr-4 text-muted-foreground" colSpan={2}>
+                Tailored quote, agreed with you
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
+      <p className="mt-3 text-xs text-muted-foreground">
+        Billing starts at 100 pupils, so a smaller school pays the 100-pupil price. Above that,
+        every pupil is charged by band: {pupilBandSentence(config)}. Each rate covers only the
+        pupils inside its band, and extra buses and extra schools are added separately.
+      </p>
     </div>
   );
 }

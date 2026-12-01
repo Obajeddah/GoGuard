@@ -14,9 +14,12 @@ export const startCheckout = createServerFn({ method: "POST" })
       .object({
         plan: z.enum(["basic", "standard", "pro"]),
         cycle: z.enum(["monthly", "termly"]).optional(),
-        // The growth calculator can pay for the next band up before those pupils
-        // are registered. It can never price below the school's real count.
+        // The growth calculator can pay for more pupils before they are
+        // registered. It can never price below the school's real count.
         pupils: z.number().int().min(1).max(2_000).optional(),
+        // Pro can be bought without school buses: 8,500 for each school's first
+        // 100 pupils, no fleet tools.
+        noBuses: z.boolean().optional(),
       })
       .parse(input),
   )
@@ -46,14 +49,25 @@ export const startCheckout = createServerFn({ method: "POST" })
     // decide the price band, then each school and active bus past the allowance
     // is added. Every number is worked out on the server from the live price
     // table, never from anything the browser sends.
-    const { financeDb, loadPricingConfig, countOrgFleet } = await import("@/lib/pricing.server");
+    const { financeDb, loadPricingConfig, countOrgFleet, countBranchPupils } = await import(
+      "@/lib/pricing.server"
+    );
     const db = financeDb();
-    const [fleet, config] = await Promise.all([countOrgFleet(db, orgId), loadPricingConfig(db)]);
+    const [fleet, config, byBranch] = await Promise.all([
+      countOrgFleet(db, orgId),
+      loadPricingConfig(db),
+      countBranchPupils(db, orgId),
+    ]);
     const campuses = fleet.branches;
     const buses = fleet.busesActive;
-    // Paying for a bigger band is allowed; paying for fewer pupils than the
+    // Paying for more pupils is allowed; paying for fewer pupils than the
     // school already has is not.
     const pupils = Math.max(1, fleet.pupilsActive, data.pupils ?? 0);
+    // Every school is priced on its own pupils, and the extra schools' bands
+    // add up in the plan's pupil capacity, so a school can only register what
+    // it has paid for.
+    const branchPupilTotal = byBranch.extras.reduce((sum, count) => sum + count, 0);
+    const mainPupils = Math.max(byBranch.main, pupils - branchPupilTotal, 1);
     const plan = PLANS[data.plan];
     if (!planFits(data.plan, { campuses, buses })) {
       if (plan.maxCampuses !== null && campuses > plan.maxCampuses)
@@ -64,16 +78,24 @@ export const startCheckout = createServerFn({ method: "POST" })
         error: `${plan.label} doesn't include school buses and your school has ${buses}. Choose Standard or Pro to keep the buses running.`,
       };
     }
+    const noBuses = data.plan === "pro" && data.noBuses === true;
+    if (noBuses && buses > 0)
+      return {
+        error: `Pro without buses doesn't cover the ${buses} ${buses === 1 ? "bus" : "buses"} your school runs. Choose Pro with buses, or retire them first.`,
+      };
     const priced = quoteSubscription(config, {
       plan: data.plan,
       pupils,
+      mainPupils,
+      branchPupils: byBranch.extras,
       schools: campuses,
       buses,
+      noBuses,
       cycle: data.cycle ?? "monthly",
     });
     if (priced.needsCustomQuote)
       return {
-        error: `You are pricing ${pupils} pupils, above our published bands. Please contact us for a tailored price.`,
+        error: `You are pricing ${pupils} pupils, above our published 1,000. Please contact us for a tailored price.`,
       };
     const amount = priced.totalNaira * 100;
     if (amount <= 0) return { error: "That plan could not be priced. Please try again." };
@@ -135,8 +157,11 @@ export const startCheckout = createServerFn({ method: "POST" })
               termly_naira: quoteSubscription(config, {
                 plan: data.plan,
                 pupils,
+                mainPupils,
+                branchPupils: byBranch.extras,
                 schools: campuses,
                 buses,
+                noBuses,
                 cycle: "termly",
               }).totalNaira,
               status: "active",
@@ -166,6 +191,7 @@ export const startCheckout = createServerFn({ method: "POST" })
             pupils: priced.pupils,
             cycle: priced.cycle,
             billing_months: priced.billingMonths,
+            no_buses: priced.noBuses,
           },
         }),
       });

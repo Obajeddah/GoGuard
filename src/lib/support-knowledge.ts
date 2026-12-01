@@ -20,7 +20,7 @@ export const SUPPORT_PERSONA = [
 
 /** The app as it actually works, screen by screen. */
 export const SUPPORT_PRODUCT_MAP = `
-GOOGUARD — HOW THE APP WORKS
+GOOGUARD: HOW THE APP WORKS
 
 Main menu: Dashboard, Pupils, Gate scanner, Attendance, Fleet, Reports, Settings. GoGuard staff also see Finance.
 
@@ -47,8 +47,8 @@ FLEET (BUSES)
 - "Add bus" needs a bus number, plate number and the school it belongs to. Each bus shows its pupils and its crew.
 - Assign pupils to a bus in Fleet; a pupil on a bus is automatically marked as using the bus.
 - Crew use the Bus app: start the trip, board pupils and drop them off. Boarding and drop-off each email the parent. "Bus is here" and the late pick-up warning are push notifications, not emails.
-- Parents get a tracking page per child that shows the last-seen area name only — no map and no coordinates.
-- Buses per plan: Basic has no buses. Standard includes 3 buses for the main school plus 2 for each extra school. Pro adds branches, branch administrators and the buses its plan allows. The database also caps total buses per plan, so the plan is the real limit.
+- Parents get a tracking page per child that shows the last-seen area name only, with no map and no coordinates.
+- Buses per plan: Basic has no buses. Standard includes 3 buses on its one school. Pro includes 3 at the main school and 2 at every extra school, so two schools start with 5; each bus beyond that is charged at the per-bus price. The database also caps total buses per plan, so the plan is the real limit.
 - When every bus the plan allows is in use, "Add bus" locks. Head office can then buy extra buses right there in Fleet: pick 1–5, pay per bus, and the allowance opens as soon as the payment is confirmed. Bought buses are recorded on the school's plan, so they count everywhere (Fleet, usage and the database ceiling). A bought bus is a one-off payment, separate from the monthly plan.
 
 SCHOOLS AND BRANCHES
@@ -62,7 +62,7 @@ TEAM AND SECURITY
 
 BILLING AND USAGE
 - Settings → Billing: current plan, price, monthly or termly billing, pupil capacity band, schools and buses, upgrading or downgrading, and buying extra schools.
-- Settings → Usage & payments: the plan's dates, three limit bars (pupils, schools, buses including bought ones), a growth calculator that starts at the school's registered pupils and shows the price of a bigger band, and the last payments with amounts and status. Plan cards are not shown there: changing plan is done with the calculator on the pricing page.
+- Settings → Usage & payments: the plan's dates, three limit bars (pupils, schools, buses including bought ones), a growth calculator that starts at the school's registered pupils and shows what a bigger school costs, and the last payments with amounts and status. Plan cards are not shown there: changing plan is done with the calculator on the pricing page.
 - Prices depend on pupil numbers, schools and buses, so always point to Settings → Billing for the exact figure instead of quoting a price.
 - A lapsed plan keeps gate scanning and existing records working during the grace period; parent emails, buses and extra schools pause.
 

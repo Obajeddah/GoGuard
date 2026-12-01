@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import type { EmailOtpType } from "@supabase/supabase-js";
+import { z } from "zod";
 
 import { supabase } from "@/integrations/supabase/client";
 import { accessOf, meQueryOptions } from "@/hooks/use-me";
@@ -12,9 +14,15 @@ import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { AuthFrame, Field } from "@/components/auth-frame";
 import { saveRememberChoice } from "@/lib/remember-me";
+import { emailHasAccount } from "@/lib/password-reset.functions";
 import { friendlyError } from "@/lib/form-errors";
 
 export const Route = createFileRoute("/auth")({
+  // A school that started from the pricing calculator comes back to it after
+  // signing in or verifying its email, so the payment lands on its own account.
+  validateSearch: z.object({
+    redirect: z.string().optional().catch(undefined),
+  }),
   head: () => ({
     meta: [
       { title: "Sign in · GoGuard" },
@@ -48,6 +56,18 @@ function readConfirmLink(): { tokenHash: string; type: string } | null {
 function AuthPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { redirect } = Route.useSearch();
+  const safeRedirect =
+    redirect && redirect.startsWith("/") && !redirect.startsWith("//") ? redirect : null;
+  // A signup from the pricing prompt stores where to return to, because the
+  // verification email is often opened in another tab.
+  const storedRedirect = () => {
+    if (typeof window === "undefined") return null;
+    const stored = window.localStorage.getItem("goguard:after-auth");
+    if (stored) window.localStorage.removeItem("goguard:after-auth");
+    return stored && stored.startsWith("/") && !stored.startsWith("//") ? stored : null;
+  };
+  const checkAccount = useServerFn(emailHasAccount);
   const [confirmLink] = useState(readConfirmLink);
   const [confirming, setConfirming] = useState(() => readConfirmLink() !== null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
@@ -86,13 +106,15 @@ function AuthPage() {
       const me = await queryClient.fetchQuery({ ...meQueryOptions, staleTime: 0 });
       if (cancelled) return;
       setConfirming(false);
-      navigate({ to: homeFor(accessOf(me)) });
+      const target = safeRedirect ?? storedRedirect();
+      if (target) window.location.assign(target);
+      else navigate({ to: homeFor(accessOf(me)) });
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [confirmLink, navigate, queryClient]);
+  }, [confirmLink, navigate, queryClient, safeRedirect]);
 
   async function onSignIn(e: React.FormEvent) {
     e.preventDefault();
@@ -111,12 +133,28 @@ function AuthPage() {
     saveRememberChoice(remember);
     const me = await queryClient.fetchQuery({ ...meQueryOptions, staleTime: 0 });
     setBusy(false);
-    navigate({ to: homeFor(accessOf(me)) });
+    const target = safeRedirect ?? storedRedirect();
+    if (target) window.location.assign(target);
+    else navigate({ to: homeFor(accessOf(me)) });
   }
 
   async function onForgot(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
+    setNotice(null);
+    // Ask for a reset email only when an account exists for this address, so an
+    // email is never sent to an address that never registered. If the check
+    // itself cannot run, the sign-in service still refuses unknown addresses.
+    try {
+      const { known } = await checkAccount({ data: { email: email.trim() } });
+      if (known === false) {
+        setBusy(false);
+        setNotice("If an account exists for that email, we've sent a reset link.");
+        return;
+      }
+    } catch {
+      // Fall through to the sign-in service, which ignores unknown addresses.
+    }
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
       redirectTo: `${window.location.origin}/reset-password`,
     });
@@ -194,7 +232,11 @@ function AuthPage() {
             >
               Forgot password?
             </button>
-            <Link to="/signup" className="font-medium text-primary">
+            <Link
+              to="/signup"
+              search={safeRedirect ? { redirect: safeRedirect } : {}}
+              className="font-medium text-primary"
+            >
               Register your school
             </Link>
           </div>

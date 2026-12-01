@@ -124,6 +124,50 @@ export async function countOrgFleet(db: FinanceDb, orgId: string): Promise<OrgFl
   };
 }
 
+export interface BranchPupilCounts {
+  /** Active pupils at the headquarters (main) branch. */
+  main: number;
+  /** Active pupils at each branch after the main one, in branch order. */
+  extras: number[];
+}
+
+/**
+ * Active pupils per branch. Each branch of a Pro school is priced on its own
+ * pupils, and the plan's pupil capacity is the sum of those bands.
+ */
+export async function countBranchPupils(
+  db: FinanceDb,
+  orgId: string,
+): Promise<BranchPupilCounts> {
+  try {
+    const [{ data: branches }, members] = await Promise.all([
+      db.from("branches").select("id,is_main").eq("org_id", orgId),
+      db.from("members").select("branch_id,pupil_status").eq("org_id", orgId),
+    ]);
+    const list = (branches ?? []) as { id: string; is_main: boolean }[];
+    const rows = (members.data ?? []) as {
+      branch_id: string | null;
+      pupil_status?: string | null;
+    }[];
+    // A missing pupil_status column counts every enrolment, as countOrgFleet does.
+    const active = members.error
+      ? rows
+      : rows.filter((row) => (row.pupil_status ?? "active") === "active");
+    const countFor = (id: string | null) =>
+      active.filter((row) => row.branch_id === id).length;
+    const mainBranch = list.find((branch) => branch.is_main) ?? list[0] ?? null;
+    const unassigned = active.filter((row) => !row.branch_id).length;
+    return {
+      main: (mainBranch ? countFor(mainBranch.id) : 0) + unassigned,
+      extras: list
+        .filter((branch) => branch.id !== mainBranch?.id)
+        .map((branch) => countFor(branch.id)),
+    };
+  } catch {
+    return { main: 0, extras: [] };
+  }
+}
+
 export interface OrgSubscriptionRow {
   org_id: string;
   plan: string;

@@ -1,24 +1,28 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2, MailCheck } from "lucide-react";
 import { z } from "zod";
 
 import { supabase } from "@/integrations/supabase/client";
+import { claimReferral } from "@/lib/referral.functions";
 import { checkOrgEmail, getSignupConfig } from "@/lib/signup.functions";
-import { signupMetadata, signupPlan } from "@/lib/signup-rules";
+import { signupMetadata } from "@/lib/signup-rules";
 import { SignupCaptcha } from "@/components/signup-captcha";
 import { orgEmailPolicyError } from "@/lib/email-domain";
 import { friendlyError, passwordProblem } from "@/lib/form-errors";
 import { termsFor, type OrgType } from "@/lib/org-terms";
-import { PLANS, PLAN_IDS, formatNaira, quote, type PlanId } from "@/lib/billing";
+
 import { AuthFrame, Field } from "@/components/auth-frame";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 export const Route = createFileRoute("/signup")({
-  validateSearch: z.object({ plan: z.string().optional().catch(undefined) }),
+  validateSearch: z.object({
+    ref: z.string().optional().catch(undefined),
+    redirect: z.string().optional().catch(undefined),
+  }),
   head: () => ({
     meta: [
       { title: "Register your school · GoGuard" },
@@ -48,10 +52,12 @@ const TYPE: OrgType = "school";
 
 function SignupPage() {
   const check = useServerFn(checkOrgEmail);
+  const claimReferralFn = useServerFn(claimReferral);
   const config = useQuery({ queryKey: ["signup-config"], queryFn: () => getSignupConfig() });
-  const { plan: planParam } = Route.useSearch();
-  const navigate = useNavigate({ from: Route.fullPath });
-  const [plan, setPlan] = useState<PlanId>(() => signupPlan(planParam));
+  const { ref: refParam, redirect } = Route.useSearch();
+  const safeRedirect =
+    redirect && redirect.startsWith("/") && !redirect.startsWith("//") ? redirect : null;
+  const [referralCode, setReferralCode] = useState(() => (refParam ?? "").toUpperCase());
   const [captchaToken, setCaptchaToken] = useState("");
   const [captchaVersion, setCaptchaVersion] = useState(0);
   const type = TYPE;
@@ -83,16 +89,22 @@ function SignupPage() {
 
     setBusy(true);
     try {
-      const res = await check({ data: { email: parsed.data.email, type, plan, captchaToken } });
+      const res = await check({ data: { email: parsed.data.email, type, captchaToken } });
       if (!res.ok) {
         setErrors({ email: res.error });
         return;
       }
+      // A school that came from the pricing prompt returns to it after its
+      // email is verified: kept in storage for this tab, and carried on the
+      // verification link for any tab or device.
+      if (safeRedirect) window.localStorage.setItem("goguard:after-auth", safeRedirect);
+      const authLink = new URL("/auth", window.location.origin);
+      if (safeRedirect) authLink.searchParams.set("redirect", safeRedirect);
       const { error } = await supabase.auth.signUp({
         email: parsed.data.email,
         password: parsed.data.password,
         options: {
-          emailRedirectTo: `${window.location.origin}/auth`,
+          emailRedirectTo: authLink.toString(),
           data: {
             signup_kind: "org_admin",
             org_name: parsed.data.orgName,
@@ -101,7 +113,9 @@ function SignupPage() {
             // The emergency line is added after sign-in, from Settings, where
             // it is encrypted. Sending it here would write it in plain text
             // through the signup trigger.
-            ...signupMetadata(res.ticket, plan),
+            // No plan is chosen at signup any more: every school starts with its
+            // free month and picks a plan when it pays.
+            ...signupMetadata(res.ticket, "basic"),
           },
         },
       });
@@ -109,6 +123,12 @@ function SignupPage() {
         setErrors({ form: friendlyError(error) });
         return;
       }
+      // Points go to the school that shared the code. A wrong code is ignored:
+      // it must never stand between a school and its registration.
+      if (referralCode.trim())
+        void claimReferralFn({
+          data: { code: referralCode.trim().toUpperCase(), email: parsed.data.email },
+        }).catch(() => {});
       setSentTo(parsed.data.email);
     } catch (err) {
       console.error("[signup] Error:", err);
@@ -133,6 +153,14 @@ function SignupPage() {
             <span className="font-medium text-foreground">{sentTo}</span>. Open it to activate your
             account, then sign in.
           </p>
+          <p className="mt-3 rounded-xl bg-signal/15 p-3 text-sm">
+            You have one month free. Nothing to pay now. When you are ready, pay from Settings or
+            from the{" "}
+            <Link to="/pricing" hash="calculator" className="font-medium underline">
+              price calculator
+            </Link>
+            .
+          </p>
           <Button asChild variant="outline" className="mt-6">
             <Link to="/auth">Go to sign in</Link>
           </Button>
@@ -148,37 +176,16 @@ function SignupPage() {
         Verify your official school email to get started.
       </p>
 
+      <p className="mt-4 rounded-xl bg-signal/15 p-3 text-sm">
+        <span className="font-semibold">One month free, no payment now.</span> No plan to choose
+        here. When you are ready to pay, do it from Settings or with the{" "}
+        <Link to="/pricing" hash="calculator" className="font-medium underline">
+          price calculator
+        </Link>
+        .
+      </p>
+
       <form onSubmit={onSubmit} className="mt-6 space-y-5" noValidate>
-        <Field label="Plan">
-          <select
-            aria-label="Plan"
-            value={plan}
-            onChange={(e) => {
-              const next = signupPlan(e.target.value);
-              setPlan(next);
-              void navigate({ search: { plan: next }, replace: true });
-            }}
-            className="h-10 w-full rounded-md border bg-background px-3 text-sm"
-          >
-            {PLAN_IDS.map((id) => (
-              <option key={id} value={id}>
-                {PLANS[id].label} · {formatNaira(quote(id).totalNaira)}/month
-                {id === "pro" ? " for 2 branches" : ""}
-              </option>
-            ))}
-          </select>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {plan === "pro"
-              ? "Your first month is free after you pay, and billing starts the month after. Pay from Settings right after signing in."
-              : "Payment activates this plan."}
-          </p>
-          {plan === "pro" && (
-            <p className="mt-1 text-sm text-muted-foreground">
-              Pro is for two branches or more. Staying on one branch with school buses? Choose
-              Standard, and move up to Pro from Settings whenever you open a second branch.
-            </p>
-          )}
-        </Field>
         <div className="space-y-4">
           <Field label="School name" error={errors["orgName"]}>
             <Input
@@ -213,6 +220,14 @@ function SignupPage() {
               autoComplete="new-password"
             />
           </Field>
+          <Field label="Referral code (optional)">
+            <Input
+              value={referralCode}
+              onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
+              maxLength={12}
+              placeholder="From the school that invited you"
+            />
+          </Field>
         </div>
 
         {config.data?.turnstileSiteKey ? (
@@ -242,7 +257,11 @@ function SignupPage() {
         </Button>
         <p className="text-center text-sm text-muted-foreground">
           Already registered?{" "}
-          <Link to="/auth" className="font-medium text-primary underline-offset-4 hover:underline">
+          <Link
+            to="/auth"
+            search={safeRedirect ? { redirect: safeRedirect } : {}}
+            className="font-medium text-primary underline-offset-4 hover:underline"
+          >
             Sign in
           </Link>
         </p>

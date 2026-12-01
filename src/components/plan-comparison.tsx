@@ -1,5 +1,6 @@
 import { Check, Minus } from "lucide-react";
 import {
+  EXTRA_BRANCH_NAIRA,
   EXTRA_BUS_NAIRA,
   EXTRA_CAMPUS_NAIRA,
   formatNaira,
@@ -14,6 +15,8 @@ const price = (plan: (typeof PLAN_IDS)[number]) => formatNaira(quote(plan).total
 
 /** Pro starts at two schools, and so does its smallest bill. */
 const PRO_FROM = quote("pro");
+/** The same two schools bought without buses, 8,500 each. */
+const PRO_NO_BUS_FROM = quote("pro", { campuses: 2, noBuses: true });
 
 const ROWS: { group: string; rows: { label: string; values: [Value, Value, Value] }[] }[] = [
   {
@@ -24,15 +27,17 @@ const ROWS: { group: string; rows: { label: string; values: [Value, Value, Value
         values: [
           `${price("basic")} from`,
           `${price("standard")} from`,
-          `${formatNaira(PRO_FROM.totalNaira)} for 2 schools from`,
+          `${formatNaira(PRO_FROM.totalNaira)} from, for 2 schools with 7 buses, or ${formatNaira(
+            PRO_NO_BUS_FROM.totalNaira,
+          )} without buses`,
         ],
       },
       {
         label: "Pupils",
         values: [
-          "Priced in bands from 1–100 up to 751–1,000",
-          "Priced in bands from 1–100 up to 751–1,000",
-          "Each school priced in its own band",
+          "100 minimum, then ₦80 a pupil, falling to ₦60 at 1,000",
+          "100 minimum, then ₦80 a pupil, falling to ₦60 at 1,000",
+          "Each school priced on its own pupils",
         ],
       },
       {
@@ -40,11 +45,23 @@ const ROWS: { group: string; rows: { label: string; values: [Value, Value, Value
         values: ["1", "1", "2 or more"],
       },
       {
-        label: "School buses included",
+        label: "School buses",
         values: [
-          "0",
-          `${PLANS.standard.mainBuses}`,
-          `${PRO_FROM.includedBuses} at 2 branches, 2 more with each branch`,
+          "Not included",
+          `${PLANS.standard.mainBuses} included`,
+          `${PLANS.pro.mainBuses + PLANS.pro.campusBuses} come with 2 schools, 2 more are paid inside the base, then ${formatNaira(
+            EXTRA_BUS_NAIRA,
+          )}/month each. None on Pro No-Bus`,
+        ],
+      },
+      {
+        label: "Pro without buses (Pro No-Bus)",
+        values: [
+          "Not available",
+          "Not available",
+          `${formatNaira(PRO_NO_BUS_FROM.totalNaira)}/month for 2 schools, ${formatNaira(
+            PLANS.pro.amountNaira,
+          )} for each school's first 100 pupils, no fleet tools`,
         ],
       },
       {
@@ -52,7 +69,9 @@ const ROWS: { group: string; rows: { label: string; values: [Value, Value, Value
         values: [
           "Not available",
           "Not available",
-          `${formatNaira(EXTRA_CAMPUS_NAIRA)}/month each, from your second school`,
+          `${formatNaira(EXTRA_CAMPUS_NAIRA)}/month for the second, then ${formatNaira(
+            EXTRA_BRANCH_NAIRA,
+          )}/month each with 3 buses`,
         ],
       },
       {
@@ -65,7 +84,11 @@ const ROWS: { group: string; rows: { label: string; values: [Value, Value, Value
       },
       {
         label: "Free month",
-        values: [false, false, "One month free after your first payment"],
+        values: [
+          "One month free when you register",
+          "One month free when you register",
+          "One month free when you register",
+        ],
       },
     ],
   },

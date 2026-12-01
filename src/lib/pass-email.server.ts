@@ -65,6 +65,7 @@ export async function sendPassEmailsForMember(input: {
           !!registeredParentEmail && g.email.trim().toLowerCase() === registeredParentEmail;
         await sendEmail({
           to: g.email.trim().toLowerCase(),
+          fromName: orgName,
           ...passEmail({
             recipientName: g.name,
             relationship: g.relationship,
@@ -93,6 +94,7 @@ export async function sendPassEmailsForMember(input: {
       try {
         await sendEmail({
           to: parentEmail,
+          fromName: orgName,
           ...parentRegistrationEmail({
             parentName: member.parent_or_owner_name,
             memberName: member.full_name,

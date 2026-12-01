@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Clock, Loader2, XCircle } from "lucide-react";
@@ -30,6 +30,7 @@ function PaymentResult() {
   const { reference } = Route.useSearch();
   const confirm = useServerFn(confirmPayment);
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   // `gp_` is a plan payment, `gb_` is extra buses bought from the Fleet screen.
   const valid = !!reference && /^(gp|gb)_[a-f0-9]{32}$/.test(reference);
 
@@ -44,10 +45,14 @@ function PaymentResult() {
 
   useEffect(() => {
     if (status !== "paid") return;
-    void queryClient.invalidateQueries({ queryKey: ["me"] });
-    // Bought buses are added on payment, so the Fleet screen is refreshed too.
-    void queryClient.invalidateQueries({ queryKey: ["fleet"] });
-  }, [status, queryClient]);
+    // Everything a payment can change is refreshed together: the plan, buses,
+    // branches and pupil allowance all reset to what was just paid for, so the
+    // school sees the new figures without signing out and back in.
+    void queryClient.invalidateQueries();
+    // Then open the school's own page with the new features already on.
+    const timer = setTimeout(() => navigate({ to: "/dashboard", replace: true }), 2500);
+    return () => clearTimeout(timer);
+  }, [status, queryClient, navigate]);
 
   const view =
     status === "paid"

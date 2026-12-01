@@ -568,6 +568,7 @@ export async function sendGateEmailNow(logId: string, siteUrl: string) {
     const pending = await deliveredTo("gate_logs", log.id);
     const messages = recipients.map((recipient) => ({
       to: recipient.email,
+      fromName: org.name,
       ...gateEmail({
         action: log.action_type === "check_in" ? "check_in" : "check_out",
         memberName: log.member_name || member?.full_name || "your child",
@@ -654,6 +655,7 @@ export const sendInstantRideEmail = createServerFn({ method: "POST" })
 
     const messages = recipients.map((recipient) => ({
       to: recipient.email,
+      fromName: org.name,
       subject: content.subject,
       text: [content.message, ...content.links.map((l) => `${l.label}: ${l.href}`)].join("\n\n"),
       html: rideEmailHtml(content, { orgName: org.name, siteUrl: data.siteUrl }),

@@ -10,11 +10,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { useMe } from "@/hooks/use-me";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Referral } from "@/components/referral";
 import { cn } from "@/lib/utils";
 import { billingState, formatNaira, normalisePlan, PLANS } from "@/lib/billing";
 import { getMySubscription, getPublishedPricing, type MySubscription } from "@/lib/finance.functions";
 import { startCheckout } from "@/lib/payment.functions";
-import { DEFAULT_PRICING, quoteSubscription } from "@/lib/pricing-engine";
+import { DEFAULT_PRICING, pupilBandSentence, quoteSubscription } from "@/lib/pricing-engine";
 
 interface PaymentRow {
   id: string;
@@ -112,7 +113,7 @@ export function UsageAndPayments() {
       : state.status === "active"
         ? `${plan.label}, paid until ${format(new Date(org.paid_until!), "d MMMM yyyy")}.`
         : state.status === "trial"
-          ? `${plan.label} during your free month, until ${format(new Date(org.trial_ends_at), "d MMMM yyyy")} (${state.daysLeft} ${state.daysLeft === 1 ? "day" : "days"} left).`
+          ? `Your free month runs until ${format(new Date(org.trial_ends_at), "d MMMM yyyy")} (${state.daysLeft} ${state.daysLeft === 1 ? "day" : "days"} left). Pay any time to choose a plan and keep everything.`
           : "Your plan isn't running. The gate keeps scanning; parent emails, buses and extra schools are paused.";
 
   const describe = (row: PaymentRow) => {
@@ -134,6 +135,8 @@ export function UsageAndPayments() {
         </p>
       </div>
 
+      <Referral compact />
+
       <div className="rounded-3xl border bg-card p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -144,6 +147,13 @@ export function UsageAndPayments() {
                 {data.extraBuses} bought {data.extraBuses === 1 ? "bus" : "buses"} are part of your
                 allowance.
               </p>
+            )}
+            {state.status !== "active" && !state.comped && (
+              <Button asChild variant="signal" size="sm" className="mt-2">
+                <Link to="/pricing" hash="calculator">
+                  Choose a plan and pay
+                </Link>
+              </Button>
             )}
           </div>
           <div className="flex flex-wrap gap-2">
@@ -171,7 +181,7 @@ export function UsageAndPayments() {
             label="Pupils"
             used={data.pupils}
             total={data.capacity}
-            note={`${data.band} · withdrawn and graduated pupils are not counted`}
+            note="Withdrawn and graduated pupils are not counted"
           />
           <Meter
             label="Schools"
@@ -248,10 +258,9 @@ export function UsageAndPayments() {
 
 /**
  * The growth calculator. It starts on the exact number of pupils the school has
- * registered, and sliding to a bigger school shows the price of the band it
- * would move into. Moving up asks one question: pay the new price now, or let
- * the next renewal carry it. Every figure comes from the same live price table
- * the checkout uses.
+ * registered, and sliding to a bigger school shows what that count costs.
+ * Moving up asks one question: pay the new price now, or let the next renewal
+ * carry it. Every figure comes from the same live price table the checkout uses.
  */
 function Growth({ data }: { data: MySubscription }) {
   const fetchPricing = useServerFn(getPublishedPricing);
@@ -313,8 +322,9 @@ function Growth({ data }: { data: MySubscription }) {
         <div>
           <h3 className="font-display text-lg font-bold">Plan for a bigger school</h3>
           <p className="mt-1 text-sm text-muted-foreground">
-            Your price follows the number of pupils you register. Move the count to see the band it
-            lands in and what that band costs.
+            Your price follows the number of pupils you register. After the first 100 every pupil
+            is charged by band: {pupilBandSentence(config)}. Move the count to see what that school
+            costs.
           </p>
         </div>
         <span className="rounded-full bg-secondary px-3 py-1 text-xs font-medium">
@@ -364,12 +374,12 @@ function Growth({ data }: { data: MySubscription }) {
 
       <div className="mt-5 grid gap-3 sm:grid-cols-2">
         <div className="rounded-2xl bg-muted/50 p-4">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Pupil band</p>
-          <p className="mt-1 font-semibold">{next.tier.label}</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Pupils you pay for</p>
+          <p className="mt-1 font-semibold">{Math.max(100, pupils).toLocaleString("en-NG")}</p>
           <p className="mt-1 text-xs text-muted-foreground">
-            {next.tier.id === now.tier.id
-              ? "Same band as your school today."
-              : `Moves up from ${now.tier.label}.`}
+            {next.freePupilSlots > 0
+              ? `Plus ${next.freePupilSlots} free pupil slots on top of those.`
+              : "Billing starts at 100 pupils."}
           </p>
         </div>
         <div className="rounded-2xl bg-muted/50 p-4">
@@ -379,8 +389,8 @@ function Growth({ data }: { data: MySubscription }) {
             {delta > 0
               ? `${formatNaira(delta)} more than your ${formatNaira(now.monthlyNaira)} a month today.`
               : bigger
-                ? "No extra charge: still the same band."
-                : `Your current band costs ${formatNaira(now.monthlyNaira)} a month.`}
+                ? "No extra charge: the bill already covers this many pupils."
+                : `Your current price is ${formatNaira(now.monthlyNaira)} a month.`}
           </p>
         </div>
       </div>
@@ -438,9 +448,8 @@ function Growth({ data }: { data: MySubscription }) {
       {canAct && scheduled && (
         <p className="mt-4 rounded-2xl border border-dashed p-4 text-sm">
           Nothing was charged today. {nextBill ? `Your next renewal is ${nextBill}` : "At your next renewal"}
-          , and it will be {formatNaira(next.monthlyNaira)} a month because your pupils are in the{" "}
-          {next.tier.label} band. If you register more pupils before then, the bill follows that
-          band instead.{" "}
+          , and it will be {formatNaira(next.monthlyNaira)} a month because you have {pupils}{" "}
+          pupils. If you register more pupils before then, the bill follows the new count instead.{" "}
           <button
             type="button"
             className="font-medium underline"
@@ -455,9 +464,9 @@ function Growth({ data }: { data: MySubscription }) {
       )}
 
       <p className="mt-4 text-xs text-muted-foreground">
-        Price bands: {config.tiers[0]?.label}
-        {config.tiers.slice(1).map((tier) => `, ${tier.label}`)}. The same table prices your
-        checkout, so what you see here is what you pay.
+        Billing starts at 100 pupils, so a smaller school pays the 100-pupil price. Above that,
+        every pupil is charged by band: {pupilBandSentence(config)}. The same price table prices
+        your checkout, so what you see here is what you pay.
       </p>
     </div>
   );

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { rememberRecord, shouldEndSession } from "@/lib/remember-me";
+import {
+  alwaysAskRecord,
+  rememberRecord,
+  shouldEndSession,
+  shouldSignOutForAlwaysAsk,
+} from "@/lib/remember-me";
 
 const now = new Date("2026-11-01T08:00:00Z").getTime();
 const day = 86_400_000;
@@ -19,5 +24,23 @@ describe("Keep me signed in", () => {
   });
   it("keeps an unticked sign-in while the browser stays open", () => {
     expect(shouldEndSession(rememberRecord(false, now), now + 3_600_000, open)).toBe(false);
+  });
+});
+
+describe("Always ask on this device", () => {
+  it("ends a remembered sign-in when the browser is opened again", () => {
+    expect(shouldSignOutForAlwaysAsk(alwaysAskRecord(true, now), now + day, reopened)).toBe(true);
+  });
+  it("keeps the sign-in while the browser stays open", () => {
+    expect(shouldSignOutForAlwaysAsk(alwaysAskRecord(true, now), now + 3_600_000, open)).toBe(false);
+  });
+  it("does nothing when the device is set to stay signed in", () => {
+    expect(shouldSignOutForAlwaysAsk(alwaysAskRecord(false, now), now + day, reopened)).toBe(false);
+    expect(shouldSignOutForAlwaysAsk(null, now + day, reopened)).toBe(false);
+  });
+  it("forgets the choice after 30 days", () => {
+    expect(shouldSignOutForAlwaysAsk(alwaysAskRecord(true, now), now + 31 * day, reopened)).toBe(
+      false,
+    );
   });
 });

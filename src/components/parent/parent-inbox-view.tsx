@@ -1,0 +1,269 @@
+import { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { format, formatDistanceToNow } from "date-fns";
+import { Inbox, Loader2, Send } from "lucide-react";
+import { toast } from "sonner";
+
+import { sendSchoolMessage } from "@/lib/parent-app.functions";
+import { useParentHub } from "@/hooks/use-parent-hub";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
+
+type Filter = "all" | "school" | "updates";
+
+const labelFor = (kind: string) => {
+  if (kind === "school_note") return "School office";
+  if (kind.startsWith("pupil_")) return "Bus";
+  if (kind.startsWith("pickup_")) return "Pick-up";
+  return "Update";
+};
+
+/**
+ * The child's inbox and a direct line to the school office. School replies and
+ * trip notices arrive here; what a parent writes lands in the office inbox and
+ * their answer comes back to this same thread.
+ */
+export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
+  const hub = useParentHub(pwaToken);
+  const send = useServerFn(sendSchoolMessage);
+  const queryClient = useQueryClient();
+  const [childId, setChildId] = useState<string>("all");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [composeFor, setComposeFor] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [seenAt, setSeenAt] = useState<number>(0);
+
+  const seenKey = `goguard_parent_inbox_seen_${pwaToken.slice(0, 12)}`;
+  useEffect(() => {
+    try {
+      setSeenAt(Number(localStorage.getItem(seenKey) ?? 0));
+    } catch {
+      setSeenAt(0);
+    }
+  }, [seenKey]);
+
+  const children = hub.data?.children ?? [];
+  const items = useMemo(() => {
+    const all = hub.data?.inbox ?? [];
+    const byChild = childId === "all" ? all : all.filter((i) => i.memberId === childId);
+    // A school note is a letter from the office; everything else is the app's
+    // own updates, and a parent should be able to read either one alone.
+    if (filter === "school") return byChild.filter((i) => i.fromSchool);
+    if (filter === "updates") return byChild.filter((i) => !i.fromSchool);
+    return byChild;
+  }, [hub.data?.inbox, childId, filter]);
+
+  function markSeen() {
+    const now = Date.now();
+    try {
+      localStorage.setItem(seenKey, String(now));
+    } catch {
+      // storage can be blocked; the unread dot is not essential
+    }
+    setSeenAt(now);
+  }
+
+  async function onSend(memberId: string) {
+    if (text.trim().length < 2) {
+      toast.error("Write a short message first.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await send({ data: { pwaToken, memberId, message: text.trim() } });
+      setText("");
+      setComposeFor(null);
+      toast.success("Sent to the school office. Their reply appears here.");
+      await queryClient.invalidateQueries({ queryKey: ["parent-hub", pwaToken] });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "That didn't send. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-2xl font-bold">Inbox</h1>
+        <p className="text-sm text-muted-foreground">
+          School notes, bus updates and your replies, all in one place.
+        </p>
+      </div>
+
+      {children.length > 1 && (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant={childId === "all" ? "signal" : "outline"}
+            className="shrink-0"
+            onClick={() => setChildId("all")}
+          >
+            All children
+          </Button>
+          {children.map((c) => (
+            <Button
+              key={c.id}
+              size="sm"
+              variant={childId === c.id ? "signal" : "outline"}
+              className="shrink-0"
+              onClick={() => setChildId(c.id)}
+            >
+              {c.name}
+            </Button>
+          ))}
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            { id: "all", label: "Everything" },
+            { id: "school", label: "School office" },
+            { id: "updates", label: "App updates" },
+          ] as { id: Filter; label: string }[]
+        ).map((option) => (
+          <Button
+            key={option.id}
+            size="sm"
+            variant={filter === option.id ? "signal" : "outline"}
+            className="shrink-0 rounded-full"
+            aria-pressed={filter === option.id}
+            onClick={() => setFilter(option.id)}
+          >
+            {option.label}
+          </Button>
+        ))}
+      </div>
+
+      <Card className="overflow-hidden">
+        <CardContent className="min-w-0 pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 font-semibold">
+              <Inbox className="size-4" /> Messages
+            </h2>
+            {items.some((i) => new Date(i.createdAt).getTime() > seenAt) && (
+              <button
+                type="button"
+                onClick={markSeen}
+                className="text-xs font-medium text-muted-foreground underline"
+              >
+                Mark all read
+              </button>
+            )}
+          </div>
+
+          {hub.isLoading ? (
+            <div className="flex justify-center py-8">
+              <Loader2 className="size-5 animate-spin text-muted-foreground" />
+            </div>
+          ) : items.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              {filter === "school"
+                ? "No notes from the school office yet."
+                : filter === "updates"
+                  ? "No app updates yet. Scans, the bus and pick-up show here."
+                  : "Nothing yet. School notes and bus updates will appear here."}
+            </p>
+          ) : (
+            <ul className="mt-3 space-y-2">
+              {items.map((item) => {
+                const fresh = new Date(item.createdAt).getTime() > seenAt;
+                // A note written by the school office is the one a parent must
+                // not miss, so it reads like a letter, not like a bus ping.
+                return (
+                  <li
+                    key={item.id}
+                    className={cn(
+                      "rounded-xl px-3 py-2.5",
+                      item.fromSchool
+                        ? "border-l-4 border-signal bg-signal/10"
+                        : fresh
+                          ? "bg-primary/5 ring-1 ring-primary/20"
+                          : "bg-muted/60",
+                    )}
+                  >
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px] uppercase tracking-wide text-muted-foreground">
+                      <span className={cn("font-semibold", item.fromSchool && "text-foreground")}>
+                        {labelFor(item.kind)}
+                      </span>
+                      <span>·</span>
+                      <span className="min-w-0 truncate">{item.childName}</span>
+                      {fresh && (
+                        <span className="ml-auto shrink-0 rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground">
+                          New
+                        </span>
+                      )}
+                    </div>
+                    <p
+                      className={cn(
+                        "mt-1 break-words",
+                        item.fromSchool ? "text-[15px] font-medium leading-relaxed" : "text-sm",
+                      )}
+                    >
+                      {item.message}
+                    </p>
+                    <p className="mt-1 text-[11px] text-muted-foreground" title={format(new Date(item.createdAt), "EEE d MMM, h:mm a")}>
+                      {formatDistanceToNow(new Date(item.createdAt), { addSuffix: true })}
+                    </p>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="overflow-hidden">
+        <CardContent className="min-w-0 pt-4">
+          <h2 className="font-semibold">Message the school</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Goes straight to the school office inbox. Their reply comes back here.
+          </p>
+          <div className="mt-3 space-y-2">
+            {children.length > 1 && (
+              <select
+                value={composeFor ?? children[0]?.id ?? ""}
+                onChange={(e) => setComposeFor(e.target.value)}
+                className="w-full rounded-xl border bg-background px-3 py-2 text-sm"
+                aria-label="About which child"
+              >
+                {children.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    About {c.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <Textarea
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              rows={3}
+              maxLength={1000}
+              placeholder="Write your message. Keep it short and clear."
+            />
+            <Button
+              variant="signal"
+              className="w-full"
+              disabled={busy}
+              onClick={() => {
+                const memberId = composeFor ?? children[0]?.id;
+                if (!memberId) {
+                  toast.error("No child is linked to this app yet.");
+                  return;
+                }
+                void onSend(memberId);
+              }}
+            >
+              {busy ? <Loader2 className="animate-spin" /> : <Send />} Send to school
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

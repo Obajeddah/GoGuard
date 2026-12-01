@@ -933,7 +933,7 @@ function Expenses() {
                   <tr key={row.id} className="border-t">
                     <td className="p-3 font-medium">{row.name}</td>
                     <td className="p-3 capitalize">{row.category}</td>
-                    <td className="p-3">{row.provider ?? "-"}</td>
+                    <td className="p-3">{row.provider ?? "Not stated"}</td>
                     <td className="p-3">{formatNaira(row.amount_naira)}</td>
                     <td className="p-3">{row.paid_on}</td>
                     <td className="p-3">
@@ -1045,8 +1045,10 @@ function PricingAdmin() {
           {(
             [
               ["Extra bus ₦/month", "extraBusNaira"],
-              ["Extra school ₦/month", "extraSchoolNaira"],
-              ["Buses per extra school", "extraSchoolBuses"],
+              ["Second school ₦/month", "extraSchoolNaira"],
+              ["Buses per second school", "extraSchoolBuses"],
+              ["Third school ₦/month", "extraBranchNaira"],
+              ["Buses per third school", "extraBranchBuses"],
               ["Termly months", "termlyMonths"],
               ["Termly discount %", "termlyDiscountPercent"],
               ["Grace days", "graceDays"],
@@ -1141,6 +1143,8 @@ function PricingAdmin() {
                   extraBusNaira: config.extraBusNaira,
                   extraSchoolNaira: config.extraSchoolNaira,
                   extraSchoolBuses: config.extraSchoolBuses,
+                  extraBranchNaira: config.extraBranchNaira,
+                  extraBranchBuses: config.extraBranchBuses,
                   overagePupilNaira: config.overagePupilNaira,
                   termlyMonths: config.termlyMonths,
                   termlyDiscountPercent: config.termlyDiscountPercent,

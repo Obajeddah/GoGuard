@@ -23,6 +23,7 @@ import { accessOf, useMe } from "@/hooks/use-me";
 import { useBranch, inBranch } from "@/hooks/use-branch";
 import { billingState, EXTRA_BUS_NAIRA, formatNaira, PLANS, quote } from "@/lib/billing";
 import { friendlyError } from "@/lib/form-errors";
+import { schoolSignInDomain, schoolSignInProblem } from "@/lib/email-domain";
 import type { Database } from "@/integrations/supabase/types";
 import {
   busPupilGroups,
@@ -563,7 +564,12 @@ function Buses({ orgId, classes }: { orgId: string; classes: string[] }) {
   const [chosenBranch, setChosenBranch] = useState<string | null>(null);
   const busBranch = me?.branchId ?? chosenBranch ?? defaultBranch;
   const org = me!.org!;
-  const state = billingState(org);
+  // Pro bought without buses has no fleet tools, for every administrator.
+  const state = billingState(
+    org,
+    new Date(),
+    me?.noBuses ? { noBuses: true } : {},
+  );
   const total = useQuery({
     queryKey: ["fleet", "count", orgId],
     queryFn: async () => {
@@ -718,11 +724,7 @@ function Buses({ orgId, classes }: { orgId: string; classes: string[] }) {
         <p className="mt-2 text-sm text-muted-foreground">
           {branchOf ? `${branchOf.name}: ` : ""}
           {usedHere} of {allowance} {allowance === 1 ? "bus" : "buses"} used
-          {plan.id === "pro"
-            ? branchOf?.is_main
-              ? " — 3 at the main school, 2 at each extra school"
-              : " — each extra school brings 2 buses"
-            : ""}
+          {plan.id === "pro" ? ". Every Pro bus is bought at 5,000 a month" : ""}
         </p>
         {branchLocked ? (
           <p className="mt-2 rounded-xl bg-signal/15 p-3 text-sm">
@@ -911,9 +913,13 @@ function BusCard({
     attendant_name: bus.attendant_name ?? "",
     attendant_phone: bus.attendant_phone ?? "",
   });
-  const domain = me?.org?.admin_email.split("@")[1] || "school.example";
-  const [email, setEmail] = useState(
-    `bus-${bus.bus_number.toLowerCase().replace(/[^a-z0-9-]/g, "-")}@${domain}`,
+  // Every bus sign-in lives on the school's own domain, like
+  // bus-03@greenfield.edu.ng. Two schools that both run a bus 03 therefore have
+  // two separate logins, never one login a driver at the other school can walk
+  // into with the same name.
+  const domain = schoolSignInDomain(me?.org);
+  const [emailName, setEmailName] = useState(
+    () => `bus-${bus.bus_number.toLowerCase().replace(/[^a-z0-9-]/g, "-")}`,
   );
   const [password, setPassword] = useState("");
   const [editingPassword, setEditingPassword] = useState(false);
@@ -931,8 +937,16 @@ function BusCard({
   });
   const login = useMutation({
     mutationFn: async () => {
-      if (bus.login_user_id) await changePassword({ data: { busId: bus.id, password } });
-      else await create({ data: { busId: bus.id, email, password } });
+      if (bus.login_user_id) {
+        await changePassword({ data: { busId: bus.id, password } });
+        return;
+      }
+      const local = emailName.trim().replace(/@.*$/, "");
+      if (!local) throw new Error("Enter the name for this bus login, such as bus-03.");
+      const address = domain ? `${local}@${domain}` : emailName.trim();
+      const problem = schoolSignInProblem(address, domain);
+      if (problem) throw new Error(problem);
+      await create({ data: { busId: bus.id, email: address, password } });
     },
     onSuccess: () => {
       toast.success(bus.login_user_id ? "Password changed" : "Bus login created");
@@ -1084,20 +1098,41 @@ function BusCard({
               login.mutate();
             }}
           >
-            {!bus.login_user_id && (
-              <Field
-                label="Email"
-                hint="Used to sign in on the bus phone. It doesn't need to be a real inbox."
-              >
-                <Input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  autoComplete="off"
-                />
-              </Field>
-            )}
+            {!bus.login_user_id &&
+              (domain ? (
+                <Field
+                  label="Email"
+                  hint={`The bus phone signs in with @${domain}, this school's own domain, so no other school can hold the same login.`}
+                >
+                  <div className="flex items-stretch">
+                    <Input
+                      required
+                      value={emailName}
+                      onChange={(e) => setEmailName(e.target.value)}
+                      placeholder={`bus-${bus.bus_number}`}
+                      autoComplete="off"
+                      spellCheck={false}
+                      className="rounded-r-none"
+                    />
+                    <span className="flex items-center rounded-r-md border border-l-0 border-input bg-muted px-3 text-sm text-muted-foreground">
+                      @{domain}
+                    </span>
+                  </div>
+                </Field>
+              ) : (
+                <Field
+                  label="Email"
+                  hint="Used to sign in on the bus phone. It doesn't need to be a real inbox."
+                >
+                  <Input
+                    type="email"
+                    required
+                    value={emailName}
+                    onChange={(e) => setEmailName(e.target.value)}
+                    autoComplete="off"
+                  />
+                </Field>
+              ))}
             <Field label="Password" hint="At least 8 characters.">
               <Input
                 type="password"

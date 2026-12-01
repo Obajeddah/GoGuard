@@ -10,8 +10,8 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import { formatNaira } from "@/lib/billing";
-import { DEFAULT_PRICING } from "@/lib/pricing-engine";
+import { formatNaira, quote } from "@/lib/billing";
+import { DEFAULT_PRICING, pupilBandSentence } from "@/lib/pricing-engine";
 
 export const Route = createFileRoute("/compare-plans")({
   head: () => ({
@@ -77,9 +77,9 @@ const FAQS = [
   },
   {
     question: "Can a school add more buses?",
-    answer: `Yes. Standard and Pro include ${DEFAULT_PRICING.includedBuses.standard} buses on the main school. Each extra active bus is ${formatNaira(
+    answer: `Yes. Standard includes ${DEFAULT_PRICING.includedBuses.standard} buses on the main school. Pro includes ${DEFAULT_PRICING.includedBuses.pro} buses at the main school plus ${DEFAULT_PRICING.extraSchoolBuses} at every extra school, so two schools start with five. Each bus beyond those is ${formatNaira(
       DEFAULT_PRICING.extraBusNaira,
-    )} a month. A bus you retire is not billed.`,
+    )} a month on either plan. A bus you retire is not billed.`,
   },
   {
     question: "What happens when pupil enrolment increases?",
@@ -88,14 +88,37 @@ const FAQS = [
   },
   {
     question: "Can a proprietor manage multiple schools?",
-    answer: `Yes, on Pro. Your main school is priced like Standard and each additional school is ${formatNaira(
+    answer: `Yes, on Pro. Two schools of up to 100 pupils each start at ${formatNaira(
+      DEFAULT_PRICING.minimumMonthlyNaira.pro ?? 0,
+    )} a month with seven buses, five included and two paid for. As pupils are added, each school is charged on its own pupil bands: ${pupilBandSentence(
+      DEFAULT_PRICING,
+    )}. The second school is ${formatNaira(
       DEFAULT_PRICING.extraSchoolNaira,
+    )} a month for its first 100 pupils with ${DEFAULT_PRICING.extraSchoolBuses} buses, and a third or further school is ${formatNaira(
+      DEFAULT_PRICING.extraBranchNaira,
+    )} with ${DEFAULT_PRICING.extraBranchBuses} buses. Every bus beyond the included ones is ${formatNaira(
+      DEFAULT_PRICING.extraBusNaira,
     )} a month. Every school keeps its own pupils, parents, buses, attendance and administrators, with one central bill.`,
+  },
+  {
+    question: "We run several schools but no buses. What do we pay?",
+    answer: `Pro No-Bus is ${formatNaira(
+      quote("pro", { campuses: 2, noBuses: true }).totalNaira,
+    )} a month for two schools of up to 100 pupils each, and ${formatNaira(
+      DEFAULT_PRICING.tiers[0]?.amounts.pro ?? 8_500,
+    )} for each school after that. It is the same Pro dashboard, branch administrators and one bill, without fleet tools, and no bus is ever charged. Above 100 pupils a school pays the same bands: ${pupilBandSentence(
+      DEFAULT_PRICING,
+    )}.`,
   },
   {
     question: "Can subscriptions be paid termly?",
     answer:
       "Yes where termly billing is enabled. The calculator shows the termly amount for your school, and any termly discount is shown before you pay.",
+  },
+  {
+    question: "Is there a free month?",
+    answer:
+      "Yes. Every school that registers gets one free month, on any plan and whatever its pupil count. It is an onboarding promo for now. Nothing is charged automatically when it ends.",
   },
   {
     question: "What happens when a subscription expires?",

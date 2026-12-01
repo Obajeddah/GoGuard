@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, PhoneCall, Plus, Send, X } from "lucide-react";
@@ -7,23 +7,25 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
-import { useMe, type Me } from "@/hooks/use-me";
+import { useMe } from "@/hooks/use-me";
+import { useBranch } from "@/hooks/use-branch";
 import { termsFor } from "@/lib/org-terms";
 import { GateStaff } from "@/components/gate-staff";
 import { SchoolSecurity } from "@/components/school-security";
 import { AppShell } from "@/components/app-shell";
 import { Schools } from "@/components/schools";
 import { UsageAndPayments } from "@/components/usage-and-payments";
-import { billingState } from "@/lib/billing";
+import { Referral } from "@/components/referral";
 import { saveOrgEmergencyLine } from "@/lib/org-contact.functions";
+import { renameSchool, saveParentAppSettings } from "@/lib/school-profile.functions";
 import { askSupport } from "@/lib/support.functions";
-import { format } from "date-fns";
 import { Field } from "@/components/auth-frame";
 import { friendlyError, passwordProblem } from "@/lib/form-errors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { MAX_CLASSES, normaliseClasses, PRESET_CLASSES } from "@/lib/classes";
+import { alwaysAskEnabled, saveAlwaysAsk } from "@/lib/remember-me";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({
@@ -57,6 +59,7 @@ const SECTIONS = [
   { id: "usage", label: "Usage & payments", hint: "Plan, limits and receipts" },
   { id: "schools", label: "Schools", hint: "Add a school or branch" },
   { id: "team", label: "Team", hint: "Gate and office accounts" },
+  { id: "referrals", label: "Referrals", hint: "Invite and earn free months" },
   { id: "security", label: "Security", hint: "Password and edit code" },
   { id: "support", label: "Support", hint: "Ask the GoGuard assistant" },
 ] as const;
@@ -75,6 +78,11 @@ function SettingsPage() {
   const [section, setSection] = useState<SectionId>(() =>
     sectionFromHash(typeof window === "undefined" ? "" : window.location.hash.replace("#", "")),
   );
+  // Plan, prices, receipts and paying all belong to the main school account, so
+  // a branch administrator is never shown them.
+  const { data: me } = useMe();
+  const branchOnly = !!me?.isAdmin && !!me.branchId;
+  const sections = branchOnly ? SECTIONS.filter((s) => s.id !== "usage") : SECTIONS;
 
   useEffect(() => {
     const onHash = () => {
@@ -97,8 +105,11 @@ function SettingsPage() {
         <h1 className="text-3xl font-bold">Settings</h1>
       </div>
 
-      <nav aria-label="Settings categories" className="flex gap-2 overflow-x-auto pb-1">
-        {SECTIONS.map((s) => {
+      <nav
+        aria-label="Settings categories"
+        className="scroll-thin flex gap-2 overflow-x-auto pb-2"
+      >
+        {sections.map((s) => {
           const active = s.id === section;
           return (
             <button
@@ -133,16 +144,17 @@ function SettingsPage() {
             <OrgProfile />
             <Classes />
             <ParentAppSettings />
-            <Transport />
           </>
         )}
-        {section === "usage" && <UsageAndPayments />}
+        {section === "usage" && (branchOnly ? <BranchPayments /> : <UsageAndPayments />)}
         {section === "schools" && <Schools />}
         {section === "team" && <GateStaff />}
+        {section === "referrals" && <Referral />}
         {section === "security" && (
           <>
             <ChangePassword />
             <SchoolSecurity />
+            <ThisDevice />
           </>
         )}
         {section === "support" && <Support />}
@@ -235,44 +247,127 @@ function ChangePassword() {
   );
 }
 
+/** Branch administrators never see or start payments: the main school pays. */
+function BranchPayments() {
+  return (
+    <section className="rounded-3xl border bg-card p-5 sm:p-6">
+      <h2 className="text-lg font-bold">Payments are handled by your main school</h2>
+      <p className="mt-2 text-sm text-muted-foreground">
+        Your branch is on the main school's plan, and only the main administrator chooses a plan,
+        sees receipts or pays. Nothing is missing for your branch: pupils, attendance, the gate and
+        your team keep working. Ask your main administrator when the next payment is due, or to
+        change the plan.
+      </p>
+    </section>
+  );
+}
+
+/**
+ * A choice kept on this device: stay signed in for 30 days, or ask for the
+ * password each time the browser is opened. The choice itself lasts 30 days.
+ */
+function ThisDevice() {
+  const [stay, setStay] = useState(() =>
+    typeof window === "undefined" ? true : !alwaysAskEnabled(),
+  );
+  const change = (next: boolean) => {
+    setStay(next);
+    saveAlwaysAsk(!next);
+    toast.success(
+      next
+        ? "This device will stay signed in for 30 days."
+        : "This device will ask for your password each time GoGuard is opened.",
+    );
+  };
+  return (
+    <section className="rounded-3xl border bg-card p-5 sm:p-6">
+      <h2 className="text-lg font-bold">This device</h2>
+      <p className="text-sm text-muted-foreground">
+        What opening goguard.ng does on this browser.
+      </p>
+      <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-2xl bg-muted/60 p-4">
+        <Checkbox
+          checked={stay}
+          onCheckedChange={(v) => change(v === true)}
+          className="mt-0.5 size-5"
+        />
+        <span className="text-sm">
+          <span className="block font-medium">Stay signed in on this device for 30 days</span>
+          <span className="text-muted-foreground">
+            On: opening goguard.ng goes straight to your dashboard for 30 days. Off: the password is
+            asked each time the browser is opened. The choice is kept for 30 days either way.
+          </span>
+        </span>
+      </label>
+    </section>
+  );
+}
+
 function OrgProfile() {
   const { data: me } = useMe();
   const org = me!.org!;
   const terms = termsFor(org.type);
   const queryClient = useQueryClient();
-  const [name, setName] = useState(org.name);
+  const branchState = useBranch();
+  // This follows the branch picked in the header, so a campus keeps the name it
+  // was created with instead of always showing the school name. The main
+  // campus is the school itself, so there the school name is edited.
+  const pickedBranch = branchState.branch;
+  const otherBranch = branchState.multi && pickedBranch && !pickedBranch.is_main ? pickedBranch : null;
+  const editingBranch = !!otherBranch;
+  const shownName = otherBranch ? otherBranch.name : org.name;
+  const [name, setName] = useState(shownName);
+  const [pin, setPin] = useState("");
   const [phone, setPhone] = useState(org.emergency_phone ?? "");
-  useEffect(() => {
-    setName(org.name);
-    setPhone(org.emergency_phone ?? "");
-  }, [org.name, org.emergency_phone]);
+  useEffect(() => setName(shownName), [shownName]);
+  useEffect(() => setPhone(org.emergency_phone ?? ""), [org.emergency_phone]);
 
   const saveEmergencyLine = useServerFn(saveOrgEmergencyLine);
+  const rename = useServerFn(renameSchool);
+  const nameChanged = name.trim() !== shownName;
   const save = useMutation({
     mutationFn: async () => {
-      if (name.trim().length < 2) throw new Error("Enter your organisation's name.");
-      const { error } = await supabase
-        .from("organizations")
-        .update({ name: name.trim() })
-        .eq("id", org.id);
-      if (error) throw new Error("Couldn't save your changes. Please try again.");
+      if (nameChanged) {
+        if (name.trim().length < 2) throw new Error("Enter the school's name.");
+        await rename({
+          data: {
+            name: name.trim(),
+            pin,
+            branchId: otherBranch ? otherBranch.id : null,
+          },
+        });
+      }
       // The line is encrypted server-side, so it never travels to the database
       // as plain text from the browser.
       await saveEmergencyLine({ data: { phone: phone.trim() } });
     },
     onSuccess: () => {
+      setPin("");
       queryClient.invalidateQueries({ queryKey: ["me"] });
-      toast.success("Profile updated");
+      queryClient.invalidateQueries({ queryKey: ["schools"] });
+      toast.success(nameChanged ? "Name updated" : "Profile updated");
     },
     onError: (e) => toast.error(friendlyError(e)),
   });
 
-  const dirty =
-    name.trim() !== org.name || (phone.trim() || null) !== (org.emergency_phone ?? null);
+  const dirty = nameChanged || (phone.trim() || null) !== (org.emergency_phone ?? null);
 
   return (
     <section className="rounded-3xl border bg-card p-5 sm:p-6">
-      <h2 className="text-lg font-bold">{terms.label} profile</h2>
+      <h2 className="text-lg font-bold">
+        {editingBranch ? "Branch profile" : `${terms.label} profile`}
+      </h2>
+      {editingBranch && (
+        <p className="text-sm text-muted-foreground">
+          Showing {otherBranch!.name}, the branch you picked in the header.
+        </p>
+      )}
+      {branchState.multi && !pickedBranch && (
+        <p className="text-sm text-muted-foreground">
+          This is the school name. Pick one of your branches in the header to see and rename that
+          branch on its own.
+        </p>
+      )}
       <form
         className="mt-4 grid gap-4 sm:grid-cols-2"
         onSubmit={(e) => {
@@ -280,9 +375,28 @@ function OrgProfile() {
           save.mutate();
         }}
       >
-        <Field label={`${terms.label} name`}>
+        <Field
+          label={editingBranch ? "Branch name" : `${terms.label} name`}
+          hint={
+            nameChanged
+              ? "A name change needs the 4-digit code from Security. Change it as often as you need."
+              : undefined
+          }
+        >
           <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
         </Field>
+        {nameChanged && (
+          <Field label="4-digit edit code" hint="The code you set under Settings, Security.">
+            <Input
+              type="password"
+              inputMode="numeric"
+              pattern="[0-9]{4}"
+              maxLength={4}
+              value={pin}
+              onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+            />
+          </Field>
+        )}
         <Field
           label="Emergency line"
           hint={`Included in every gate email so ${terms.owner.toLowerCase()}s can reach you about an unexpected ${terms.checkOutHint.toLowerCase()} or ${terms.checkInHint.toLowerCase()}.`}
@@ -296,7 +410,10 @@ function OrgProfile() {
           />
         </Field>
         <div className="flex items-center gap-3 sm:col-span-2">
-          <Button type="submit" disabled={!dirty || save.isPending}>
+          <Button
+            type="submit"
+            disabled={!dirty || save.isPending || (nameChanged && pin.length !== 4)}
+          >
             {save.isPending && <Loader2 className="animate-spin" />} Save changes
           </Button>
           {!org.emergency_phone && (
@@ -327,7 +444,11 @@ function ParentAppSettings() {
         allow_parent_calls?: boolean | null;
         school_closes_at?: string | null;
         school_calendar?: {
-          parent_app?: { allow_driver_calls?: boolean; allow_attendant_calls?: boolean };
+          parent_app?: {
+            allow_driver_calls?: boolean;
+            allow_attendant_calls?: boolean;
+            physical_card_price?: number;
+          };
         } | null;
       } | null;
       // The two switches are kept in the settings block every school already
@@ -339,6 +460,10 @@ function ParentAppSettings() {
         allowDriver: savedCalls?.allow_driver_calls ?? callsOn,
         allowAttendant: savedCalls?.allow_attendant_calls ?? callsOn,
         closesAt: (row?.school_closes_at ?? "15:00").slice(0, 5),
+        cardPrice:
+          typeof savedCalls?.physical_card_price === "number"
+            ? savedCalls.physical_card_price
+            : 0,
         calendar: row?.school_calendar ?? {},
         available: row?.school_calendar != null,
       };
@@ -348,32 +473,26 @@ function ParentAppSettings() {
   const [allowDriver, setAllowDriver] = useState(true);
   const [allowAttendant, setAllowAttendant] = useState(true);
   const [closesAt, setClosesAt] = useState("15:00");
+  const [cardPrice, setCardPrice] = useState(0);
   useEffect(() => {
     if (!settings.data) return;
     setAllowDriver(settings.data.allowDriver);
     setAllowAttendant(settings.data.allowAttendant);
     setClosesAt(settings.data.closesAt);
+    setCardPrice(settings.data.cardPrice);
   }, [settings.data]);
 
+  const saveParentApp = useServerFn(saveParentAppSettings);
   const save = useMutation({
-    mutationFn: async () => {
-      const calendar = (settings.data?.calendar ?? {}) as Record<string, unknown>;
-      const { error } = await supabase
-        .from("organizations")
-        .update({
-          allow_parent_calls: allowDriver || allowAttendant,
-          school_closes_at: closesAt,
-          school_calendar: {
-            ...calendar,
-            parent_app: {
-              allow_driver_calls: allowDriver,
-              allow_attendant_calls: allowAttendant,
-            },
-          },
-        } as never)
-        .eq("id", org.id);
-      if (error) throw new Error("Couldn't save these settings. Please try again.");
-    },
+    mutationFn: () =>
+      saveParentApp({
+        data: {
+          allowDriver,
+          allowAttendant,
+          closesAt,
+          cardPrice,
+        },
+      }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["parent-app-settings"] });
       toast.success("Parent app settings saved");
@@ -430,6 +549,24 @@ function ParentAppSettings() {
         <p className="text-xs text-muted-foreground">
           If a pupil is still at school, parents get one warning an hour after this time and one two
           hours after, then no more.
+        </p>
+      </div>
+
+      <div className="mt-4 max-w-xs space-y-1.5">
+        <Field label="Physical card price (₦)">
+          <Input
+            type="number"
+            min={0}
+            step={100}
+            inputMode="numeric"
+            value={cardPrice}
+            onChange={(e) => setCardPrice(Math.max(0, Number(e.target.value) || 0))}
+          />
+        </Field>
+        <p className="text-xs text-muted-foreground">
+          Parents ask for a physical GoGuard Pass from their Settings, for anyone who has no phone
+          or cannot always carry one. The amount shows on the request button, so tapping it means
+          the parent agrees to this price. Set 0 to not offer physical cards.
         </p>
       </div>
 
@@ -564,55 +701,6 @@ function Classes() {
         )}
       </div>
     </section>
-  );
-}
-
-function Transport() {
-  const { data: me } = useMe();
-  const org = me?.org;
-  if (!org) return null;
-  return (
-    <section className="rounded-3xl border bg-card p-5 sm:p-6">
-      <h2 className="text-lg font-bold">Transport</h2>
-      <TransportStatus org={org} />
-    </section>
-  );
-}
-
-function TransportStatus({ org }: { org: NonNullable<Me["org"]> }) {
-  const state = billingState(org);
-  const text = state.comped
-    ? "Buses, extra schools and parent alerts are on for good on this account."
-    : state.status === "trial"
-      ? `Buses and extra schools are on during your free month, until ${format(new Date(org.trial_ends_at), "d MMMM yyyy")}.`
-      : state.transportActive && org.paid_until
-        ? `Transport is on until ${format(new Date(org.paid_until), "d MMMM yyyy")}.`
-        : state.status === "expired"
-          ? "Pay to bring buses, extra schools and parent alerts back."
-          : "Basic doesn't include school buses. Standard covers 3 buses on one school.";
-  return (
-    <div className="mt-4 flex flex-wrap items-center gap-3">
-      <p
-        className={
-          state.transportActive
-            ? "text-sm text-muted-foreground"
-            : "text-sm font-medium text-destructive"
-        }
-      >
-        {text}
-      </p>
-      {state.transportActive ? (
-        <Button asChild variant="outline">
-          <Link to="/fleet">Open Fleet</Link>
-        </Button>
-      ) : (
-        <Button asChild variant="signal">
-          <Link to="/settings" hash="usage">
-            Choose a plan
-          </Link>
-        </Button>
-      )}
-    </div>
   );
 }
 

@@ -15,8 +15,11 @@ import { useBranch, inBranch } from "@/hooks/use-branch";
 import { readAll } from "@/lib/pagination";
 import { termsFor } from "@/lib/org-terms";
 import { can } from "@/lib/access";
+import { ARRIVING_KIND, PASS_CARD_KIND } from "@/lib/pickup-pass";
 import { cn } from "@/lib/utils";
 import { AppShell } from "@/components/app-shell";
+import { FamilyInbox } from "@/components/family-inbox";
+import { PassCardRequests } from "@/components/pass-card-requests";
 import { LogRow, type GateLogRow } from "@/components/log-row";
 import { Button } from "@/components/ui/button";
 import {
@@ -104,6 +107,8 @@ function Dashboard() {
           .select("id, kind, message, created_at")
           .gte("created_at", since)
           .eq("org_id", org.id)
+          // A card request is handled in its own section, not as a bus notice.
+          .neq("kind", PASS_CARD_KIND)
           .order("created_at", { ascending: false })
           .limit(50),
         branch.branchId,
@@ -111,6 +116,26 @@ function Dashboard() {
       if (error) throw error;
       return data ?? [];
     },
+  });
+
+  // Parents who tapped I'm close in the last two hours. Kept beside the three
+  // gate counts so the office sees the gate and the pick-up queue together.
+  const arrivingQuery = useQuery({
+    queryKey: ["on-the-way", org.id, branch.branchId],
+    queryFn: async () => {
+      const { count, error } = await inBranch(
+        supabase
+          .from("transport_notices")
+          .select("id", { count: "exact", head: true })
+          .eq("org_id", org.id)
+          .eq("kind", ARRIVING_KIND)
+          .gte("created_at", new Date(Date.now() - 2 * 3_600_000).toISOString()),
+        branch.branchId,
+      );
+      if (error) throw error;
+      return count ?? 0;
+    },
+    refetchInterval: 30_000,
   });
 
   const countsQuery = useQuery({
@@ -147,6 +172,8 @@ function Dashboard() {
         { event: "INSERT", schema: "public", table: "transport_notices" },
         () => {
           queryClient.invalidateQueries({ queryKey: ["bus-notices"] });
+          queryClient.invalidateQueries({ queryKey: ["on-the-way"] });
+          queryClient.invalidateQueries({ queryKey: ["family-inbox"] });
         },
       )
       .subscribe();
@@ -192,11 +219,15 @@ function Dashboard() {
         </div>
       )}
 
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label={terms.checkInHint} value={stats.in} tone="in" />
         <Stat label={terms.checkOutHint} value={stats.out} tone="out" />
         <Stat label="On site" value={stats.onSite} />
+        <Stat label="On the way" value={arrivingQuery.data ?? 0} tone="way" />
       </div>
+
+      {isAdmin && <FamilyInbox />}
+      {isAdmin && <PassCardRequests />}
 
       <div className="grid gap-6 sm:grid-cols-2">
         <div className="contents">
@@ -307,7 +338,15 @@ function Dashboard() {
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: number; tone?: "in" | "out" }) {
+function Stat({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: number;
+  tone?: "in" | "out" | "way";
+}) {
   return (
     <div
       className={
@@ -315,7 +354,9 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: "in
           ? "rounded-2xl bg-checkin p-4 text-checkin-foreground"
           : tone === "out"
             ? "rounded-2xl bg-checkout p-4 text-checkout-foreground"
-            : "rounded-2xl bg-ink p-4 text-ink-foreground"
+            : tone === "way"
+              ? "rounded-2xl bg-signal p-4 text-signal-foreground"
+              : "rounded-2xl bg-ink p-4 text-ink-foreground"
       }
     >
       <p className="font-display text-3xl font-bold md:text-4xl">{value}</p>

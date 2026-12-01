@@ -152,7 +152,7 @@ export async function runPickupWatch(
         pushed = await sendPushToParent(member.parent_link_token, {
           ...eventPush(org.name, member.full_name, "still_waiting"),
           // A lock screen has room for one friendly sentence, so say it plainly.
-          body: `${short} is still with us — school closed at ${clock(closing)}. Please come for ${short} or call the school.`,
+          body: `${short} is still with us. School closed at ${clock(closing)}. Please come for ${short} or call the school.`,
           icon: "/icons/icon-192x192.png",
           tag: `pickup-${kind}-${member.id}`,
           data: {

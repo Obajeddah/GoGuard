@@ -216,7 +216,7 @@ export const notifyBusArrival = createServerFn({ method: "POST" })
     const message =
       trip.direction === "to_home"
         ? `The bus is here with ${short}. Please come to the door to collect them from ${busLabel}.`
-        : `The bus is here for ${short}. Please send them out — ${busLabel} is waiting.`;
+        : `The bus is here for ${short}. Please send them out, ${busLabel} is waiting.`;
 
     const { data: notice, error } = await supabaseAdmin
       .from("transport_notices")

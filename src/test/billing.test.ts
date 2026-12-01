@@ -23,20 +23,28 @@ describe("Plan prices", () => {
     expect(planAmountKobo("basic")).toBe(850_000);
     expect(PLANS.basic.amountNaira).toBe(8_500);
   });
-  it("charges Standard ₦17,500 monthly", () => {
-    expect(planAmountKobo("standard")).toBe(1_750_000);
+  it("charges Standard ₦13,500 monthly", () => {
+    expect(planAmountKobo("standard")).toBe(1_350_000);
   });
-  it("charges Pro ₦17,500 for the main campus, billed from two campuses up", () => {
-    expect(PLANS.pro.amountNaira).toBe(17_500);
-    expect(planAmountKobo("pro", { campuses: 2 })).toBe(3_150_000);
+  it("charges Pro ₦26,000 for two schools of up to 100 pupils with seven buses", () => {
+    expect(PLANS.pro.amountNaira).toBe(8_500);
+    // 8,500 main school + 7,500 second school, held to the Pro base of 26,000,
+    // which adds two paid buses to the five the two schools bring.
+    expect(planAmountKobo("pro", { campuses: 2 })).toBe(2_600_000);
   });
   it("includes no buses on Basic and three on Standard", () => {
     expect(includedBuses("basic", 1)).toBe(0);
     expect(includedBuses("standard", 1)).toBe(3);
   });
-  it("gives Pro three buses on the main campus and two per extra campus", () => {
+  it("charges 17,000 for Pro without buses: 8,500 for each school", () => {
+    const noBus = quote("pro", { campuses: 2, noBuses: true });
+    expect(noBus.name).toBe("Pro No-Bus");
+    expect(noBus.includedBuses).toBe(0);
+    expect(noBus.totalNaira).toBe(17_000);
+  });
+  it("includes five buses for two Pro schools and three more at each branch after", () => {
     expect(includedBuses("pro", 2)).toBe(5);
-    expect(includedBuses("pro", 3)).toBe(7);
+    expect(includedBuses("pro", 3)).toBe(8);
   });
   it("never sells Pro for a single campus", () => {
     // Pro is for schools with more than one campus, so one campus is billed as
@@ -45,7 +53,7 @@ describe("Plan prices", () => {
     expect(one.campuses).toBe(2);
     expect(one.extraCampuses).toBe(1);
     expect(one.includedBuses).toBe(5);
-    expect(one.totalNaira).toBe(31_500);
+    expect(one.totalNaira).toBe(26_000);
   });
   it("never charges Basic for buses it does not provide", () => {
     expect(quote("basic", { campuses: 1, buses: 5 }).totalNaira).toBe(8_500);
@@ -58,24 +66,26 @@ describe("Plan prices", () => {
     expect(TRIAL_DAYS).toBe(30);
   });
   it("has no ceiling on Pro schools or buses", () => {
-    // Four schools and 7 buses: the main school, three extra schools and the
-    // two buses each of them brings, so only the schools are charged.
-    expect(planPriceNaira("pro", { campuses: 4, buses: 7 })).toBe(17_500 + 3 * 14_000);
-    // Four schools bring nine buses, so an eleventh is just another add-on.
-    expect(planPriceNaira("pro", { campuses: 4, buses: 11 })).toBe(17_500 + 3 * 14_000 + 2 * 5_000);
+    // Four schools: 8,500 main, 7,500 second, 12,500 each after that, with
+    // eleven buses included. Nothing is capped.
+    expect(planPriceNaira("pro", { campuses: 4, buses: 7 })).toBe(8_500 + 7_500 + 2 * 12_500);
+    expect(planPriceNaira("pro", { campuses: 4, buses: 12 })).toBe(
+      8_500 + 7_500 + 2 * 12_500 + 5_000,
+    );
   });
 });
 
 describe("Bills for a real school", () => {
   const cases: [Parameters<typeof quote>[0], number, number, number][] = [
     ["basic", 1, 0, 8_500],
-    ["standard", 1, 3, 17_500],
-    ["standard", 1, 4, 22_500],
-    ["standard", 1, 6, 32_500],
-    ["pro", 1, 3, 31_500],
-    ["pro", 2, 5, 31_500],
-    ["pro", 3, 7, 45_500],
-    ["pro", 3, 8, 50_500],
+    ["standard", 1, 3, 13_500],
+    ["standard", 1, 4, 18_500],
+    ["standard", 1, 6, 28_500],
+    ["pro", 1, 3, 26_000],
+    ["pro", 2, 5, 26_000],
+    ["pro", 3, 7, 28_500],
+    ["pro", 3, 8, 28_500],
+    ["pro", 3, 9, 33_500],
   ];
   for (const [plan, campuses, buses, expected] of cases) {
     it(`${plan}, ${campuses} campuses, ${buses} buses is ₦${expected.toLocaleString("en-NG")}`, () => {
@@ -83,20 +93,22 @@ describe("Bills for a real school", () => {
     });
   }
   it("splits the bill into plan, campuses and buses", () => {
-    const priced = quote("pro", { campuses: 3, buses: 8 });
-    expect(priced.baseNaira).toBe(17_500);
-    expect(priced.campusNaira).toBe(28_000);
+    const priced = quote("pro", { campuses: 3, buses: 9 });
+    expect(priced.baseNaira).toBe(8_500);
+    expect(priced.campusNaira).toBe(7_500 + 12_500);
     expect(priced.busNaira).toBe(5_000);
     expect(priced.extraCampuses).toBe(2);
     expect(priced.extraBuses).toBe(1);
   });
-  it("does not charge for buses the extra campuses already cover", () => {
-    // Two campuses bring five buses, so a school with three pays only for Pro.
-    expect(planPriceNaira("pro", { campuses: 2, buses: 3 })).toBe(31_500);
+  it("holds Pro to its 26,000 base until the two paid buses are used up", () => {
+    // Two campuses and six buses still come to the base, which already covers
+    // the five buses of the two schools and two more paid-for buses.
+    expect(planPriceNaira("pro", { campuses: 2, buses: 6 })).toBe(26_000);
+    expect(planPriceNaira("pro", { campuses: 2, buses: 8 })).toBe(31_000);
   });
   it("adds ₦5,000 for each bus past the allowance", () => {
     expect(planPriceNaira("pro", { campuses: 3, buses: 9 })).toBe(
-      planPriceNaira("pro", { campuses: 3, buses: 7 }) + 2 * 5_000,
+      planPriceNaira("pro", { campuses: 3, buses: 8 }) + 5_000,
     );
   });
 });
@@ -156,6 +168,18 @@ describe("Trial and feature locks", () => {
     );
     expect(state.transportActive).toBe(true);
     expect(state.multiCampus).toBe(true);
+  });
+  it("keeps fleet tools off a Pro bought without buses, trial included", () => {
+    const paid = billingState(
+      { ...unpaid, plan: "pro", paid_until: at(45).toISOString() },
+      at(15),
+      { noBuses: true },
+    );
+    expect(paid.multiCampus).toBe(true);
+    expect(paid.transportActive).toBe(false);
+    expect(paid.noBuses).toBe(true);
+    // The free Pro month never adds fleets the school did not buy.
+    expect(billingState(unpaid, at(13), { noBuses: true }).transportActive).toBe(false);
   });
   it("treats the old group plan as Pro so a school keeps its features", () => {
     const state = billingState(

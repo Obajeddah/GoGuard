@@ -50,6 +50,41 @@ export function isFreeEmailDomain(domain: string): boolean {
 }
 
 /**
+ * The domain a school's own sign-ins live on. Staff and bus accounts are made
+ * on it, never on whatever address the person happens to have, so the same
+ * short name at two schools (bus2@greenfield.edu.ng, bus2@bright.edu.ng) is two
+ * separate accounts and never one shared login with a password fight.
+ */
+export function schoolSignInDomain(
+  org: { email_domain?: string | null; admin_email?: string | null } | null | undefined,
+): string {
+  const stored = (org?.email_domain ?? "").trim().toLowerCase();
+  if (stored.includes(".")) return stored;
+  return emailDomain(org?.admin_email ?? "");
+}
+
+/**
+ * Returns why an address can't be a sign-in for this school, or null when it
+ * is on the school's own domain.
+ */
+export function schoolSignInProblem(email: string, domain: string): string | null {
+  const wanted = domain.trim().toLowerCase();
+  if (!wanted) return null; // No domain on file yet: nothing to hold it to.
+  if (!email.includes("@")) return "Enter the name for this sign-in.";
+  if (emailDomain(email) === wanted) return null;
+  return `Sign-ins for this school end with @${wanted}. Use the school's own domain.`;
+}
+
+/** "greenfield" from "Greenfield Academy", for building a sign-in name. */
+export function orgSlug(name: string | null | undefined): string {
+  const slug = (name ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return slug.slice(0, 24).replace(/-+$/, "") || "school";
+}
+
+/**
  * Returns an error message when the email is not allowed for the given
  * organization type, or null when it is acceptable.
  * Schools must use an email on their own institution domain.

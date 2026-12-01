@@ -6,6 +6,7 @@ export const SESSION_FALLBACK_HOURS = 24;
 
 const KEY = "gp_remember";
 const COOKIE = "gp_alive";
+const ALWAYS_KEY = "gp_signin_always";
 
 export type RememberRecord = { mode: "remember" | "session"; until: number };
 
@@ -66,13 +67,65 @@ export function saveRememberChoice(remember: boolean) {
   }
 }
 
+export type AlwaysAskRecord = { on: boolean; until: number };
+
+/**
+ * "Always ask for my password on this device". The choice itself is kept for the
+ * same 30 days as a remembered sign-in, and while it is on a sign-in only lasts
+ * as long as the browser stays open, so opening GoGuard again asks for the
+ * password instead of going straight in.
+ */
+export function alwaysAskRecord(on: boolean, now: number): AlwaysAskRecord {
+  return { on, until: now + REMEMBER_DAYS * 86_400_000 };
+}
+
+export function shouldSignOutForAlwaysAsk(
+  record: AlwaysAskRecord | null,
+  now: number,
+  browser: { aliveMarker: boolean; markersSupported: boolean },
+): boolean {
+  if (!record?.on) return false;
+  if (now >= record.until) return false; // the choice itself has lapsed
+  return browser.markersSupported && !browser.aliveMarker;
+}
+
+function readAlwaysAsk(): AlwaysAskRecord | null {
+  try {
+    const raw = localStorage.getItem(ALWAYS_KEY);
+    if (!raw) return null;
+    const r = JSON.parse(raw) as AlwaysAskRecord;
+    return typeof r.on === "boolean" && typeof r.until === "number" ? r : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Turn the device setting on or off. Off removes it completely. */
+export function saveAlwaysAsk(on: boolean) {
+  try {
+    if (on) localStorage.setItem(ALWAYS_KEY, JSON.stringify(alwaysAskRecord(true, Date.now())));
+    else localStorage.removeItem(ALWAYS_KEY);
+  } catch {
+    /* storage unavailable: the sign-in follows the remembered choice */
+  }
+}
+
+/** Whether this device asks for a password whenever the browser is opened. */
+export function alwaysAskEnabled(now = Date.now()): boolean {
+  const record = readAlwaysAsk();
+  return !!record?.on && now < record.until;
+}
+
 /** Call on app start. Returns true when the stored sign-in should be ended. */
 export function sessionShouldEnd(): boolean {
   const record = readRecord();
-  if (!record) return false;
-  const markersSupported =
-    (record as RememberRecord & { markersSupported?: boolean }).markersSupported !== false;
-  return shouldEndSession(record, Date.now(), { aliveMarker: hasAliveCookie(), markersSupported });
+  const aliveMarker = hasAliveCookie();
+  const markersSupported = record
+    ? (record as RememberRecord & { markersSupported?: boolean }).markersSupported !== false
+    : false;
+  const now = Date.now();
+  if (record && shouldEndSession(record, now, { aliveMarker, markersSupported })) return true;
+  return shouldSignOutForAlwaysAsk(readAlwaysAsk(), now, { aliveMarker, markersSupported });
 }
 
 export function clearRememberChoice() {

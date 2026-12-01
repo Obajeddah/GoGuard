@@ -20,13 +20,14 @@ import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
 import { useMe } from "@/hooks/use-me";
-import { recordGateAction } from "@/lib/gate.functions";
+import { recordGateAction, pickupPassProblemFor } from "@/lib/gate.functions";
 import { beep, extractPassHash } from "@/lib/beep";
 import { termsFor } from "@/lib/org-terms";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { checkPass, PASS_REJECTION } from "@/lib/pass-check";
+import { CAMERA_BLOCKED_HELP, cameraPermission, inEmbeddedFrame, requestCamera } from "@/lib/camera";
 
 interface ScanResult {
   guardian: { id: string; name: string; relationship: string; photoUrl: string | null };
@@ -146,6 +147,7 @@ export function GateScanner() {
   const terms = termsFor(me?.org?.type);
   const queryClient = useQueryClient();
   const record = useServerFn(recordGateAction);
+  const passProblem = useServerFn(pickupPassProblemFor);
 
   const scannerRef = useRef<{
     stop: () => Promise<void>;
@@ -155,6 +157,8 @@ export function GateScanner() {
   const busyRef = useRef(false);
   const [cameraOn, setCameraOn] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  // True when the browser needs a real tap before it will ask for the camera.
+  const [needsTap, setNeedsTap] = useState(false);
   const [manual, setManual] = useState(false);
   const [code, setCode] = useState("");
   const [looking, setLooking] = useState(false);
@@ -205,6 +209,20 @@ export function GateScanner() {
           busyRef.current = false;
         }, 2200);
         return;
+      }
+      // One-time passes are checked on the server: they expire, wait for the
+      // parent's approval and are spent after a single pick-up.
+      if (hash) {
+        const check = await passProblem({ data: { hash } }).catch(() => ({ problem: null }));
+        if (check.problem) {
+          beep("error");
+          setInvalid(check.problem);
+          setTimeout(() => {
+            setInvalid(false);
+            busyRef.current = false;
+          }, 3200);
+          return;
+        }
       }
       beep("scan");
       setResult(found);
@@ -271,7 +289,39 @@ export function GateScanner() {
 
   const startCamera = useCallback(async () => {
     setCameraError(null);
+    setNeedsTap(false);
+    let permissionAsked = false;
     try {
+      // A page shown inside another page (a preview frame) is not allowed to
+      // open the camera at all, and no prompt ever appears. Say so plainly.
+      if (inEmbeddedFrame()) {
+        setCameraError(
+          "This page is inside a preview window, which can't use the camera. Open GoGuard in your browser or the installed app to scan.",
+        );
+        setCameraOn(false);
+        return;
+      }
+      // Ask for the camera before anything else, while the tap that started
+      // this still counts. That is what makes the phone show its permission
+      // question: asking on page load is refused silently on iPhone.
+      const asked = await requestCamera();
+      permissionAsked = true;
+      if (asked !== "ok") {
+        const state = await cameraPermission();
+        if (state === "denied") {
+          setCameraError(CAMERA_BLOCKED_HELP);
+        } else if (asked === "busy") {
+          setCameraError("Another app is using the camera. Close it, then tap Try again.");
+        } else if (asked === "missing") {
+          setCameraError(
+            "This browser can't open the camera. Try Chrome or Safari, or type the pass code instead.",
+          );
+        } else {
+          setNeedsTap(true);
+        }
+        setCameraOn(false);
+        return;
+      }
       const { Html5Qrcode } = await import("html5-qrcode");
       const scanner = new Html5Qrcode("qr-reader", {
         verbose: false,
@@ -320,9 +370,16 @@ export function GateScanner() {
         }
       }
     } catch {
-      setCameraError(
-        "The camera isn't available. Allow camera access in your browser, or enter the code by hand.",
-      );
+      const state = await cameraPermission();
+      if (state === "denied") {
+        setCameraError(CAMERA_BLOCKED_HELP);
+      } else if (!permissionAsked) {
+        setNeedsTap(true);
+      } else {
+        setCameraError(
+          "The camera isn't available. Allow camera access in your browser, or enter the code by hand.",
+        );
+      }
       setCameraOn(false);
     }
   }, [handleCode]);
@@ -401,10 +458,15 @@ export function GateScanner() {
         {!cameraOn && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-ink-muted">
             <CameraOff className="size-10" />
-            <p className="text-sm">{cameraError ?? "Starting camera…"}</p>
-            {cameraError && (
+            <p className="text-sm">
+              {cameraError ??
+                (needsTap
+                  ? "Tap below so your phone can ask to use the camera."
+                  : "Starting camera…")}
+            </p>
+            {(cameraError || needsTap) && (
               <Button variant="signal" onClick={() => void startCamera()}>
-                <Camera /> Try again
+                <Camera /> {needsTap ? "Turn on camera" : "Try again"}
               </Button>
             )}
           </div>
@@ -433,6 +495,12 @@ export function GateScanner() {
           <p className="text-center text-sm text-muted-foreground">
             Hold the QR pass inside the frame
           </p>
+          {!cameraOn && (
+            <p className="text-center text-xs text-muted-foreground">
+              In a browser: allow camera for this site when it asks. In the installed app the camera
+              opens by itself.
+            </p>
+          )}
           {manual && (
             <form
               className="flex gap-2"

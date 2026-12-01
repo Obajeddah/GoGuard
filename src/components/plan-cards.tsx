@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Check } from "lucide-react";
 
 import {
+  EXTRA_BRANCH_NAIRA,
   EXTRA_BUS_NAIRA,
   EXTRA_CAMPUS_NAIRA,
   formatNaira,
@@ -16,7 +17,7 @@ import { cn } from "@/lib/utils";
 const PLAN_COPY: Record<PlanId, { note: string; limits: string; features: string[] }> = {
   basic: {
     note: "School administration and pupil management, without transport.",
-    limits: "1 school · no school buses · 1–1,000 pupils priced in bands",
+    limits: "1 school · no school buses · first 100 pupils, then ₦80 each, falling to ₦60 at 1,000",
     features: [
       "Pupil management",
       "Parent App for every family",
@@ -44,7 +45,7 @@ const PLAN_COPY: Record<PlanId, { note: string; limits: string; features: string
   },
   pro: {
     note: "Two branches or more, run together or separately.",
-    limits: "2 branches or more · buses as you add them",
+    limits: `2 branches or more · ${PLANS.pro.campusBuses} buses at each extra branch · or Pro No-Bus without buses`,
     features: [
       "Everything in Standard",
       "Centralised multi-branch dashboard",
@@ -53,8 +54,13 @@ const PLAN_COPY: Record<PlanId, { note: string; limits: string; features: string
       "Consolidated reports across branches",
       "Branch-specific pupils and buses",
       "Centralised billing",
-      `${formatNaira(EXTRA_CAMPUS_NAIRA)}/month for each extra branch`,
-      `${formatNaira(EXTRA_BUS_NAIRA)}/month for each extra bus`,
+      `${formatNaira(EXTRA_CAMPUS_NAIRA)}/month for the second branch with 2 buses, ${formatNaira(
+        EXTRA_BRANCH_NAIRA,
+      )} for each branch after that with 3`,
+      `No buses? ${formatNaira(
+        PLANS.pro.amountNaira * 2,
+      )}/month for two schools as Pro No-Bus, with no fleet tools`,
+      `${formatNaira(EXTRA_BUS_NAIRA)}/month for each bus above the included ones`,
     ],
   },
 };
@@ -94,11 +100,9 @@ export function PlanCards({
                 Your plan
               </span>
             ) : (
-              plan.trial && (
-                <span className="absolute right-5 top-5 rounded-full bg-signal px-2.5 py-0.5 text-xs font-semibold text-signal-foreground">
-                  First month free
-                </span>
-              )
+              <span className="absolute right-5 top-5 rounded-full bg-signal px-2.5 py-0.5 text-xs font-semibold text-signal-foreground">
+                First month free
+              </span>
             )}
             <p className="font-display text-xl font-semibold">{plan.label}</p>
             <p
@@ -123,8 +127,7 @@ export function PlanCards({
                   featured ? "text-ink-muted" : "text-muted-foreground",
                 )}
               >
-                {formatNaira(entry.baseNaira)} main school + {formatNaira(entry.campusNaira)} second
-                school
+                Two schools of up to 100 pupils each, {entry.includedBuses} buses included
               </p>
             )}
             <p
@@ -132,27 +135,15 @@ export function PlanCards({
             >
               {copy.limits}
             </p>
-            {!plan.trial && (
-              <p
-                className={cn(
-                  "mt-1 text-xs",
-                  featured ? "text-ink-muted" : "text-muted-foreground",
-                )}
-              >
-                No free month
-              </p>
-            )}
-            {plan.trial && (
-              <p
-                className={cn(
-                  "mt-1 text-xs",
-                  featured ? "text-ink-muted" : "text-muted-foreground",
-                )}
-              >
-                {TRIAL_MONTHS === 1 ? "One month" : `${TRIAL_MONTHS} months`} free after your first
-                payment
-              </p>
-            )}
+            <p
+              className={cn(
+                "mt-1 text-xs",
+                featured ? "text-ink-muted" : "text-muted-foreground",
+              )}
+            >
+              {TRIAL_MONTHS === 1 ? "One month" : `${TRIAL_MONTHS} months`} free when you register.
+              Onboarding promo for now.
+            </p>
             <ul className="mt-5 flex-1 space-y-2 text-sm">
               {copy.features.map((f) => (
                 <li key={f} className="flex items-start gap-2">
