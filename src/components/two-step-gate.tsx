@@ -225,7 +225,7 @@ function Enroll({ stale }: { stale: string[] }) {
             <li>2. Type the 6-digit code it shows.</li>
           </ol>
           <div className="mt-4 flex justify-center rounded-2xl bg-background p-4">
-            <img src={setup.qr} alt="Two-step sign-in QR code" className="size-44" />
+            <img loading="lazy" decoding="async" src={setup.qr} alt="Two-step sign-in QR code" className="size-44" />
           </div>
           <p className="mt-3 text-center text-xs text-muted-foreground">
             Can't scan? Enter this key:{" "}

@@ -708,7 +708,7 @@ function Avatar({
   return (
     <div className={cn("shrink-0 overflow-hidden bg-secondary ring-2 ring-border", cls)}>
       {url ? (
-        <img src={url} alt={name} className="size-full object-cover" />
+        <img loading="lazy" decoding="async" src={url} alt={name} className="size-full object-cover" />
       ) : (
         <User className="m-auto mt-[22%] size-1/2 text-muted-foreground" />
       )}

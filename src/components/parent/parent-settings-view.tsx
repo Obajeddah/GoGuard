@@ -396,7 +396,7 @@ export function ParentSettingsView({ pwaToken }: { pwaToken: string }) {
                   {child.guardians.map((g) => (
                     <li key={g.id} className="flex items-center gap-2">
                       {g.photoUrl ? (
-                        <img src={g.photoUrl} alt={g.name} className="size-8 rounded-full object-cover" />
+                        <img loading="lazy" decoding="async" src={g.photoUrl} alt={g.name} className="size-8 rounded-full object-cover" />
                       ) : (
                         <span className="flex size-8 items-center justify-center rounded-full bg-muted">
                           <Users className="size-4 text-muted-foreground" />
@@ -512,7 +512,7 @@ export function ParentSettingsView({ pwaToken }: { pwaToken: string }) {
               {photo ? "Photo ready" : "Add their photo (needed)"}
             </label>          </div>
           {photo && (
-            <img src={photo} alt="Collector" className="size-20 rounded-2xl object-cover" />
+            <img loading="lazy" decoding="async" src={photo} alt="Collector" className="size-20 rounded-2xl object-cover" />
           )}
           <label className="flex items-start gap-2 text-sm">
             <input

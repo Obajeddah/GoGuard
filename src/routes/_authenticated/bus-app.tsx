@@ -1321,7 +1321,7 @@ function Face({
       )}
     >
       {url ? (
-        <img src={url} alt={name} className="size-full object-cover" />
+        <img loading="lazy" decoding="async" src={url} alt={name} className="size-full object-cover" />
       ) : (
         <User className="m-auto mt-[22%] size-1/2 text-muted-foreground" />
       )}

@@ -51,7 +51,7 @@ export function PassCard({
         <div className="mt-5 flex items-center gap-4">
           <div className="size-16 shrink-0 overflow-hidden rounded-2xl bg-ink-foreground/10 ring-2 ring-signal">
             {photoUrl ? (
-              <img src={photoUrl} alt={guardianName} className="size-full object-cover" />
+              <img loading="lazy" decoding="async" src={photoUrl} alt={guardianName} className="size-full object-cover" />
             ) : (
               <User className="m-auto mt-4 size-8 text-ink-muted" />
             )}

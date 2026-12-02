@@ -43,7 +43,7 @@ function qrBlock(siteUrl: string, hash: string, caption: string) {
   return `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:2px auto 0;">
   <tr>
     <td align="center" style="background:#ffffff;border:1px solid ${EMAIL.border};border-radius:18px;padding:12px;">
-      <img src="${escapeHtml(qrImageUrl(siteUrl, hash))}" width="212" height="212" alt="${escapeHtml(
+      <img loading="lazy" decoding="async" src="${escapeHtml(qrImageUrl(siteUrl, hash))}" width="212" height="212" alt="${escapeHtml(
         caption,
       )}" style="display:block;width:212px;height:212px;border:0;outline:none;text-decoration:none;">
     </td>

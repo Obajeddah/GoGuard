@@ -354,7 +354,7 @@ function Thumb({ url, className }: { url?: string | undefined; className?: strin
   return (
     <div className={cn("shrink-0 overflow-hidden rounded-xl bg-muted", className ?? "size-11")}>
       {url ? (
-        <img src={url} alt="" className="size-full object-cover" />
+        <img loading="lazy" decoding="async" src={url} alt="" className="size-full object-cover" />
       ) : (
         <User className="m-auto mt-[25%] size-1/2 text-muted-foreground" />
       )}

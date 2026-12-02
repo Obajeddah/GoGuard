@@ -171,7 +171,7 @@ export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
                   : "Nothing yet. School notes and bus updates will appear here."}
             </p>
           ) : (
-            <ul className="mt-3 space-y-2">
+            <ul className="mt-3 max-h-[26rem] space-y-2 overflow-y-auto pr-1">
               {items.map((item) => {
                 const fresh = new Date(item.createdAt).getTime() > seenAt;
                 // A note written by the school office is the one a parent must
@@ -219,6 +219,7 @@ export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
         </CardContent>
       </Card>
 
+      {filter === "school" && (
       <Card className="overflow-hidden">
         <CardContent className="min-w-0 pt-4">
           <h2 className="font-semibold">Message the school</h2>
@@ -265,6 +266,7 @@ export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
           </div>
         </CardContent>
       </Card>
+      )}
     </div>
   );
 }

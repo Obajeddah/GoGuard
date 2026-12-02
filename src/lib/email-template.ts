@@ -113,7 +113,7 @@ export function emailLayout(input: {
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
               <tr>
                 <td style="vertical-align:middle;">
-                  <img src="${escapeHtml(
+                  <img loading="lazy" decoding="async" src="${escapeHtml(
                     `${site}/icons/logo-60.png`,
                   )}" width="30" height="30" alt="GoGuard" style="display:inline-block;width:30px;height:30px;border:0;border-radius:9px;vertical-align:middle;">
                   <span style="display:inline-block;margin-left:9px;font:800 19px/30px ${EMAIL.font};letter-spacing:-0.2px;color:${EMAIL.ink};vertical-align:middle;">GoGuard</span>

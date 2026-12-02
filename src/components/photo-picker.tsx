@@ -32,7 +32,7 @@ export function PhotoPicker({
       )}
     >
       {value ? (
-        <img src={value} alt="Selected" className="size-full object-cover" />
+        <img loading="lazy" decoding="async" src={value} alt="Selected" className="size-full object-cover" />
       ) : busy ? (
         <GoGuardLoader className="size-6" />
       ) : (

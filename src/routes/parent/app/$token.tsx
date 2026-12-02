@@ -915,7 +915,7 @@ function ParentChildStatus({ onOrgName }: { onOrgName?: (name: string) => void }
                   onClick={() => setSelectedId(c.id)}
                 >
                   {c.photoUrl && (
-                    <img src={c.photoUrl} alt={c.name} className="size-8 rounded-full object-cover" />
+                    <img loading="lazy" decoding="async" src={c.photoUrl} alt={c.name} className="size-8 rounded-full object-cover" />
                   )}
                   <span>{c.name}</span>
                   {c.usesBus && <Bus className="size-3" />}
