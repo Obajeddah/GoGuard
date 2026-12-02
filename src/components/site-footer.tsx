@@ -60,9 +60,6 @@ export function SiteFooter({ onBookDemo }: { onBookDemo?: () => void } = {}) {
             >
               Book Demo
             </button>
-            <Link to="/auth" className="hover:text-foreground">
-              Sign in
-            </Link>
           </span>
           <span className="flex items-center gap-2">
             {SOCIALS.map(({ label, href, Icon }) => (

@@ -227,16 +227,8 @@ function HowItWorks() {
         <div className="glass flex h-14 items-center justify-between rounded-full pl-5 pr-2">
           <Brand />
           <nav className="flex items-center gap-1">
-            <Button
-              asChild
-              variant="ghost"
-              size="sm"
-              className="hidden rounded-full sm:inline-flex"
-            >
-              <Link to="/parent/app">Parent Sign in</Link>
-            </Button>
             <Button asChild variant="ghost" size="sm" className="rounded-full">
-              <Link to="/pricing">Pricing</Link>
+              <Link to="/parent/app">Parent Sign-in</Link>
             </Button>
             <Button size="sm" className="rounded-full" onClick={() => setDemoOpen(true)}>
               Book Demo
