@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { format, formatDistanceToNow } from "date-fns";
-import { Inbox, Send } from "lucide-react";
+import { Inbox, Send, Archive } from "lucide-react";
 import { toast } from "sonner";
 
 import { sendSchoolMessage } from "@/lib/parent-app.functions";
@@ -37,6 +37,29 @@ export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [seenAt, setSeenAt] = useState<number>(0);
+  const [archived, setArchived] = useState<Set<string>>(new Set());
+  const [showArchived, setShowArchived] = useState(false);
+  const archiveKey = `goguard_parent_inbox_archived_${pwaToken.slice(0, 12)}`;
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(archiveKey);
+      if (raw) setArchived(new Set(JSON.parse(raw)));
+    } catch {
+      // ignore
+    }
+  }, [archiveKey]);
+  function archive(id: string) {
+    setArchived((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      try {
+        localStorage.setItem(archiveKey, JSON.stringify([...next]));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }
 
   const seenKey = `goguard_parent_inbox_seen_${pwaToken.slice(0, 12)}`;
   useEffect(() => {
@@ -50,7 +73,9 @@ export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
   const children = hub.data?.children ?? [];
   const items = useMemo(() => {
     const all = hub.data?.inbox ?? [];
-    const byChild = childId === "all" ? all : all.filter((i) => i.memberId === childId);
+    const byChild = (childId === "all" ? all : all.filter((i) => i.memberId === childId)).filter(
+      (i) => showArchived || !archived.has(i.id),
+    );
     // A school note is a letter from the office; everything else is the app's
     // own updates, and a parent should be able to read either one alone.
     if (filter === "school") return byChild.filter((i) => i.fromSchool);
@@ -148,13 +173,22 @@ export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
               <Inbox className="size-4" /> Messages
             </h2>
             {items.some((i) => new Date(i.createdAt).getTime() > seenAt) && (
-              <button
-                type="button"
-                onClick={markSeen}
-                className="text-xs font-medium text-muted-foreground underline"
-              >
-                Mark all read
-              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={markSeen}
+                  className="text-xs font-medium text-muted-foreground underline"
+                >
+                  Mark all read
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowArchived((v) => !v)}
+                  className="text-xs font-medium text-muted-foreground underline"
+                >
+                  {showArchived ? "Hide archived" : "Show archived"}
+                </button>
+              </div>
             )}
           </div>
 
@@ -208,9 +242,21 @@ export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
                     >
                       {item.message}
                     </p>
-                    <p className="mt-1 text-[11px] text-muted-foreground" title={format(new Date(item.createdAt), "EEE d MMM, h:mm a")}>
-                      {formatDistanceToNow(new Date(item.createdAt), { addSuffix: true })}
-                    </p>
+                    <div className="mt-1 flex items-center justify-between gap-2">
+                      <p className="text-[11px] text-muted-foreground" title={format(new Date(item.createdAt), "EEE d MMM, h:mm a")}>
+                        {formatDistanceToNow(new Date(item.createdAt), { addSuffix: true })}
+                      </p>
+                      {!fresh && (
+                        <button
+                          type="button"
+                          onClick={() => archive(item.id)}
+                          className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                          aria-label="Archive this message"
+                        >
+                          <Archive className="size-3" /> Archive
+                        </button>
+                      )}
+                    </div>
                   </li>
                 );
               })}

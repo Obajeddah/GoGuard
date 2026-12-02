@@ -836,13 +836,13 @@ function ParentChildStatus({ onOrgName }: { onOrgName?: (name: string) => void }
           retries any parent email that failed, even if mail is down. */}
       <div className="flex items-center gap-2">
         <Button
-          variant="signal"
-          className="flex-1"
+          variant="outline"
+          className="h-10 px-3"
           onClick={onRefresh}
           disabled={refreshing}
         >
           <RefreshCw className={cn("mr-2 size-4", refreshing && "animate-spin")} />
-          {refreshing ? "Updating…" : "Refresh now"}
+          {refreshing ? "Updating…" : "Refresh"}
         </Button>
         {notifState === "on" ? (
           <Badge variant="secondary" className="h-10 gap-1 px-3">

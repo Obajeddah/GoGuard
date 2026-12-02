@@ -143,7 +143,7 @@ export function ParentAwayToggle({
   return (
     <Button
       variant={absent ? "signal" : "outline"}
-      className={cn("h-10 w-10 shrink-0 p-0", absent && "border-signal/60")}
+      className={cn("h-10 shrink-0 gap-1.5 px-3", absent && "border-signal/60")}
       disabled={busy || !child}
       aria-pressed={absent}
       aria-label={absent ? `${childName} is away today. Bring them back` : `Mark ${childName} away today`}
@@ -157,6 +157,7 @@ export function ParentAwayToggle({
       ) : (
         <UserX className="size-4" />
       )}
+      <span className="text-xs font-medium">{absent ? "Away" : "Away today"}</span>
     </Button>
   );
 }
