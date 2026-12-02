@@ -237,7 +237,19 @@ function ParentHeader({ pwaToken, orgName }: { pwaToken: string; orgName: string
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => window.location.href = `/parent/${pwaToken}`}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => {
+              try {
+                localStorage.removeItem("goguard_parent_token");
+                localStorage.removeItem("goguard_parent_last_active");
+              } catch {}
+              window.location.href = "/";
+            }}
+            aria-label="Sign out"
+          >
             <LogOut className="size-4" />
           </Button>
         </div>
@@ -836,7 +848,7 @@ function ParentChildStatus({ onOrgName }: { onOrgName?: (name: string) => void }
           retries any parent email that failed, even if mail is down. */}
       <div className="flex items-center gap-2">
         <Button
-          variant="outline"
+          variant="signal"
           className="h-10 px-3"
           onClick={onRefresh}
           disabled={refreshing}

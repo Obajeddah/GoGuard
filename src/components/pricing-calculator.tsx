@@ -242,7 +242,7 @@ export function PricingCalculator({ config = DEFAULT_PRICING }: { config?: Prici
                     step={PUPIL_STEP}
                     value={pupils}
                     onChange={(e) =>
-                      setPupils(Math.max(1, Math.min(PUPIL_MAX, Number(e.target.value) || 1)))
+                      setPupils(clampPupils(Number(e.target.value) || PUPIL_MIN))
                     }
                     onBlur={() => setPupils(clampPupils)}
                     className="h-9 w-24 rounded-lg border bg-background px-2 text-center text-sm font-semibold"
