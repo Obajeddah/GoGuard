@@ -325,7 +325,7 @@ function ParentChildStatus({ onOrgName }: { onOrgName?: (name: string) => void }
     // app) right after using it does not force another Face ID prompt.
     try {
       const last = Number(localStorage.getItem("goguard_parent_last_active") || 0);
-      return Date.now() - last < 30_000;
+      return Date.now() - last < 30 * 60_000;
     } catch {
       return false;
     }
