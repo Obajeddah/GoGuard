@@ -81,10 +81,10 @@ function Landing() {
               size="sm"
               className="hidden rounded-full sm:inline-flex"
             >
-              <Link to="/pricing">Pricing</Link>
+              <Link to="/parent/app">Parent Sign in</Link>
             </Button>
             <Button asChild variant="ghost" size="sm" className="rounded-full">
-              <Link to="/auth">Sign in</Link>
+              <Link to="/pricing">Pricing</Link>
             </Button>
             <Button size="sm" className="rounded-full" onClick={() => setDemoOpen(true)}>
               Book Demo
@@ -114,14 +114,12 @@ function Landing() {
             </ul>
             <div className="mt-10 flex flex-wrap gap-3">
               <Button
-                asChild
                 variant="signal"
                 size="lg"
                 className="h-12 rounded-full px-6 text-base shadow-pass"
+                onClick={() => setDemoOpen(true)}
               >
-                <Link to="/signup">
-                  Register your school <ArrowRight />
-                </Link>
+                Register your school <ArrowRight />
               </Button>
               <Button
                 asChild

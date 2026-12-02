@@ -1,7 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { ArrowLeft, Building2 } from "lucide-react";
 
 import { Brand } from "@/components/brand";
+import { BookDemoDialog } from "@/components/book-demo-dialog";
 import { PlanComparison } from "@/components/plan-comparison";
 import { Button } from "@/components/ui/button";
 import {
@@ -132,6 +134,7 @@ const FAQS = [
 ];
 
 function ComparePlans() {
+  const [demoOpen, setDemoOpen] = useState(false);
   return (
     <div className="min-h-screen overflow-x-hidden">
       <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-4">
@@ -143,10 +146,10 @@ function ComparePlans() {
         </div>
         <div className="flex items-center gap-2">
           <Button asChild variant="ghost" size="sm">
-            <Link to="/auth">Sign in</Link>
+            <Link to="/pricing">Pricing</Link>
           </Button>
-          <Button asChild size="sm">
-            <Link to="/signup">Register</Link>
+          <Button size="sm" onClick={() => setDemoOpen(true)}>
+            Request a demo
           </Button>
         </div>
       </header>
@@ -195,8 +198,8 @@ function ComparePlans() {
             walk you through the pupil import.
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
-            <Button asChild variant="signal" size="lg">
-              <Link to="/signup">Register your school</Link>
+            <Button variant="signal" size="lg" onClick={() => setDemoOpen(true)}>
+              Request a demo
             </Button>
             <Button
               asChild
@@ -209,6 +212,7 @@ function ComparePlans() {
           </div>
         </section>
       </main>
+      <BookDemoDialog open={demoOpen} onOpenChange={setDemoOpen} />
     </div>
   );
 }

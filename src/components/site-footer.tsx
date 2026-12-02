@@ -16,7 +16,6 @@ const SOCIALS = [
 ] as const;
 
 const FOOTER_LINKS = [
-  { label: "How it works", to: "/how-it-works" },
   { label: "Pricing", to: "/pricing" },
   { label: "Privacy policy", to: "/privacy" },
   { label: "Terms and agreement", to: "/terms" },

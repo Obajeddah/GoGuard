@@ -23,6 +23,7 @@ export const Route = createFileRoute("/auth")({
   // signing in or verifying its email, so the payment lands on its own account.
   validateSearch: z.object({
     redirect: z.string().optional().catch(undefined),
+    app: z.enum(["guard", "bus"]).optional().catch(undefined),
   }),
   head: () =>
     pageSeo({
@@ -50,7 +51,10 @@ function readConfirmLink(): { tokenHash: string; type: string } | null {
 function AuthPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { redirect } = Route.useSearch();
+  const { redirect, app } = Route.useSearch();
+  // Guard and bus crew sign in through their own apps: no school registration
+  // link, and password resets go through the school admin.
+  const staffMode = app === "guard" || app === "bus";
   const safeRedirect =
     redirect && redirect.startsWith("/") && !redirect.startsWith("//") ? redirect : null;
   // A signup from the pricing prompt stores where to return to, because the
@@ -226,14 +230,30 @@ function AuthPage() {
             >
               Forgot password?
             </button>
-            <Link
-              to="/signup"
-              search={safeRedirect ? { redirect: safeRedirect } : {}}
-              className="font-medium text-primary"
-            >
-              Register your school
-            </Link>
+            {!staffMode && (
+              <Link
+                to="/signup"
+                search={safeRedirect ? { redirect: safeRedirect } : {}}
+                className="font-medium text-primary"
+              >
+                Register your school
+              </Link>
+            )}
           </div>
+        </>
+      ) : staffMode ? (
+        <>
+          <h1 className="text-3xl font-bold">Reset your password</h1>
+          <p className="mt-1 text-muted-foreground">
+            Please ask your school admin to reset your password for you.
+          </p>
+          <button
+            type="button"
+            onClick={() => setMode("signin")}
+            className="mt-4 text-sm text-muted-foreground hover:text-foreground"
+          >
+            ← Back to sign in
+          </button>
         </>
       ) : (
         <>
@@ -247,6 +267,7 @@ function AuthPage() {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                autoComplete="email"
                 required
               />
             </Field>

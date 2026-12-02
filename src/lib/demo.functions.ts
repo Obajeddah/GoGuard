@@ -11,6 +11,7 @@ export const requestDemo = createServerFn({ method: "POST" })
       .object({
         name: z.string().trim().min(1, "Please enter your name.").max(120),
         school: z.string().trim().min(1, "Please enter your school name.").max(160),
+        address: z.string().trim().min(1, "Please enter your school address.").max(300),
         email: z.string().trim().email("Please enter a valid email address."),
         phone: z.string().trim().max(40).optional().or(z.literal("")),
         message: z.string().trim().max(2000).optional().or(z.literal("")),
@@ -22,6 +23,7 @@ export const requestDemo = createServerFn({ method: "POST" })
     const lines = [
       `Name: ${data.name}`,
       `School: ${data.school}`,
+      `Address: ${data.address}`,
       `Email: ${data.email}`,
       data.phone ? `Phone: ${data.phone}` : null,
       "",

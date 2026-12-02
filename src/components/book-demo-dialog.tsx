@@ -23,6 +23,7 @@ export function BookDemoDialog({
   const send = useServerFn(requestDemo);
   const [name, setName] = useState("");
   const [school, setSchool] = useState("");
+  const [address, setAddress] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [message, setMessage] = useState("");
@@ -36,7 +37,7 @@ export function BookDemoDialog({
     setError(null);
     try {
       const result = await send({
-        data: { name, school, email, phone: phone || undefined, message: message || undefined },
+        data: { name, school, address, email, phone: phone || undefined, message: message || undefined },
       });
       if (result.ok) {
         setDone(true);
@@ -53,6 +54,7 @@ export function BookDemoDialog({
   function reset() {
     setName("");
     setSchool("");
+    setAddress("");
     setEmail("");
     setPhone("");
     setMessage("");
@@ -109,6 +111,17 @@ export function BookDemoDialog({
               />
             </div>
             <div className="space-y-1">
+              <label className="text-sm font-medium" htmlFor="demo-address">
+                School address
+              </label>
+              <Input
+                id="demo-address"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-1">
               <label className="text-sm font-medium" htmlFor="demo-email">
                 Email
               </label>
@@ -132,7 +145,7 @@ export function BookDemoDialog({
             </div>
             <div className="space-y-1">
               <label className="text-sm font-medium" htmlFor="demo-message">
-                Anything you would like us to know (optional)
+                Tell us about your school (optional)
               </label>
               <Textarea
                 id="demo-message"

@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 
 import { Brand } from "@/components/brand";
+import { BookDemoDialog } from "@/components/book-demo-dialog";
 import { PricingCalculator } from "@/components/pricing-calculator";
 import { Button } from "@/components/ui/button";
 import { accessOf, useMe } from "@/hooks/use-me";
@@ -131,6 +133,7 @@ const STANDARD_POINTS = [
 ];
 
 function Pricing() {
+  const [demoOpen, setDemoOpen] = useState(false);
   // A school that is already signed in gets its dashboard here instead of an
   // invite to sign in or register again.
   const { data: me } = useMe();
@@ -386,8 +389,8 @@ function Pricing() {
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             {!me && (
-              <Button asChild variant="signal" size="lg">
-                <Link to="/signup">Register your school</Link>
+              <Button variant="signal" size="lg" onClick={() => setDemoOpen(true)}>
+                Request a demo
               </Button>
             )}
             <Button
@@ -401,6 +404,7 @@ function Pricing() {
           </div>
         </section>
       </main>
+      <BookDemoDialog open={demoOpen} onOpenChange={setDemoOpen} />
     </div>
   );
 }

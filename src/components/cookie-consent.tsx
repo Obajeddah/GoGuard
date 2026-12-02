@@ -110,7 +110,9 @@ export function CookieConsent() {
     setExpanded(false);
   };
 
-  if (!checked || !open) return null;
+  const isPwa =
+    typeof window !== "undefined" && /^\/(parent|bus-app|gate-scanner)(\/|$)/.test(window.location.pathname);
+  if (isPwa || !checked || !open) return null;
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-50 px-3 pb-3 sm:px-6 sm:pb-6">

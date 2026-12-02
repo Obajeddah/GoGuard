@@ -347,3 +347,19 @@ revoke all on function public.intelligence_record_usage(uuid, uuid, integer, int
 grant execute on function public.intelligence_reserve_budget(bigint, bigint) to service_role;
 grant execute on function public.intelligence_settle_budget(bigint, bigint) to service_role;
 grant execute on function public.intelligence_record_usage(uuid, uuid, integer, integer, bigint) to service_role;
+
+-- Grants: service_role needs table/function privileges even though it bypasses RLS.
+GRANT ALL ON public.intelligence_settings TO service_role;
+GRANT ALL ON public.intelligence_school_access TO service_role;
+GRANT ALL ON public.intelligence_conversations TO service_role;
+GRANT ALL ON public.intelligence_messages TO service_role;
+GRANT ALL ON public.intelligence_knowledge TO service_role;
+GRANT ALL ON public.intelligence_questions TO service_role;
+GRANT ALL ON public.intelligence_feedback TO service_role;
+GRANT ALL ON public.intelligence_tickets TO service_role;
+GRANT ALL ON public.intelligence_usage TO service_role;
+GRANT ALL ON public.intelligence_budget TO service_role;
+GRANT ALL ON public.intelligence_events TO service_role;
+
+-- Reload PostgREST schema cache so new tables/functions are visible.
+NOTIFY pgrst, 'reload schema';

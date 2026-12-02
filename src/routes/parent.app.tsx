@@ -118,8 +118,8 @@ function ParentAppEntry() {
           </Button>
           <p className="flex items-start gap-2 pt-1 text-xs text-muted-foreground">
             <Smartphone className="mt-0.5 size-3.5 shrink-0" />
-            No link? Check the email from your school, or ask the school office to resend your
-            parent app invitation.
+            New here? Ask your school to register your child; they will email you your GoGuard
+            link. Already have a link? Paste it above.
           </p>
         </CardContent>
       </Card>

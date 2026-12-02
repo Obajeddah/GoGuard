@@ -97,9 +97,6 @@ function TeamPage() {
                     Email the team <ArrowRight />
                   </a>
                 </Button>
-                <Button asChild variant="outline" className="glass rounded-full">
-                  <Link to="/how-it-works">See how it works</Link>
-                </Button>
               </div>
             </div>
           </div>
