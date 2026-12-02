@@ -1,6 +1,25 @@
-# Public token-bearing URLs are bearer credentials; keep them out of indexes.
+# GoGuard public site. Token-bearing and signed-in pages stay out of indexes.
 User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /auth
+Disallow: /signup
+Disallow: /reset-password
+Disallow: /dashboard
+Disallow: /attendance
+Disallow: /finance
+Disallow: /fleet
+Disallow: /members
+Disallow: /reports
+Disallow: /settings
+Disallow: /team
+Disallow: /bus-app
+Disallow: /gate-scanner
+Disallow: /parent
 Disallow: /pass/
 Disallow: /bus/
 Disallow: /register/
-Allow: /
+Disallow: /guardian/
+Disallow: /pickup-selfie/
+
+Sitemap: https://goguard.ng/sitemap.xml

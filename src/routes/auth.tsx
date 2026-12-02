@@ -16,6 +16,7 @@ import { AuthFrame, Field } from "@/components/auth-frame";
 import { saveRememberChoice } from "@/lib/remember-me";
 import { emailHasAccount } from "@/lib/password-reset.functions";
 import { friendlyError } from "@/lib/form-errors";
+import { pageSeo } from "@/lib/seo";
 
 export const Route = createFileRoute("/auth")({
   // A school that started from the pricing calculator comes back to it after
@@ -23,20 +24,13 @@ export const Route = createFileRoute("/auth")({
   validateSearch: z.object({
     redirect: z.string().optional().catch(undefined),
   }),
-  head: () => ({
-    meta: [
-      { title: "Sign in · GoGuard" },
-      {
-        name: "description",
-        content: "Sign in to GoGuard as a school administrator or member of gate staff.",
-      },
-      { property: "og:title", content: "Sign in · GoGuard" },
-      {
-        property: "og:description",
-        content: "Sign in to GoGuard as a school administrator or member of gate staff.",
-      },
-    ],
-  }),
+  head: () =>
+    pageSeo({
+      title: "Sign in · GoGuard",
+      description: "Sign in to GoGuard as a school administrator or member of gate staff.",
+      path: "/auth",
+      noindex: true,
+    }),
   component: AuthPage,
 });
 

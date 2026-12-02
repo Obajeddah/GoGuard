@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { accessOf, useMe } from "@/hooks/use-me";
 import { homeFor } from "@/lib/access";
 import { formatNaira } from "@/lib/billing";
+import { pageSeo } from "@/lib/seo";
 import { getPublishedPricing } from "@/lib/finance.functions";
 import {
   DEFAULT_PRICING,
@@ -40,27 +41,16 @@ const ENTRY_AMOUNTS: Record<PricingPlanId, number> = DEFAULT_PRICING.tiers[0]?.a
 };
 
 export const Route = createFileRoute("/pricing")({
-  head: () => ({
-    meta: [
-      { title: "GoGuard · School Management & Child Safety Platform" },
-      {
-        name: "description",
-        content: `GoGuard pricing for Nigerian private schools: Basic from ${formatNaira(
-          ENTRY_AMOUNTS.basic,
-        )} a month, Standard from ${formatNaira(
-          ENTRY_AMOUNTS.standard,
-        )} with three buses, and Pro for proprietors who run more than one school.`,
-      },
-      { property: "og:title", content: "GoGuard · School Management & Child Safety Platform" },
-      {
-        property: "og:description",
-        content:
-          "School management, attendance, gate safety and safer school transport in one platform. See exactly what your school would pay.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
-    ],
-  }),
+  head: () =>
+    pageSeo({
+      title: "GoGuard pricing · School management plans",
+      description: `GoGuard pricing for Nigerian private schools: Basic from ${formatNaira(
+        ENTRY_AMOUNTS.basic,
+      )} a month, Standard from ${formatNaira(
+        ENTRY_AMOUNTS.standard,
+      )} with three buses, and Pro for proprietors who run more than one school.`,
+      path: "/pricing",
+    }),
   component: Pricing,
 });
 

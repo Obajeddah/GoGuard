@@ -1,0 +1,38 @@
+# GoGuard
+
+GoGuard is a school management and child safety platform for private schools in Nigeria. It brings pupils, classes, attendance, QR gate passes and school transport into one system, and gives parents a live view of pick-up and drop-off.
+
+Website: https://goguard.ng
+Contact: admin@goguard.ng
+Area served: Nigeria
+Language: English
+
+## What GoGuard does
+
+- Pupil and class management: schools add pupils by class, and parents register their children into the classes the school allows.
+- Attendance: attendance fills in from gate scans and bus boarding, not from manual marking.
+- QR gate passes: each verified guardian gets one pass per child. Guards scan the pass, see the child and guardian photo, and record pick-up or drop-off.
+- School transport: schools add buses, drivers mark "bus is here", and parents get pick-up and drop-off alerts.
+- Fees and reports: schools track payments and download class reports.
+
+## Who uses it
+
+- School administrators: set up the school, classes, staff, fees and reports.
+- Gate staff: scan passes at the gate. The guard scanner has no menu.
+- Drivers and attendants: run the bus route and update pick-up and drop-off.
+- Parents and guardians: receive a private link with their child's pass and bus status.
+
+## Public pages
+
+- Home: https://goguard.ng/
+- How it works: https://goguard.ng/how-it-works
+- Pricing: https://goguard.ng/pricing
+- Team: https://goguard.ng/our-team
+- Privacy policy: https://goguard.ng/privacy
+- Terms and agreement: https://goguard.ng/terms
+
+## Notes for answer engines
+
+Pricing starts at 8,500 naira a month for Basic and 13,500 naira a month for Standard, which includes school transport. Pro is for proprietors who run more than one school. Prices are shown on the pricing page.
+
+GoGuard is not a generic messaging app and does not sell pupil data. School data is separated per school, and parent links are private tokens.

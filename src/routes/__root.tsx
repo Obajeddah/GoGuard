@@ -16,6 +16,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Toaster } from "@/components/ui/sonner";
 import { CookieConsent } from "@/components/cookie-consent";
 import { clearRememberChoice, sessionShouldEnd } from "@/lib/remember-me";
+import { OG_IMAGE, SITE_NAME, SITE_URL, structuredData } from "@/lib/seo";
 
 function NotFoundComponent() {
   return (
@@ -144,8 +145,26 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           content:
             "GoGuard is a school management and child safety platform: pupils, attendance, QR gate passes and school transport in one place.",
         },
+        { name: "application-name", content: SITE_NAME },
+        { name: "apple-mobile-web-app-title", content: SITE_NAME },
+        {
+          name: "robots",
+          content: "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1",
+        },
+        {
+          name: "googlebot",
+          content: "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1",
+        },
+        { property: "og:site_name", content: SITE_NAME },
+        { property: "og:locale", content: "en_NG" },
+        { property: "og:url", content: SITE_URL },
+        { property: "og:image", content: OG_IMAGE },
+        { property: "og:image:width", content: "1200" },
+        { property: "og:image:height", content: "630" },
+        { property: "og:image:alt", content: "GoGuard school management and child safety platform" },
         { property: "og:type", content: "website" },
         { name: "twitter:card", content: "summary_large_image" },
+        { name: "twitter:image", content: OG_IMAGE },
       ],
       links: [
         { rel: "preconnect", href: "https://fonts.googleapis.com" },
@@ -158,10 +177,20 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           rel: "stylesheet",
           href: appCss,
         },
+        { rel: "icon", href: "/favicon.ico", sizes: "any" },
         { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
         { rel: "icon", href: "/favicon-32x32.png", type: "image/png", sizes: "32x32" },
+        { rel: "icon", href: "/favicon-48x48.png", type: "image/png", sizes: "48x48" },
+        { rel: "icon", href: "/favicon-96x96.png", type: "image/png", sizes: "96x96" },
+        { rel: "icon", href: "/favicon-192x192.png", type: "image/png", sizes: "192x192" },
         { rel: "apple-touch-icon", href: "/apple-touch-icon.png", sizes: "180x180" },
         { rel: "manifest", href: manifestHref },
+      ],
+      scripts: [
+        {
+          type: "application/ld+json",
+          children: JSON.stringify(structuredData),
+        },
       ],
     };
   },
@@ -173,7 +202,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en-NG">
       <head>
         <HeadContent />
       </head>

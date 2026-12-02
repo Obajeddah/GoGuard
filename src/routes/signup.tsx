@@ -14,6 +14,7 @@ import { SignupCaptcha } from "@/components/signup-captcha";
 import { orgEmailPolicyError } from "@/lib/email-domain";
 import { friendlyError, passwordProblem } from "@/lib/form-errors";
 import { termsFor, type OrgType } from "@/lib/org-terms";
+import { pageSeo } from "@/lib/seo";
 
 import { AuthFrame, Field } from "@/components/auth-frame";
 import { Button } from "@/components/ui/button";
@@ -24,20 +25,14 @@ export const Route = createFileRoute("/signup")({
     ref: z.string().optional().catch(undefined),
     redirect: z.string().optional().catch(undefined),
   }),
-  head: () => ({
-    meta: [
-      { title: "Register your school · GoGuard" },
-      {
-        name: "description",
-        content: "Set up GoGuard for your school in a few minutes.",
-      },
-      { property: "og:title", content: "Register your school · GoGuard" },
-      {
-        property: "og:description",
-        content: "Set up GoGuard for your school in a few minutes.",
-      },
-    ],
-  }),
+  head: () =>
+    pageSeo({
+      title: "Register your school · GoGuard",
+      description:
+        "Set up GoGuard for your school in a few minutes: classes, pupils, guardians, gate passes and school transport.",
+      path: "/signup",
+      noindex: true,
+    }),
   component: SignupPage,
 });
 

@@ -3,6 +3,7 @@ import { ArrowRight, HeartHandshake, Code2, ShieldCheck, School } from "lucide-r
 
 import { PublicShell } from "@/components/public-shell";
 import { Button } from "@/components/ui/button";
+import { pageSeo } from "@/lib/seo";
 
 const CONTACT_EMAIL = "admin@goguard.ng";
 
@@ -29,16 +30,13 @@ const TEAM = [
 ] as const;
 
 export const Route = createFileRoute("/our-team")({
-  head: () => ({
-    meta: [
-      { title: "Team · GoGuard" },
-      {
-        name: "description",
-        content:
-          "The small team behind GoGuard, building school management and child safety tools with Nigerian private schools.",
-      },
-    ],
-  }),
+  head: () =>
+    pageSeo({
+      title: "Our team · GoGuard",
+      description:
+        "The small team behind GoGuard, building school management and child safety tools with Nigerian private schools.",
+      path: "/our-team",
+    }),
   component: TeamPage,
 });
 

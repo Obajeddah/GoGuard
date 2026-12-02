@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { PublicShell } from "@/components/public-shell";
+import { pageSeo } from "@/lib/seo";
 
 const CONTACT_EMAIL = "admin@goguard.ng";
 
@@ -15,16 +16,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export const Route = createFileRoute("/terms")({
-  head: () => ({
-    meta: [
-      { title: "Terms and agreement · GoGuard" },
-      {
-        name: "description",
-        content:
-          "The agreement between GoGuard and the schools that use it: accounts, roles, acceptable use, pupil data, plans and payments, availability and liability.",
-      },
-    ],
-  }),
+  head: () =>
+    pageSeo({
+      title: "Terms and agreement · GoGuard",
+      description:
+        "The agreement between GoGuard and the schools that use it: accounts, roles, acceptable use, pupil data, plans and payments, availability and liability.",
+      path: "/terms",
+    }),
   component: TermsPage,
 });
 

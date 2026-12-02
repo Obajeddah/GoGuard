@@ -18,6 +18,7 @@ import { Brand } from "@/components/brand";
 import { BookDemoDialog } from "@/components/book-demo-dialog";
 import { SiteFooter } from "@/components/site-footer";
 import { Button } from "@/components/ui/button";
+import { pageSeo } from "@/lib/seo";
 
 /**
  * Drop a recorded walkthrough in `public/` and point this at it
@@ -201,27 +202,13 @@ function Step({
 }
 
 export const Route = createFileRoute("/how-it-works")({
-  head: () => ({
-    meta: [
-      { title: "How GoGuard works · School setup, gate, bus and parent app" },
-      {
-        name: "description",
-        content:
-          "A step-by-step walkthrough of GoGuard for new schools: register your school, add pupils and guardians, scan at the gate, run the bus, and see it all in the parent app.",
-      },
-      {
-        property: "og:title",
-        content: "How GoGuard works · School setup, gate, bus and parent app",
-      },
-      {
-        property: "og:description",
-        content:
-          "A step-by-step walkthrough of GoGuard for new schools: register your school, add pupils and guardians, scan at the gate, run the bus, and see it all in the parent app.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  head: () =>
+    pageSeo({
+      title: "How GoGuard works · School setup, gate, bus and parent app",
+      description:
+        "A step-by-step walkthrough of GoGuard for new schools: register your school, add pupils and guardians, scan at the gate, run the bus, and see it all in the parent app.",
+      path: "/how-it-works",
+    }),
   component: HowItWorks,
 });
 

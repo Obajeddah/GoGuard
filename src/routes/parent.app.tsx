@@ -37,6 +37,7 @@ export const Route = createFileRoute("/parent/app")({
       { title: "GoGuard" },
       { name: "theme-color", content: "#1d3a30" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "robots", content: "noindex, nofollow" },
     ],
   }),
   component: ParentAppEntry,

@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { PublicShell } from "@/components/public-shell";
+import { pageSeo } from "@/lib/seo";
 
 const CONTACT_EMAIL = "admin@goguard.ng";
 
@@ -15,16 +16,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export const Route = createFileRoute("/privacy")({
-  head: () => ({
-    meta: [
-      { title: "Privacy policy · GoGuard" },
-      {
-        name: "description",
-        content:
-          "What GoGuard collects, why, who can see it, how long it is kept, and how schools, parents and guardians can ask about their data.",
-      },
-    ],
-  }),
+  head: () =>
+    pageSeo({
+      title: "Privacy policy · GoGuard",
+      description:
+        "What GoGuard collects, why, who can see it, how long it is kept, and how schools, parents and guardians can ask about their data.",
+      path: "/privacy",
+    }),
   component: PrivacyPage,
 });
 

@@ -16,6 +16,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { Testimonials } from "@/components/testimonials";
 import { Button } from "@/components/ui/button";
 import { EXTRA_BUS_NAIRA, EXTRA_CAMPUS_NAIRA, formatNaira, PLANS, quote } from "@/lib/billing";
+import { pageSeo } from "@/lib/seo";
 
 // The hero photo is a Lovable-hosted asset (`hero-gate.png.asset.json`) and its
 // `/__l5e/...` URL only resolves inside Lovable, so it 404s everywhere else.
@@ -24,23 +25,13 @@ import { EXTRA_BUS_NAIRA, EXTRA_CAMPUS_NAIRA, formatNaira, PLANS, quote } from "
 const heroImg = "/hero-gate.svg";
 
 export const Route = createFileRoute("/")({
-  head: () => ({
-    meta: [
-      { title: "GoGuard · School Management & Child Safety Platform" },
-      {
-        name: "description",
-        content:
-          "Pupil management, attendance, QR gate safety and school transport monitoring for private schools. Verified guardians and instant parent alerts.",
-      },
-      { property: "og:title", content: "GoGuard · School Management & Child Safety Platform" },
-      {
-        property: "og:description",
-        content: "Verified guardians, QR gate passes and instant email alerts for schools.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  head: () =>
+    pageSeo({
+      title: "GoGuard · School Management & Child Safety Platform",
+      description:
+        "Pupil management, attendance, QR gate safety and school transport monitoring for private schools in Nigeria. Verified guardians and instant parent alerts.",
+      path: "/",
+    }),
   component: Landing,
 });
 
