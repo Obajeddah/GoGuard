@@ -301,15 +301,16 @@ function Pricing() {
                   above 750, so those pupils cost nothing.
                 </li>
                 <li>
-                  Two schools of 100 pupils each with seven buses start at{" "}
-                  {formatNaira(config.minimumMonthlyNaira.pro ?? 0)} a month: five buses come with
-                  the two schools and two are paid for.
+                  Two schools of 100 pupils each with five buses start at{" "}
+                  {formatNaira(config.minimumMonthlyNaira.pro ?? 0)} a month: two of those buses
+                  are paid for inside the base.
                 </li>
                 <li>
-                  No buses? Pro No-Bus is {formatNaira(entryPriceNaira(config, "pro"))} for each
-                  school's first 100 pupils, so two schools are{" "}
-                  {formatNaira(entryPriceNaira(config, "pro") * 2)} a month, with no fleet tools and
-                  no bus charge.
+                  No buses? Pro No-Bus is {formatNaira(entryPriceNaira(config, "pro"))} for the
+                  main school's first 100 pupils and {formatNaira(config.extraSchoolNaira)} for the
+                  second, so two schools are{" "}
+                  {formatNaira(entryPriceNaira(config, "pro") + config.extraSchoolNaira)} a month,
+                  with no fleet tools and no bus charge.
                 </li>
                 <li>
                   Each bus above the included ones: {formatNaira(config.extraBusNaira)} a month.
@@ -350,7 +351,9 @@ function Pricing() {
               )} with ${config.extraBranchBuses} buses.`,
               `Schools that run no buses buy Pro No-Bus at ${formatNaira(
                 entryPriceNaira(config, "pro"),
-              )} for each school's first 100 pupils, with no fleet tools and no bus charge.`,
+              )} for the main school and ${formatNaira(
+                config.extraSchoolNaira,
+              )} for the second, with no fleet tools and no bus charge.`,
               `Billing starts at 100 pupils per school, so a school with fewer pays the 100-pupil price.`,
               `Above 100 pupils every school pays by band: ${pupilBandSentence(
                 config,

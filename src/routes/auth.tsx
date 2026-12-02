@@ -207,7 +207,7 @@ function AuthPage() {
                 onCheckedChange={(v) => setRemember(v === true)}
                 className="size-5"
               />
-              Keep me signed in on this device for 30 days
+              Keep me signed in for 30 days
             </label>
             {(confirmError || error) && (
               <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">

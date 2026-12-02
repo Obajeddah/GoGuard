@@ -15,7 +15,7 @@ const price = (plan: (typeof PLAN_IDS)[number]) => formatNaira(quote(plan).total
 
 /** Pro starts at two schools, and so does its smallest bill. */
 const PRO_FROM = quote("pro");
-/** The same two schools bought without buses, 8,500 each. */
+/** The same two schools bought without buses, 8,500 then 7,500. */
 const PRO_NO_BUS_FROM = quote("pro", { campuses: 2, noBuses: true });
 
 const ROWS: { group: string; rows: { label: string; values: [Value, Value, Value] }[] }[] = [
@@ -27,7 +27,7 @@ const ROWS: { group: string; rows: { label: string; values: [Value, Value, Value
         values: [
           `${price("basic")} from`,
           `${price("standard")} from`,
-          `${formatNaira(PRO_FROM.totalNaira)} from, for 2 schools with 7 buses, or ${formatNaira(
+          `${formatNaira(PRO_FROM.totalNaira)} from, for 2 schools with 5 buses, or ${formatNaira(
             PRO_NO_BUS_FROM.totalNaira,
           )} without buses`,
         ],
@@ -61,7 +61,9 @@ const ROWS: { group: string; rows: { label: string; values: [Value, Value, Value
           "Not available",
           `${formatNaira(PRO_NO_BUS_FROM.totalNaira)}/month for 2 schools, ${formatNaira(
             PLANS.pro.amountNaira,
-          )} for each school's first 100 pupils, no fleet tools`,
+          )} for the main school and ${formatNaira(
+            EXTRA_CAMPUS_NAIRA,
+          )} for the second, no fleet tools`,
         ],
       },
       {

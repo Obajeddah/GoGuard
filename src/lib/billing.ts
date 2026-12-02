@@ -16,8 +16,8 @@ import {
  *
  *   Basic      8,500  1 school, up to 100 pupils, no buses
  *   Standard  13,500  1 school, up to 100 pupils, 3 buses: 1 paid, 2 free
- *   Pro       26,000  two schools of up to 100 pupils each, seven buses: five
- *                     come with the two schools and two are paid at 5,000 each.
+ *   Pro       26,000  two schools of up to 100 pupils each, five buses: two
+ *                     are paid at 5,000 each inside the base.
  *
  * Every pupil after a school's first 100 is charged by band, on every plan:
  * 80 from 101 to 250, 75 to 500, 70 to 750 and 60 to 1,000. Each rate covers
@@ -29,10 +29,11 @@ import {
  * Pro is for schools running more than one branch, so it is always billed from
  * two schools up. Each school is priced on its own pupils.
  *
- * A proprietor whose schools run no buses buys Pro No-Bus instead. Every school
- * pays the same 8,500 base for its first 100 pupils, so two schools are 17,000,
- * no bus is covered or charged, and no administrator gets fleet tools. Pupils
- * above 100 are charged on the same bands, and it is still one Pro bill.
+ * A proprietor whose schools run no buses buys Pro No-Bus instead. The main
+ * school pays 8,500 and the second 7,500 for its first 100 pupils, so two
+ * schools are 16,000, no bus is covered or charged, and no administrator gets
+ * fleet tools. Pupils above 100 are charged on the same bands, and it is still
+ * one Pro bill.
  *
  * Add-ons, identical on every plan that allows them:
  *   each extra bus     5,000 / month (Standard's first three are included, and
@@ -258,7 +259,7 @@ export function quote(plan: PlanId, fleet: Partial<FleetSize> = {}): Quote {
     tier: detail.tier,
     baseNaira: detail.baseNaira,
     campusNaira: detail.extraSchoolNaira,
-    busNaira: detail.extraBusNaira,
+    busNaira: detail.extraBusNaira + detail.transportNaira,
     pupilNaira: detail.pupilChargeNaira,
     totalNaira: detail.monthlyNaira,
     monthlyNaira: detail.monthlyNaira,

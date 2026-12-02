@@ -123,8 +123,8 @@ export function PricingCalculator({ config = DEFAULT_PRICING }: { config?: Prici
   const plan: PricingPlanId = multiSchool ? "pro" : hasBuses ? "standard" : "basic";
   const activeBuses = hasBuses ? buses : 0;
   const activeSchools = multiSchool ? Math.max(2, schools) : 1;
-  // Pro with the bus switch off is Pro No-Bus: each school pays its own 8,500
-  // base and no account on the plan gets fleet tools.
+  // Pro with the bus switch off is Pro No-Bus: 8,500 for the main school and
+  // 7,500 for the second, and no account on the plan gets fleet tools.
   const noBuses = multiSchool && !hasBuses;
   const noBusSchoolNaira = entryPriceNaira(config, "pro");
 
@@ -395,7 +395,7 @@ export function PricingCalculator({ config = DEFAULT_PRICING }: { config?: Prici
               {multiSchool && (
                 <p className="mt-3 rounded-xl bg-secondary/60 p-3 text-xs text-muted-foreground">
                   {noBuses
-                    ? `No buses: Pro No-Bus charges ${formatNaira(noBusSchoolNaira)} for each school's first 100 pupils, so ${activeSchools} schools are ${formatNaira(quote.monthlyNaira)} a month. No fleet tools are included and no bus is charged. Switch buses on for full Pro.`
+                    ? `No buses: Pro No-Bus charges ${formatNaira(noBusSchoolNaira)} for the main school's first 100 pupils and ${formatNaira(config.extraSchoolNaira)} for the second, so ${activeSchools} schools are ${formatNaira(quote.monthlyNaira)} a month. No fleet tools are included and no bus is charged. Switch buses on for full Pro.`
                     : `With buses, each school brings its own: ${formatNaira(config.extraSchoolNaira)} for the second school's first 100 pupils with ${config.extraSchoolBuses} buses, and ${formatNaira(config.extraBranchNaira)} for each school after that with ${config.extraBranchBuses}.`}
                 </p>
               )}

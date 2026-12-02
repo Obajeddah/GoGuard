@@ -18,8 +18,8 @@ export const PRICING_PLAN_IDS: PricingPlanId[] = ["basic", "standard", "pro"];
 
 /**
  * Pro bought by a school that runs no buses. It is still Pro (several schools,
- * one bill), each school pays the same 8,500 base, and nobody on the plan gets
- * fleet tools.
+ * one bill): 8,500 for the main school and 7,500 for the second, both for their
+ * first 100 pupils, and nobody on the plan gets fleet tools.
  */
 export const NO_BUS_PRO_NAME = "Pro No-Bus";
 
@@ -87,7 +87,7 @@ export interface PricingConfig {
   overagePupilNaira: number;
   /**
    * The smallest monthly bill on a plan, whatever it runs. Pro starts at
-   * 26,000 for two schools of up to 100 pupils each with seven buses, so its
+   * 26,000 for two schools of up to 100 pupils each with five buses, so its
    * bill never sits below that figure.
    */
   minimumMonthlyNaira: Partial<Record<PricingPlanId, number>>;
@@ -173,7 +173,7 @@ export const DEFAULT_PRICING: PricingConfig = {
   overagePupilNaira: 0,
   // Pro is sold from two schools: 8,500 for the main school and 7,500 for the
   // second, plus two paid buses at 5,000 each. Five buses come with the two
-  // schools, so 26,000 covers both schools at 100 pupils and seven buses.
+  // schools, so 26,000 covers both schools at 100 pupils and five buses.
   minimumMonthlyNaira: { pro: 26_000 },
   termlyMonths: 3,
   termlyDiscountPercent: 0,
@@ -381,6 +381,8 @@ export interface SubscriptionQuote {
   includedBuses: number;
   extraBuses: number;
   extraBusNaira: number;
+  /** Pro's two paid buses inside the base for its first two schools. */
+  transportNaira: number;
   /** Pupils charged at the per-pupil rate, above each school's first 100. */
   pupilChargeNaira: number;
   /** Free pupil slots included on top of the paid pupil capacity. */
@@ -410,9 +412,9 @@ export function quoteSubscription(
 
   const requestedSchools = Math.max(1, wholeNumber(input.schools, 1));
   const schools = plan === "pro" ? Math.max(2, requestedSchools) : 1;
-  // Pro can be bought without school buses: every school then pays its own
-  // 8,500 base for its first 100 pupils, no bus is covered or charged, and the
-  // plan carries no fleet tools for any of its administrators.
+  // Pro can be bought without school buses: the main school pays 8,500 and the
+  // second 7,500 for its first 100 pupils, with each school after that at
+  // 12,500. No bus is covered or charged, and the plan carries no fleet tools.
   const noBuses = plan === "pro" && input.noBuses === true;
   const activeBuses = plan === "basic" || noBuses ? 0 : wholeNumber(input.buses, 0);
 
@@ -442,16 +444,12 @@ export function quoteSubscription(
   // Every school pays the banded rate for each pupil after its first 100, so a
   // school that grows by one pupil pays for exactly that pupil. The minimum
   // keeps a small school on the 100-pupil price instead of shrinking below it.
-  // Without buses every school is the same 8,500 base, so two schools start at
-  // 17,000 instead of Pro's 26,000 with its buses. Pupils above 100 are charged
-  // on the same bands at every school.
-  const schoolBaseNaira = (count: number) =>
-    noBuses
-      ? entryPriceNaira(config, plan) + bandChargeNaira(config, count)
-      : pupilPriceNaira(config, plan, count);
-  const baseNaira = schoolBaseNaira(mainPupils);
+  // Without buses the main school is 8,500 and the second 7,500, so two schools
+  // start at 16,000 instead of Pro's 26,000 with its buses. Pupils above 100
+  // are charged on the same bands at every school.
+  const baseNaira = pupilPriceNaira(config, plan, mainPupils);
   const extraBranchPrices = extraBranchPupils.map((count, index) =>
-    noBuses ? schoolBaseNaira(count) : extraSchoolPriceNaira(config, plan, count, index),
+    extraSchoolPriceNaira(config, plan, count, index),
   );
   const extraSchools = extraBranchPrices.length;
   const extraSchoolNaira = extraBranchPrices.reduce((sum, price) => sum + price, 0);
@@ -479,11 +477,19 @@ export function quoteSubscription(
   const extraBuses = Math.max(0, activeBuses - includedBuses);
   const extraBusNaira = extraBuses * config.extraBusNaira;
 
-  const rawMonthlyNaira = baseNaira + extraSchoolNaira + extraBusNaira;
-  // A plan can have a floor: Pro is sold from two schools with five buses, so
-  // nothing on it is billed below that figure.
-  // The Pro floor pays for its buses, so a Pro without buses has no floor: two
-  // schools of 100 pupils are billed 17,000, one school's base each.
+  // Two of the five buses that come with Pro's first two schools are paid for
+  // inside the base. Charging them explicitly keeps Pro above Standard at every
+  // fleet size, instead of only topping the bill up to a minimum.
+  const transportNaira =
+    plan === "pro" && !noBuses
+      ? Math.max(0, config.extraSchoolBuses) * config.extraBusNaira
+      : 0;
+
+  const rawMonthlyNaira = baseNaira + extraSchoolNaira + transportNaira + extraBusNaira;
+  // A plan can have a floor: Pro with buses is sold from two schools with five
+  // buses, so nothing on it is billed below that figure.
+  // Pro without buses has no floor: two schools of 100 pupils are billed 16,000,
+  // 8,500 for the main school and 7,500 for the second.
   const minimum = noBuses
     ? 0
     : Math.max(0, wholeNumber(config.minimumMonthlyNaira[plan] ?? 0, 0));
@@ -521,9 +527,12 @@ export function quoteSubscription(
     });
   else if (plan !== "basic")
     lines.push({
-      label: "Buses included",
-      detail: `${includedBuses} ${includedBuses === 1 ? "bus" : "buses"} covered by the plan`,
-      amountNaira: 0,
+      label: plan === "pro" ? "Buses" : "Buses included",
+      detail:
+        plan === "pro"
+          ? `${includedBuses} buses in total, ${config.extraSchoolBuses} paid for inside the base`
+          : `${includedBuses} ${includedBuses === 1 ? "bus" : "buses"} covered by the plan`,
+      amountNaira: transportNaira,
     });
   if (extraBuses > 0)
     lines.push({
@@ -571,6 +580,7 @@ export function quoteSubscription(
     includedBuses,
     extraBuses,
     extraBusNaira,
+    transportNaira,
     pupilChargeNaira,
     freePupilSlots,
     monthlyNaira,

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { MailCheck } from "lucide-react";
+import { Eye, EyeOff, MailCheck } from "lucide-react";
 import { z } from "zod";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -18,6 +18,7 @@ import { pageSeo } from "@/lib/seo";
 
 import { AuthFrame, Field } from "@/components/auth-frame";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 
 export const Route = createFileRoute("/signup")({
@@ -63,6 +64,10 @@ function SignupPage() {
     email: "",
     password: "",
   });
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [agreed, setAgreed] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -80,6 +85,10 @@ function SignupPage() {
     if (policy) next["email"] = policy;
     const pwProblem = form.password ? passwordProblem(form.password) : null;
     if (pwProblem) next["password"] = pwProblem;
+    if (form.password !== confirmPassword)
+      next["confirmPassword"] = "The two passwords don't match.";
+    if (!agreed)
+      next["terms"] = "Please agree to the terms and privacy policy to continue.";
     setErrors(next);
     if (Object.keys(next).length || !parsed.success) return;
 
@@ -209,12 +218,44 @@ function SignupPage() {
             <Input type="email" value={form.email} onChange={set("email")} autoComplete="email" />
           </Field>
           <Field label="Password" hint="At least 8 characters." error={errors["password"]}>
-            <Input
-              type="password"
-              value={form.password}
-              onChange={set("password")}
-              autoComplete="new-password"
-            />
+            <div className="relative">
+              <Input
+                type={showPassword ? "text" : "password"}
+                value={form.password}
+                onChange={set("password")}
+                autoComplete="new-password"
+                className="pr-11"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground hover:text-foreground"
+              >
+                {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              </button>
+            </div>
+          </Field>
+          <Field label="Confirm password" error={errors["confirmPassword"]}>
+            <div className="relative">
+              <Input
+                type={showConfirm ? "text" : "password"}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                autoComplete="new-password"
+                className="pr-11"
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirm((v) => !v)}
+                aria-label={showConfirm ? "Hide password" : "Show password"}
+                aria-pressed={showConfirm}
+                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground hover:text-foreground"
+              >
+                {showConfirm ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              </button>
+            </div>
           </Field>
           <Field label="Referral code (optional)">
             <Input
@@ -235,6 +276,48 @@ function SignupPage() {
         ) : config.isLoading ? (
           <p className="text-sm text-muted-foreground">Loading security check…</p>
         ) : null}
+        <div>
+          <label className="flex cursor-pointer items-start gap-3 text-sm">
+            <Checkbox
+              checked={agreed}
+              onCheckedChange={(v) => {
+                const on = v === true;
+                setAgreed(on);
+                if (on)
+                  setErrors((current) => {
+                    const rest = { ...current };
+                    delete rest["terms"];
+                    return rest;
+                  });
+              }}
+              className="mt-0.5 size-5"
+            />
+            <span>
+              I agree to the{" "}
+              <Link
+                to="/terms"
+                target="_blank"
+                rel="noreferrer"
+                className="font-medium text-primary underline underline-offset-4"
+              >
+                terms and agreement
+              </Link>{" "}
+              and the{" "}
+              <Link
+                to="/privacy"
+                target="_blank"
+                rel="noreferrer"
+                className="font-medium text-primary underline underline-offset-4"
+              >
+                privacy policy
+              </Link>
+              .
+            </span>
+          </label>
+          {errors["terms"] && (
+            <p className="mt-1.5 text-sm text-destructive">{errors["terms"]}</p>
+          )}
+        </div>
         {errors["form"] && (
           <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
             {errors["form"]}

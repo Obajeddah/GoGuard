@@ -58,7 +58,7 @@ const PLAN_COPY: Record<PlanId, { note: string; limits: string; features: string
         EXTRA_BRANCH_NAIRA,
       )} for each branch after that with 3`,
       `No buses? ${formatNaira(
-        PLANS.pro.amountNaira * 2,
+        PLANS.pro.amountNaira + EXTRA_CAMPUS_NAIRA,
       )}/month for two schools as Pro No-Bus, with no fleet tools`,
       `${formatNaira(EXTRA_BUS_NAIRA)}/month for each bus above the included ones`,
     ],

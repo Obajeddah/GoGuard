@@ -36,11 +36,22 @@ describe("Plan prices", () => {
     expect(includedBuses("basic", 1)).toBe(0);
     expect(includedBuses("standard", 1)).toBe(3);
   });
-  it("charges 17,000 for Pro without buses: 8,500 for each school", () => {
+  it("charges 16,000 for Pro without buses: 8,500 then 7,500", () => {
     const noBus = quote("pro", { campuses: 2, noBuses: true });
     expect(noBus.name).toBe("Pro No-Bus");
     expect(noBus.includedBuses).toBe(0);
-    expect(noBus.totalNaira).toBe(17_000);
+    expect(noBus.totalNaira).toBe(16_000);
+  });
+  it("never prices Pro below Standard at the same pupils and buses", () => {
+    for (const buses of [0, 3, 5, 8, 12]) {
+      const standard = planPriceNaira("standard", { campuses: 1, buses, pupils: 100 });
+      const pro = planPriceNaira("pro", { campuses: 2, buses, pupils: 100 });
+      expect(pro).toBeGreaterThan(standard);
+    }
+    // From five buses up, Pro is exactly two paid buses more than Standard.
+    const standard450 = planPriceNaira("standard", { campuses: 1, buses: 5, pupils: 450 });
+    const pro450 = planPriceNaira("pro", { campuses: 2, buses: 5, pupils: 450 });
+    expect(pro450).toBe(standard450 + 2_500);
   });
   it("includes five buses for two Pro schools and three more at each branch after", () => {
     expect(includedBuses("pro", 2)).toBe(5);
@@ -66,11 +77,13 @@ describe("Plan prices", () => {
     expect(TRIAL_DAYS).toBe(30);
   });
   it("has no ceiling on Pro schools or buses", () => {
-    // Four schools: 8,500 main, 7,500 second, 12,500 each after that, with
-    // eleven buses included. Nothing is capped.
-    expect(planPriceNaira("pro", { campuses: 4, buses: 7 })).toBe(8_500 + 7_500 + 2 * 12_500);
+    // Four schools: 8,500 main, 7,500 second, 12,500 each after that, plus
+    // 10,000 for the two paid buses, with eleven buses included. Nothing is capped.
+    expect(planPriceNaira("pro", { campuses: 4, buses: 7 })).toBe(
+      8_500 + 7_500 + 2 * 12_500 + 10_000,
+    );
     expect(planPriceNaira("pro", { campuses: 4, buses: 12 })).toBe(
-      8_500 + 7_500 + 2 * 12_500 + 5_000,
+      8_500 + 7_500 + 2 * 12_500 + 10_000 + 5_000,
     );
   });
 });
@@ -83,9 +96,9 @@ describe("Bills for a real school", () => {
     ["standard", 1, 6, 28_500],
     ["pro", 1, 3, 26_000],
     ["pro", 2, 5, 26_000],
-    ["pro", 3, 7, 28_500],
-    ["pro", 3, 8, 28_500],
-    ["pro", 3, 9, 33_500],
+    ["pro", 3, 7, 38_500],
+    ["pro", 3, 8, 38_500],
+    ["pro", 3, 9, 43_500],
   ];
   for (const [plan, campuses, buses, expected] of cases) {
     it(`${plan}, ${campuses} campuses, ${buses} buses is ₦${expected.toLocaleString("en-NG")}`, () => {
@@ -96,15 +109,14 @@ describe("Bills for a real school", () => {
     const priced = quote("pro", { campuses: 3, buses: 9 });
     expect(priced.baseNaira).toBe(8_500);
     expect(priced.campusNaira).toBe(7_500 + 12_500);
-    expect(priced.busNaira).toBe(5_000);
+    expect(priced.busNaira).toBe(15_000);
     expect(priced.extraCampuses).toBe(2);
     expect(priced.extraBuses).toBe(1);
   });
-  it("holds Pro to its 26,000 base until the two paid buses are used up", () => {
-    // Two campuses and six buses still come to the base, which already covers
-    // the five buses of the two schools and two more paid-for buses.
-    expect(planPriceNaira("pro", { campuses: 2, buses: 6 })).toBe(26_000);
-    expect(planPriceNaira("pro", { campuses: 2, buses: 8 })).toBe(31_000);
+  it("charges for buses above the five that 26,000 covers", () => {
+    // 26,000 covers the two schools and five buses, two of them paid for.
+    expect(planPriceNaira("pro", { campuses: 2, buses: 6 })).toBe(31_000);
+    expect(planPriceNaira("pro", { campuses: 2, buses: 8 })).toBe(41_000);
   });
   it("adds ₦5,000 for each bus past the allowance", () => {
     expect(planPriceNaira("pro", { campuses: 3, buses: 9 })).toBe(

@@ -90,7 +90,7 @@ const FAQS = [
     question: "Can a proprietor manage multiple schools?",
     answer: `Yes, on Pro. Two schools of up to 100 pupils each start at ${formatNaira(
       DEFAULT_PRICING.minimumMonthlyNaira.pro ?? 0,
-    )} a month with seven buses, five included and two paid for. As pupils are added, each school is charged on its own pupil bands: ${pupilBandSentence(
+    )} a month with five buses, two of them paid for inside the base. As pupils are added, each school is charged on its own pupil bands: ${pupilBandSentence(
       DEFAULT_PRICING,
     )}. The second school is ${formatNaira(
       DEFAULT_PRICING.extraSchoolNaira,
@@ -106,7 +106,11 @@ const FAQS = [
       quote("pro", { campuses: 2, noBuses: true }).totalNaira,
     )} a month for two schools of up to 100 pupils each, and ${formatNaira(
       DEFAULT_PRICING.tiers[0]?.amounts.pro ?? 8_500,
-    )} for each school after that. It is the same Pro dashboard, branch administrators and one bill, without fleet tools, and no bus is ever charged. Above 100 pupils a school pays the same bands: ${pupilBandSentence(
+    )} for each school after that. The second school is ${formatNaira(
+      DEFAULT_PRICING.extraSchoolNaira,
+    )} and each further school is ${formatNaira(
+      DEFAULT_PRICING.extraBranchNaira,
+    )}. It is the same Pro dashboard, branch administrators and one bill, without fleet tools, and no bus is ever charged. Above 100 pupils a school pays the same bands: ${pupilBandSentence(
       DEFAULT_PRICING,
     )}.`,
   },

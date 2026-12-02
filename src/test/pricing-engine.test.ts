@@ -120,12 +120,13 @@ describe("Pro multi-school", () => {
     const three = quoteSubscription(config, { plan: "pro", pupils: 90, schools: 3, buses: 8 });
     expect(three.includedBuses).toBe(8);
     expect(three.extraBuses).toBe(0);
-    expect(three.monthlyNaira).toBe(8_500 + 7_500 + config.extraBranchNaira);
+    // 8,500 main + 7,500 second + 12,500 third + 10,000 for the two paid buses.
+    expect(three.monthlyNaira).toBe(38_500);
 
     const nine = quoteSubscription(config, { plan: "pro", pupils: 90, schools: 3, buses: 9 });
     expect(nine.extraBuses).toBe(1);
     expect(nine.extraBusNaira).toBe(5_000);
-    expect(nine.monthlyNaira).toBe(28_500 + 5_000);
+    expect(nine.monthlyNaira).toBe(43_500);
   });
 
   it("prices every school on its own pupils", () => {
@@ -148,7 +149,7 @@ describe("Pro multi-school", () => {
     expect(one.monthlyNaira).toBe(26_000);
   });
 
-  it("prices Pro without buses as each school's own 8,500 base", () => {
+  it("prices Pro without buses at 8,500 for the main school and 7,500 for the second", () => {
     const two = quoteSubscription(config, {
       plan: "pro",
       pupils: 100,
@@ -160,16 +161,16 @@ describe("Pro multi-school", () => {
     expect(two.includedBuses).toBe(0);
     expect(two.activeBuses).toBe(0);
     expect(two.baseNaira).toBe(8_500);
-    expect(two.monthlyNaira).toBe(17_000);
+    expect(two.monthlyNaira).toBe(16_000);
 
-    // Every school after the second is the same 8,500 base, with no bus add-on.
+    // A third school is 12,500, with no bus add-on.
     const three = quoteSubscription(config, {
       plan: "pro",
       pupils: 100,
       schools: 3,
       noBuses: true,
     });
-    expect(three.monthlyNaira).toBe(25_500);
+    expect(three.monthlyNaira).toBe(28_500);
     expect(three.lines.some((line) => line.label === "No buses")).toBe(true);
   });
 
@@ -182,8 +183,8 @@ describe("Pro multi-school", () => {
       schools: 2,
       noBuses: true,
     });
-    // 8,500 base + 150 pupils at 80 at the main school, then the 8,500 branch.
-    expect(priced.monthlyNaira).toBe(8_500 + 150 * 80 + 8_500);
+    // 8,500 base + 150 pupils at 80 at the main school, then the 7,500 branch.
+    expect(priced.monthlyNaira).toBe(8_500 + 150 * 80 + 7_500);
   });
 
   it("charges a bigger branch on its own bands above 100", () => {
@@ -196,7 +197,8 @@ describe("Pro multi-school", () => {
     });
     // 7,500 for the branch's first 100 pupils, then 150 at 80 and 150 at 75.
     expect(big.extraBranchPrices).toEqual([30_750]);
-    expect(big.monthlyNaira).toBe(8_500 + 30_750);
+    // Plus 10,000 for the two paid buses that Pro's first two schools carry.
+    expect(big.monthlyNaira).toBe(8_500 + 30_750 + 10_000);
     // 400 pupils paid for, plus the 10 free slots a school above 200 gets.
     expect(big.includedPupilCapacity).toBe(100 + 400 + 10);
   });
