@@ -1,3 +1,4 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearch } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -9,7 +10,6 @@ import {
   Building2,
   Calculator,
   Check,
-  Loader2,
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -579,7 +579,7 @@ export function PricingCalculator({ config = DEFAULT_PRICING }: { config?: Prici
               disabled={paying}
               className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-signal px-4 py-3 text-sm font-semibold text-signal-foreground transition hover:opacity-90 disabled:opacity-70"
             >
-              {paying && <Loader2 className="size-4 animate-spin" aria-hidden />} Pay for{" "}
+              {paying && <GoGuardLoader className="size-4" aria-hidden />} Pay for{" "}
               {planLabel(plan)} <ArrowRight className="size-4" aria-hidden />
             </button>
           ) : signedIn ? (
@@ -603,13 +603,6 @@ export function PricingCalculator({ config = DEFAULT_PRICING }: { config?: Prici
                 className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-signal px-4 py-3 text-sm font-semibold text-signal-foreground transition hover:opacity-90"
               >
                 Log in to pay <ArrowRight className="size-4" aria-hidden />
-              </Link>
-              <Link
-                to="/signup"
-                search={{ redirect: returnTo }}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-ink-foreground/25 px-4 py-3 text-sm font-semibold text-ink-foreground transition hover:bg-ink-foreground/10"
-              >
-                Create an account
               </Link>
             </div>
           )}

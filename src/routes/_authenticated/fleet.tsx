@@ -1,3 +1,4 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -7,7 +8,6 @@ import {
   Bus,
   Eye,
   Gauge,
-  Loader2,
   MapPin,
   PhoneCall,
   Plus,
@@ -307,7 +307,7 @@ function RideHistory({ orgId }: { orgId: string }) {
     },
   });
 
-  if (rides.isLoading) return <Loader2 className="size-5 animate-spin text-muted-foreground" />;
+  if (rides.isLoading) return <GoGuardLoader className="size-5 text-muted-foreground" />;
   if (!rides.data?.length)
     return (
       <div className="rounded-3xl border border-dashed p-8 text-center">
@@ -433,7 +433,7 @@ function LiveTracking({ orgId }: { orgId: string }) {
       </div>
 
       <div className="space-y-3">
-        {live.isLoading && <Loader2 className="size-5 animate-spin text-muted-foreground" />}
+        {live.isLoading && <GoGuardLoader className="size-5 text-muted-foreground" />}
         {!live.isLoading && rows.length === 0 && (
           <div className="rounded-3xl border border-dashed p-8 text-center">
             <Bus className="mx-auto size-8 text-muted-foreground" />
@@ -530,7 +530,7 @@ function LiveTracking({ orgId }: { orgId: string }) {
 function MapFallback() {
   return (
     <div className="flex size-full items-center justify-center">
-      <Loader2 className="size-6 animate-spin text-muted-foreground" />
+      <GoGuardLoader className="size-6 text-muted-foreground" />
     </div>
   );
 }
@@ -697,7 +697,7 @@ function Buses({ orgId, classes }: { orgId: string; classes: string[] }) {
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
       <div className="space-y-3">
-        {buses.isLoading && <Loader2 className="size-5 animate-spin text-muted-foreground" />}
+        {buses.isLoading && <GoGuardLoader className="size-5 text-muted-foreground" />}
         {buses.data?.length === 0 && (
           <div className="rounded-3xl border border-dashed p-8 text-center text-muted-foreground">
             No buses yet.
@@ -805,7 +805,7 @@ function Buses({ orgId, classes }: { orgId: string; classes: string[] }) {
             className="w-full"
             disabled={add.isPending || busBlocked || branchLocked}
           >
-            {add.isPending && <Loader2 className="animate-spin" />} Add bus
+            {add.isPending && <GoGuardLoader />} Add bus
           </Button>
         </form>
 
@@ -866,7 +866,7 @@ function Buses({ orgId, classes }: { orgId: string; classes: string[] }) {
                     disabled={buying}
                     onClick={() => void buySlots()}
                   >
-                    {buying && <Loader2 className="animate-spin" />} Pay{" "}
+                    {buying && <GoGuardLoader />} Pay{" "}
                     {formatNaira(buyCount * EXTRA_BUS_NAIRA)}
                   </Button>
                   <p className="text-xs text-muted-foreground">
@@ -1255,7 +1255,7 @@ function RidersDialog({
             {selected.size} selected
           </p>
           <Button onClick={() => save.mutate()} disabled={save.isPending}>
-            {save.isPending && <Loader2 className="animate-spin" />} Save
+            {save.isPending && <GoGuardLoader />} Save
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1341,7 +1341,7 @@ function BusPupils({ orgId }: { orgId: string }) {
   };
 
   if (riders.isLoading || buses.isLoading)
-    return <Loader2 className="size-5 animate-spin text-muted-foreground" />;
+    return <GoGuardLoader className="size-5 text-muted-foreground" />;
 
   return (
     <div className="max-w-3xl space-y-6">

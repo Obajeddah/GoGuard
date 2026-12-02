@@ -1,7 +1,8 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bus, CalendarCheck, Clock, Download, Loader2, Search, Users } from "lucide-react";
+import { Bus, CalendarCheck, Clock, Download, Search, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -262,7 +263,7 @@ function AttendancePage() {
               onClick={() => void download()}
               disabled={busy || loading || !days.length || !exportOpen}
             >
-              {busy ? <Loader2 className="animate-spin" /> : <Download />} Download Excel (visible)
+              {busy ? <GoGuardLoader /> : <Download />} Download Excel (visible)
             </Button>
             <p className="text-xs text-muted-foreground">
               {classFilter === "all" && !q.trim()
@@ -385,7 +386,7 @@ function AttendancePage() {
 
       {loading ? (
         <div className="flex justify-center py-16">
-          <Loader2 className="size-6 animate-spin text-muted-foreground" />
+          <GoGuardLoader className="size-6 text-muted-foreground" />
         </div>
       ) : marks.isError ? (
         <p className="rounded-2xl border bg-card py-12 text-center text-muted-foreground">
@@ -591,7 +592,7 @@ function AttendanceSettings({
             </p>
           )}
           <Button variant="signal" disabled={save.isPending} onClick={() => save.mutate()}>
-            {save.isPending && <Loader2 className="animate-spin" />} Save attendance settings
+            {save.isPending && <GoGuardLoader />} Save attendance settings
           </Button>
         </div>
       )}

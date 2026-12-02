@@ -1,8 +1,9 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, Loader2 } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
 
@@ -169,7 +170,7 @@ export function UsageAndPayments() {
         </div>
       </div>
 
-      {sub.isLoading && <Loader2 className="size-5 animate-spin text-muted-foreground" />}
+      {sub.isLoading && <GoGuardLoader className="size-5 text-muted-foreground" />}
       {sub.data && !sub.data.ok && (
         <p className="rounded-2xl border border-dashed p-4 text-sm text-muted-foreground">
           {sub.data.error}
@@ -212,7 +213,7 @@ export function UsageAndPayments() {
           The last 12 payments for this school, newest first.
         </p>
         {payments.isLoading && (
-          <Loader2 className="mt-3 size-5 animate-spin text-muted-foreground" />
+          <GoGuardLoader className="mt-3 size-5 text-muted-foreground" />
         )}
         {payments.isError && (
           <p className="mt-3 text-sm text-destructive">
@@ -424,7 +425,7 @@ function Growth({ data }: { data: MySubscription }) {
               disabled={pay.isPending}
               onClick={() => pay.mutate()}
             >
-              {pay.isPending && <Loader2 className="animate-spin" />} Pay{" "}
+              {pay.isPending && <GoGuardLoader />} Pay{" "}
               {formatNaira(next.totalNaira)} now
             </Button>
             <Button

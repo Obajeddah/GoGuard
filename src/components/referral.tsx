@@ -1,8 +1,9 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { format } from "date-fns";
-import { Check, Copy, Gift, Loader2 } from "lucide-react";
+import { Check, Copy, Gift } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -100,7 +101,7 @@ export function Referral({ compact = false }: { compact?: boolean }) {
           disabled={points < 1 || use.isPending}
           onClick={() => use.mutate()}
         >
-          {use.isPending && <Loader2 className="animate-spin" />} Use 1 point
+          {use.isPending && <GoGuardLoader />} Use 1 point
         </Button>
       </div>
 

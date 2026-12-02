@@ -1,19 +1,18 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
 import {
   ArrowRight,
   BarChart3,
   Bus,
   Check,
   CheckCircle2,
-  Instagram,
-  Linkedin,
-  Mail,
   QrCode,
-  Twitter,
   Users,
 } from "lucide-react";
 
 import { Brand } from "@/components/brand";
+import { BookDemoDialog } from "@/components/book-demo-dialog";
+import { SiteFooter } from "@/components/site-footer";
 import { Testimonials } from "@/components/testimonials";
 import { Button } from "@/components/ui/button";
 import { EXTRA_BUS_NAIRA, EXTRA_CAMPUS_NAIRA, formatNaira, PLANS, quote } from "@/lib/billing";
@@ -47,15 +46,6 @@ export const Route = createFileRoute("/")({
 
 const POINTS = ["Verified guardians.", "QR gate passes.", "Instant parent alerts."];
 
-/** Replace the "#" with the real profile links when the accounts are ready. */
-const SOCIALS = [
-  { label: "GoGuard on X", href: "#", Icon: Twitter },
-  { label: "GoGuard on Instagram", href: "#", Icon: Instagram },
-  { label: "GoGuard on LinkedIn", href: "#", Icon: Linkedin },
-] as const;
-
-const CONTACT_EMAIL = "admin@goguard.ng";
-
 
 const FEATURES = [
   {
@@ -81,6 +71,7 @@ const FEATURES = [
 ];
 
 function Landing() {
+  const [demoOpen, setDemoOpen] = useState(false);
   return (
     <div className="relative flex min-h-screen flex-col overflow-hidden">
       <div className="bg-aurora pointer-events-none absolute inset-0 -z-10" aria-hidden />
@@ -104,9 +95,10 @@ function Landing() {
             <Button asChild variant="ghost" size="sm" className="rounded-full">
               <Link to="/auth">Sign in</Link>
             </Button>
-            <Button asChild size="sm" className="rounded-full">
-              <Link to="/signup">Register</Link>
+            <Button size="sm" className="rounded-full" onClick={() => setDemoOpen(true)}>
+              Book Demo
             </Button>
+            <BookDemoDialog open={demoOpen} onOpenChange={setDemoOpen} />
           </nav>
         </div>
       </header>
@@ -228,45 +220,7 @@ function Landing() {
 
       </main>
 
-      <footer className="mx-auto mb-4 w-[calc(100%-1.5rem)] max-w-6xl">
-        <div className="glass rounded-3xl px-5 py-4 text-sm text-muted-foreground">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span>© {new Date().getFullYear()} GoGuard</span>
-            <span className="flex gap-4">
-              <Link to="/pricing" className="hover:text-foreground">
-                Pricing
-              </Link>
-              <Link to="/signup" className="hover:text-foreground">
-                Register
-              </Link>
-              <Link to="/auth" className="hover:text-foreground">
-                Sign in
-              </Link>
-            </span>
-            <span className="flex items-center gap-2">
-              {SOCIALS.map(({ label, href, Icon }) => (
-                <a
-                  key={label}
-                  href={href}
-                  aria-label={label}
-                  title={label}
-                  className="rounded-full border p-2 transition-colors hover:bg-secondary hover:text-foreground"
-                >
-                  <Icon className="size-4" />
-                </a>
-              ))}
-            </span>
-          </div>
-          <div className="mt-3 border-t pt-3">
-            <a
-              href={`mailto:${CONTACT_EMAIL}`}
-              className="inline-flex items-center gap-2 hover:text-foreground"
-            >
-              <Mail className="size-4" /> {CONTACT_EMAIL}
-            </a>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter onBookDemo={() => setDemoOpen(true)} />
     </div>
   );
 }

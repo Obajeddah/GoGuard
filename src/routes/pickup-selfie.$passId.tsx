@@ -1,10 +1,11 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { format } from "date-fns";
-import { Camera, CheckCircle2, Loader2, ShieldAlert, UserRound } from "lucide-react";
+import { Camera, CheckCircle2, ShieldAlert, UserRound } from "lucide-react";
 import { toast } from "sonner";
 
 import { getPickupSelfieRequest, submitPickupSelfie } from "@/lib/parent-app.functions";
@@ -71,7 +72,7 @@ function PickupSelfiePage() {
   if (query.isLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center">
-        <Loader2 className="size-7 animate-spin text-primary" />
+        <GoGuardLoader className="size-7 text-primary" />
       </div>
     );
   }
@@ -160,7 +161,7 @@ function PickupSelfiePage() {
                   disabled={!photo || busy}
                   onClick={() => void onSend()}
                 >
-                  {busy ? <Loader2 className="animate-spin" /> : <CheckCircle2 />} Send to the parent
+                  {busy ? <GoGuardLoader /> : <CheckCircle2 />} Send to the parent
                 </Button>
                 <p className="text-center text-xs text-muted-foreground">
                   Face the light and keep your face clear. This photo is only used for this pass.

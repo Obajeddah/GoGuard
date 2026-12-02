@@ -1,6 +1,7 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { createFileRoute, Outlet, useParams } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ArrowRight, Loader2, Smartphone } from "lucide-react";
+import { ArrowRight, Smartphone } from "lucide-react";
 import { toast } from "sonner";
 
 import { GateMark } from "@/components/brand";
@@ -82,7 +83,7 @@ function ParentAppEntry() {
   if (checking && !needsLink) {
     return (
       <div className="flex min-h-[70vh] items-center justify-center">
-        <Loader2 className="size-8 animate-spin text-primary" />
+        <GoGuardLoader className="size-8 text-primary" />
       </div>
     );
   }

@@ -1,7 +1,8 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Loader2 } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { useMe } from "@/hooks/use-me";
 import { useBranch } from "@/hooks/use-branch";
@@ -153,7 +154,7 @@ export function EditStudent({ student }: { student: Student }) {
               />
             </Field>
             <Button type="submit" disabled={save.isPending || pin.length !== 4}>
-              {save.isPending && <Loader2 className="animate-spin" />}Save changes
+              {save.isPending && <GoGuardLoader />}Save changes
             </Button>
           </form>
         </DialogContent>

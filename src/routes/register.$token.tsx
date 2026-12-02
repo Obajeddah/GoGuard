@@ -1,3 +1,4 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useState } from "react";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -7,7 +8,6 @@ import {
   Bus,
   CheckCircle2,
   Copy,
-  Loader2,
   Mail,
   Plus,
   Share2,
@@ -554,7 +554,7 @@ function RegisterPage() {
         </div>
 
         <Button type="submit" variant="signal" size="lg" className="w-full" disabled={busy}>
-          {busy && <Loader2 className="animate-spin" />} Complete registration
+          {busy && <GoGuardLoader />} Complete registration
         </Button>
       </form>
     </div>

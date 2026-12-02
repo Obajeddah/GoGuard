@@ -1,6 +1,7 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Check, CreditCard, Loader2, Printer } from "lucide-react";
+import { Check, CreditCard, Printer } from "lucide-react";
 import { toast } from "sonner";
 
 import { getPassCardRequests, markPassCardPrinted } from "@/lib/parent-app.functions";
@@ -196,7 +197,7 @@ export function PassCardRequests() {
                         onClick={() => done.mutate(r.id)}
                       >
                         {done.isPending && done.variables === r.id ? (
-                          <Loader2 className="animate-spin" />
+                          <GoGuardLoader />
                         ) : (
                           <Check />
                         )}

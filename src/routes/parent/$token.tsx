@@ -1,7 +1,8 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Loader2, Smartphone, AlertCircle, RefreshCw } from "lucide-react";
+import { Smartphone, AlertCircle, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 
@@ -109,7 +110,7 @@ function ParentOtpGate() {
       <div className="flex min-h-screen items-center justify-center px-4">
         <div className="text-center">
           <GateMark className="mx-auto mb-4 size-10" />
-          <Loader2 className="mx-auto size-6 animate-spin text-primary" />
+          <GoGuardLoader className="mx-auto size-6 text-primary" />
           <p className="mt-3 text-sm text-muted-foreground">Opening your children…</p>
         </div>
       </div>
@@ -126,7 +127,7 @@ function ParentOtpGate() {
           <h1 className="text-2xl font-bold">You're in</h1>
           <p className="mt-2 text-muted-foreground">Opening your children…</p>
           <div className="mt-4 flex justify-center">
-            <Loader2 className="animate-spin size-6 text-primary" />
+            <GoGuardLoader className="size-6 text-primary" />
           </div>
         </div>
       </div>
@@ -193,7 +194,7 @@ function ParentOtpGate() {
             className="w-full"
             disabled={busy || otp.length < 6}
           >
-            {busy ? <Loader2 className="animate-spin mr-2 size-4" /> : "Open my children"}
+            {busy ? <GoGuardLoader className="mr-2 size-4" /> : "Open my children"}
           </Button>
 
           <Button
@@ -205,7 +206,7 @@ function ParentOtpGate() {
           >
             {resendBusy ? (
               <>
-                <Loader2 className="animate-spin mr-2 size-4" /> Sending...
+                <GoGuardLoader className="mr-2 size-4" /> Sending...
               </>
             ) : (
               <>

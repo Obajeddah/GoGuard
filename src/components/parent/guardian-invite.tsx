@@ -1,7 +1,8 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Copy, Loader2, Share2, UserPlus } from "lucide-react";
+import { Copy, Share2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
 import { createGuardianInvite } from "@/lib/parent-app.functions";
@@ -85,7 +86,7 @@ export function GuardianInviteCard({ pwaToken }: { pwaToken: string }) {
 
         {!open ? (
           <Button variant="signal" className="w-full" disabled={busy} onClick={() => void makeLink()}>
-            {busy ? <Loader2 className="animate-spin" /> : <UserPlus />} Create invite link
+            {busy ? <GoGuardLoader /> : <UserPlus />} Create invite link
           </Button>
         ) : (
           <div className="space-y-3">

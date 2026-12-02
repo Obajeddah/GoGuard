@@ -1,3 +1,4 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -8,7 +9,6 @@ import {
   BellOff,
   ChevronDown,
   FileUp,
-  Loader2,
   Plus,
   QrCode,
   Search,
@@ -267,7 +267,7 @@ function MembersPage() {
 
       {membersQuery.isLoading ? (
         <div className="flex justify-center py-16">
-          <Loader2 className="size-6 animate-spin text-muted-foreground" />
+          <GoGuardLoader className="size-6 text-muted-foreground" />
         </div>
       ) : filtered.length === 0 ? (
         <div className="rounded-3xl border border-dashed p-10 text-center">
@@ -1011,7 +1011,7 @@ function AddMemberDialog({
             </Button>
           )}
           <Button variant="signal" className="w-full" onClick={save} disabled={busy}>
-            {busy && <Loader2 className="animate-spin" />} Save and create passes
+            {busy && <GoGuardLoader />} Save and create passes
           </Button>
         </div>
       </DialogContent>
@@ -1141,7 +1141,7 @@ function ImportDialog({
                 busy && "opacity-60",
               )}
             >
-              {busy ? <Loader2 className="size-4 animate-spin" /> : <FileUp className="size-4" />}{" "}
+              {busy ? <GoGuardLoader className="size-4" /> : <FileUp className="size-4" />}{" "}
               Choose CSV file
             </span>
             <input

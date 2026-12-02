@@ -1,6 +1,7 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Loader2, MailCheck } from "lucide-react";
+import { MailCheck } from "lucide-react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -105,7 +106,7 @@ function ResetPasswordPage() {
     return (
       <AuthFrame>
         <div className="text-center">
-          <Loader2 className="mx-auto size-7 animate-spin text-primary" />
+          <GoGuardLoader className="mx-auto size-7 text-primary" />
           <h1 className="mt-5 text-2xl font-bold">Opening your reset link</h1>
           <p className="mt-2 text-muted-foreground">One moment.</p>
         </div>
@@ -152,7 +153,7 @@ function ResetPasswordPage() {
           />
         </Field>
         <Button type="submit" size="lg" className="w-full" disabled={busy}>
-          {busy && <Loader2 className="animate-spin" />} Update password
+          {busy && <GoGuardLoader />} Update password
         </Button>
       </form>
     </AuthFrame>

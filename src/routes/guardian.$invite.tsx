@@ -1,8 +1,9 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { CheckCircle2, Loader2, KeyRound, ShieldCheck } from "lucide-react";
+import { CheckCircle2, KeyRound, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -123,7 +124,7 @@ function GuardianJoinPage() {
       <main className="mx-auto -mt-4 max-w-sm space-y-4 px-4 pb-16">
         {query.isLoading ? (
           <div className="flex justify-center py-10">
-            <Loader2 className="size-6 animate-spin text-primary" />
+            <GoGuardLoader className="size-6 text-primary" />
           </div>
         ) : ended || !data ? (
           <Card>
@@ -157,7 +158,7 @@ function GuardianJoinPage() {
                 </p>
                 {!asked ? (
                   <Button variant="signal" className="w-full" disabled={busy} onClick={() => void onAsk()}>
-                    {busy ? <Loader2 className="animate-spin" /> : <KeyRound />} Ask for a code
+                    {busy ? <GoGuardLoader /> : <KeyRound />} Ask for a code
                   </Button>
                 ) : (
                   <div className="space-y-2">
@@ -176,7 +177,7 @@ function GuardianJoinPage() {
                       disabled={joining || code.length !== 2}
                       onClick={() => void onJoin()}
                     >
-                      {joining ? <Loader2 className="animate-spin" /> : <ShieldCheck />} Join with
+                      {joining ? <GoGuardLoader /> : <ShieldCheck />} Join with
                       this code
                     </Button>
                     <button

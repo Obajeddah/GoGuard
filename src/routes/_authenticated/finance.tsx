@@ -1,3 +1,4 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useMemo, useState, type ReactNode } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -8,7 +9,6 @@ import {
   Bus,
   CircleDollarSign,
   Download,
-  Loader2,
   Plus,
   Receipt,
   Save,
@@ -616,7 +616,7 @@ function SchoolDetail({
         </div>
         <p className="mt-2 text-xs text-muted-foreground">{overrideEffect}</p>
         <Button className="mt-3" size="sm" disabled={ovSaving} onClick={() => void applyOverride()}>
-          {ovSaving ? <Loader2 className="animate-spin" /> : <ShieldAlert />} Override plan
+          {ovSaving ? <GoGuardLoader /> : <ShieldAlert />} Override plan
         </Button>
       </div>
 
@@ -1213,7 +1213,7 @@ function Panel({
 function Loading() {
   return (
     <div className="flex justify-center py-16">
-      <Loader2 className="size-6 animate-spin text-muted-foreground" />
+      <GoGuardLoader className="size-6 text-muted-foreground" />
     </div>
   );
 }

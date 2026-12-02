@@ -1,7 +1,8 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Check, Clock3, Loader2, UserX } from "lucide-react";
+import { Check, Clock3, UserX } from "lucide-react";
 import { toast } from "sonner";
 
 import { notifyParentArriving, setChildAbsence } from "@/lib/parent-app.functions";
@@ -84,7 +85,7 @@ export function ParentTodayActions({ pwaToken }: { pwaToken: string }) {
             disabled={busy || !waiting.length}
             onClick={() => void onArrive()}
           >
-            {busy ? <Loader2 className="animate-spin" /> : <Clock3 />} I'm close
+            {busy ? <GoGuardLoader /> : <Clock3 />} I'm close
           </Button>
         </div>
         {away.length > 0 && (
@@ -150,7 +151,7 @@ export function ParentAwayToggle({
       onClick={() => void toggle()}
     >
       {busy ? (
-        <Loader2 className="animate-spin" />
+        <GoGuardLoader />
       ) : absent ? (
         <Check className="size-4" />
       ) : (

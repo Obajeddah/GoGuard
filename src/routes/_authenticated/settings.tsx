@@ -1,8 +1,9 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, PhoneCall, Plus, Send, X } from "lucide-react";
+import { PhoneCall, Plus, Send, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -15,7 +16,6 @@ import { SchoolSecurity } from "@/components/school-security";
 import { AppShell } from "@/components/app-shell";
 import { Schools } from "@/components/schools";
 import { UsageAndPayments } from "@/components/usage-and-payments";
-import { Referral } from "@/components/referral";
 import { saveOrgEmergencyLine } from "@/lib/org-contact.functions";
 import { renameSchool, saveParentAppSettings } from "@/lib/school-profile.functions";
 import { askSupport } from "@/lib/support.functions";
@@ -59,7 +59,6 @@ const SECTIONS = [
   { id: "usage", label: "Usage & payments", hint: "Plan, limits and receipts" },
   { id: "schools", label: "Schools", hint: "Add a school or branch" },
   { id: "team", label: "Team", hint: "Gate and office accounts" },
-  { id: "referrals", label: "Referrals", hint: "Invite and earn free months" },
   { id: "security", label: "Security", hint: "Password and edit code" },
   { id: "support", label: "Support", hint: "Ask the GoGuard assistant" },
 ] as const;
@@ -149,7 +148,6 @@ function SettingsPage() {
         {section === "usage" && (branchOnly ? <BranchPayments /> : <UsageAndPayments />)}
         {section === "schools" && <Schools />}
         {section === "team" && <GateStaff />}
-        {section === "referrals" && <Referral />}
         {section === "security" && (
           <>
             <ChangePassword />
@@ -170,6 +168,7 @@ function ChangePassword() {
   const [confirm, setConfirm] = useState("");
   const save = useMutation({
     mutationFn: async () => {
+      if (!current) throw new Error("Enter your current password.");
       const problem = passwordProblem(password);
       if (problem) throw new Error(problem);
       if (password !== confirm) throw new Error("The two passwords don't match.");
@@ -233,14 +232,8 @@ function ChangePassword() {
             onChange={(e) => setConfirm(e.target.value)}
           />
         </Field>
-        <Button
-          type="submit"
-          className="w-fit"
-          disabled={
-            save.isPending || current.length === 0 || password.length < 8 || password !== confirm
-          }
-        >
-          {save.isPending && <Loader2 className="animate-spin" />} Change password
+        <Button type="submit" className="w-fit" disabled={save.isPending}>
+          {save.isPending && <GoGuardLoader />} Change password
         </Button>
       </form>
     </section>
@@ -414,7 +407,7 @@ function OrgProfile() {
             type="submit"
             disabled={!dirty || save.isPending || (nameChanged && pin.length !== 4)}
           >
-            {save.isPending && <Loader2 className="animate-spin" />} Save changes
+            {save.isPending && <GoGuardLoader />} Save changes
           </Button>
           {!org.emergency_phone && (
             <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -583,7 +576,7 @@ function ParentAppSettings() {
         disabled={save.isPending}
         onClick={() => save.mutate()}
       >
-        {save.isPending && <Loader2 className="animate-spin" />} Save parent app settings
+        {save.isPending && <GoGuardLoader />} Save parent app settings
       </Button>
     </section>
   );
@@ -692,7 +685,7 @@ function Classes() {
       </form>
       <div className="mt-5 flex items-center gap-3">
         <Button onClick={() => save.mutate()} disabled={!dirty || save.isPending}>
-          {save.isPending && <Loader2 className="animate-spin" />} Save classes
+          {save.isPending && <GoGuardLoader />} Save classes
         </Button>
         {saved.length === 0 && (
           <p className="text-sm text-muted-foreground">
@@ -813,7 +806,7 @@ function Support() {
 
           {pending && (
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="size-4 animate-spin" /> Guard is typing…
+              <GoGuardLoader className="size-4" /> Guard is typing…
             </p>
           )}
           <div ref={endRef} />

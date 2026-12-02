@@ -1,8 +1,9 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Loader2, MailCheck } from "lucide-react";
+import { MailCheck } from "lucide-react";
 import { z } from "zod";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -252,7 +253,7 @@ function SignupPage() {
           className="w-full"
           disabled={busy || Boolean(config.data?.turnstileSiteKey && !captchaToken)}
         >
-          {busy && <Loader2 className="animate-spin" />}{" "}
+          {busy && <GoGuardLoader />}{" "}
           Register school
         </Button>
         <p className="text-center text-sm text-muted-foreground">

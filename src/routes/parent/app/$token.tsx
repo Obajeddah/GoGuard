@@ -1,7 +1,8 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect, useRef } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Loader2, Smartphone, AlertCircle, RefreshCw, MapPin, Bus, CheckCircle2, Clock, UserRound, Bell, WifiOff, LogOut, Phone, Home, School, Inbox, Settings2, KeyRound } from "lucide-react";
+import { Smartphone, AlertCircle, RefreshCw, MapPin, Bus, CheckCircle2, Clock, UserRound, Bell, WifiOff, LogOut, Phone, Home, School, Inbox, Settings2, KeyRound } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { format, formatDistanceToNow } from "date-fns";
@@ -90,7 +91,7 @@ function ParentAppLayout() {
     <div className="min-h-screen bg-background">
       {lock === "checking" ? (
         <div className="flex min-h-screen items-center justify-center">
-          <Loader2 className="size-7 animate-spin text-primary" />
+          <GoGuardLoader className="size-7 text-primary" />
         </div>
       ) : lock === "locked" ? (
         <ParentPinLock onOpen={() => setLock("open")} />
@@ -201,7 +202,7 @@ function ParentPinLock({ onOpen }: { onOpen: () => void }) {
         />
         {wrong && <p className="text-center text-sm text-destructive">That PIN isn't right.</p>}
         <Button type="submit" variant="signal" className="w-full" disabled={busy || pin.length < 4}>
-          {busy ? <Loader2 className="animate-spin" /> : "Open"}
+          {busy ? <GoGuardLoader /> : "Open"}
         </Button>
         <button
           type="button"
@@ -739,7 +740,7 @@ function ParentChildStatus({ onOrgName }: { onOrgName?: (name: string) => void }
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
-        <Loader2 className="animate-spin size-8 text-primary" />
+        <GoGuardLoader className="size-8 text-primary" />
       </div>
     );
   }

@@ -1,3 +1,4 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -8,7 +9,6 @@ import {
   Copy,
   Fingerprint,
   KeyRound,
-  Loader2,
   Lock,
   QrCode,
   ShieldCheck,
@@ -321,7 +321,7 @@ export function ParentSettingsView({ pwaToken }: { pwaToken: string }) {
               disabled={bioBusy}
               onClick={() => void (hub.data?.hasWebAuthn ? disableBiometric() : enableBiometric())}
             >
-              {bioBusy ? <Loader2 className="animate-spin" /> : hub.data?.hasWebAuthn ? "Turn off" : "Turn on"}
+              {bioBusy ? <GoGuardLoader /> : hub.data?.hasWebAuthn ? "Turn off" : "Turn on"}
             </Button>
           </div>
 
@@ -533,7 +533,7 @@ export function ParentSettingsView({ pwaToken }: { pwaToken: string }) {
             </span>
           </label>
           <Button variant="signal" className="w-full" disabled={passBusy} onClick={() => void makePass()}>
-            {passBusy ? <Loader2 className="animate-spin" /> : <QrCode />} Create one-time pass
+            {passBusy ? <GoGuardLoader /> : <QrCode />} Create one-time pass
           </Button>
 
           {allPasses.length > 0 && (

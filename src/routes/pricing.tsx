@@ -168,14 +168,9 @@ function Pricing() {
               <a href={homeFor(accessOf(me))}>Open dashboard</a>
             </Button>
           ) : (
-            <>
-              <Button asChild variant="ghost" size="sm">
-                <Link to="/auth">Sign in</Link>
-              </Button>
-              <Button asChild size="sm">
-                <Link to="/signup">Register</Link>
-              </Button>
-            </>
+            <Button asChild size="sm">
+              <Link to="/auth">Sign in to pay and book a demo</Link>
+            </Button>
           )}
         </div>
       </header>

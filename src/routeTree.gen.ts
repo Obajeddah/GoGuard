@@ -13,9 +13,13 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ComparePlansRouteImport } from './routes/compare-plans'
+import { Route as HowItWorksRouteImport } from './routes/how-it-works'
+import { Route as OurTeamRouteImport } from './routes/our-team'
 import { Route as PricingRouteImport } from './routes/pricing'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignupRouteImport } from './routes/signup'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AuthenticatedAttendanceRouteImport } from './routes/_authenticated/attendance'
 import { Route as AuthenticatedBusAppRouteImport } from './routes/_authenticated/bus-app'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
@@ -62,9 +66,24 @@ const ComparePlansRoute = ComparePlansRouteImport.update({
   path: '/compare-plans',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HowItWorksRoute = HowItWorksRouteImport.update({
+  id: '/how-it-works',
+  path: '/how-it-works',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OurTeamRoute = OurTeamRouteImport.update({
+  id: '/our-team',
+  path: '/our-team',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PricingRoute = PricingRouteImport.update({
   id: '/pricing',
   path: '/pricing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -75,6 +94,11 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
 const SignupRoute = SignupRouteImport.update({
   id: '/signup',
   path: '/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedAttendanceRoute = AuthenticatedAttendanceRouteImport.update({
@@ -214,9 +238,13 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/compare-plans': typeof ComparePlansRoute
+  '/how-it-works': typeof HowItWorksRoute
+  '/our-team': typeof OurTeamRoute
   '/pricing': typeof PricingRoute
+  '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/terms': typeof TermsRoute
   '/attendance': typeof AuthenticatedAttendanceRoute
   '/bus-app': typeof AuthenticatedBusAppRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
@@ -248,9 +276,13 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/compare-plans': typeof ComparePlansRoute
+  '/how-it-works': typeof HowItWorksRoute
+  '/our-team': typeof OurTeamRoute
   '/pricing': typeof PricingRoute
+  '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/terms': typeof TermsRoute
   '/attendance': typeof AuthenticatedAttendanceRoute
   '/bus-app': typeof AuthenticatedBusAppRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
@@ -284,9 +316,13 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
   '/compare-plans': typeof ComparePlansRoute
+  '/how-it-works': typeof HowItWorksRoute
+  '/our-team': typeof OurTeamRoute
   '/pricing': typeof PricingRoute
+  '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/terms': typeof TermsRoute
   '/_authenticated/attendance': typeof AuthenticatedAttendanceRoute
   '/_authenticated/bus-app': typeof AuthenticatedBusAppRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
@@ -320,9 +356,13 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/compare-plans'
+    | '/how-it-works'
+    | '/our-team'
     | '/pricing'
+    | '/privacy'
     | '/reset-password'
     | '/signup'
+    | '/terms'
     | '/attendance'
     | '/bus-app'
     | '/dashboard'
@@ -354,9 +394,13 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/compare-plans'
+    | '/how-it-works'
+    | '/our-team'
     | '/pricing'
+    | '/privacy'
     | '/reset-password'
     | '/signup'
+    | '/terms'
     | '/attendance'
     | '/bus-app'
     | '/dashboard'
@@ -389,9 +433,13 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/auth'
     | '/compare-plans'
+    | '/how-it-works'
+    | '/our-team'
     | '/pricing'
+    | '/privacy'
     | '/reset-password'
     | '/signup'
+    | '/terms'
     | '/_authenticated/attendance'
     | '/_authenticated/bus-app'
     | '/_authenticated/dashboard'
@@ -425,9 +473,13 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   ComparePlansRoute: typeof ComparePlansRoute
+  HowItWorksRoute: typeof HowItWorksRoute
+  OurTeamRoute: typeof OurTeamRoute
   PricingRoute: typeof PricingRoute
+  PrivacyRoute: typeof PrivacyRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignupRoute: typeof SignupRoute
+  TermsRoute: typeof TermsRoute
   BusTokenRoute: typeof BusTokenRoute
   GuardianInviteRoute: typeof GuardianInviteRoute
   OnboardGuardRoute: typeof OnboardGuardRoute
@@ -473,11 +525,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ComparePlansRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/how-it-works': {
+      id: '/how-it-works'
+      path: '/how-it-works'
+      fullPath: '/how-it-works'
+      preLoaderRoute: typeof HowItWorksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/our-team': {
+      id: '/our-team'
+      path: '/our-team'
+      fullPath: '/our-team'
+      preLoaderRoute: typeof OurTeamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/pricing': {
       id: '/pricing'
       path: '/pricing'
       fullPath: '/pricing'
       preLoaderRoute: typeof PricingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -492,6 +565,13 @@ declare module '@tanstack/react-router' {
       path: '/signup'
       fullPath: '/signup'
       preLoaderRoute: typeof SignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/attendance': {
@@ -729,9 +809,13 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   ComparePlansRoute: ComparePlansRoute,
+  HowItWorksRoute: HowItWorksRoute,
+  OurTeamRoute: OurTeamRoute,
   PricingRoute: PricingRoute,
+  PrivacyRoute: PrivacyRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SignupRoute: SignupRoute,
+  TermsRoute: TermsRoute,
   BusTokenRoute: BusTokenRoute,
   GuardianInviteRoute: GuardianInviteRoute,
   OnboardGuardRoute: OnboardGuardRoute,

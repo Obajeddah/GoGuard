@@ -1,8 +1,9 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { format, formatDistanceToNow } from "date-fns";
-import { Inbox, Loader2, Send } from "lucide-react";
+import { Inbox, Send } from "lucide-react";
 import { toast } from "sonner";
 
 import { sendSchoolMessage } from "@/lib/parent-app.functions";
@@ -159,7 +160,7 @@ export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
 
           {hub.isLoading ? (
             <div className="flex justify-center py-8">
-              <Loader2 className="size-5 animate-spin text-muted-foreground" />
+              <GoGuardLoader className="size-5 text-muted-foreground" />
             </div>
           ) : items.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">
@@ -259,7 +260,7 @@ export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
                 void onSend(memberId);
               }}
             >
-              {busy ? <Loader2 className="animate-spin" /> : <Send />} Send to school
+              {busy ? <GoGuardLoader /> : <Send />} Send to school
             </Button>
           </div>
         </CardContent>

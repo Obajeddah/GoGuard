@@ -1,8 +1,9 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { format } from "date-fns";
-import { CreditCard, Loader2, Mail, Printer, UserRound } from "lucide-react";
+import { CreditCard, Mail, Printer, UserRound } from "lucide-react";
 import { toast } from "sonner";
 
 import { requestPhysicalCard } from "@/lib/parent-app.functions";
@@ -167,7 +168,7 @@ export function ParentPassCardSection({ pwaToken }: { pwaToken: string }) {
               disabled={busy || !child}
               onClick={() => void onRequest()}
             >
-              {busy ? <Loader2 className="animate-spin" /> : <CreditCard />} Request physical card ·{" "}
+              {busy ? <GoGuardLoader /> : <CreditCard />} Request physical card ·{" "}
               {naira(price)}
             </Button>
             <p className="text-xs text-muted-foreground">

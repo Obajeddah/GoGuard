@@ -1,8 +1,9 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useEffect } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Clock, Loader2, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, XCircle } from "lucide-react";
 import { z } from "zod";
 
 import { AppShell } from "@/components/app-shell";
@@ -74,7 +75,7 @@ function PaymentResult() {
               body: "Transfers can take a few minutes. This page updates on its own.",
             }
           : {
-              icon: <Loader2 className="size-12 animate-spin text-muted-foreground" />,
+              icon: <GoGuardLoader className="size-12 text-muted-foreground" />,
               title: "Checking your payment",
               body: "One moment.",
             };

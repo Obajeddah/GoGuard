@@ -371,6 +371,81 @@
   z-index: 0;
 }
 
+/* The GoGuard loading mark: the arch draws itself, the bars rise in turn and
+   a soft scan line crosses the sign. Used wherever a screen is waiting. */
+@keyframes goguard-loader-arch {
+  0% {
+    stroke-dashoffset: 44;
+  }
+  60%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes goguard-loader-bar {
+  0%,
+  100% {
+    opacity: 0.3;
+    transform: scaleY(0.72);
+    transform-origin: 50% 100%;
+  }
+  40% {
+    opacity: 1;
+    transform: scaleY(1);
+    transform-origin: 50% 100%;
+  }
+}
+
+@keyframes goguard-loader-scan {
+  0% {
+    transform: translateY(2px);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.5;
+  }
+  80% {
+    opacity: 0.5;
+  }
+  100% {
+    transform: translateY(22px);
+    opacity: 0;
+  }
+}
+
+.goguard-loader-arch {
+  stroke-dasharray: 44;
+  animation: goguard-loader-arch 1.5s ease-in-out infinite;
+}
+
+.goguard-loader-bar {
+  animation: goguard-loader-bar 1.2s ease-in-out infinite;
+}
+
+.goguard-loader-bar-2 {
+  animation-delay: 0.16s;
+}
+
+.goguard-loader-bar-3 {
+  animation-delay: 0.32s;
+}
+
+.goguard-loader-scan {
+  animation: goguard-loader-scan 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .goguard-loader-arch,
+  .goguard-loader-bar,
+  .goguard-loader-scan {
+    animation: none;
+    stroke-dashoffset: 0;
+    opacity: 0.6;
+    transform: none;
+  }
+}
+
 /* Bus markers on the fleet map */
 .fleet-pin {
   transform: translate(-50%, -50%);

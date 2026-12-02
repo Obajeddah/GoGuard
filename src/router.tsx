@@ -1,3 +1,4 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen";
@@ -15,7 +16,7 @@ function PendingPage() {
       aria-live="polite"
     >
       <div className="flex flex-col items-center gap-3">
-        <div className="size-9 animate-spin rounded-full border-2 border-muted border-t-primary" />
+        <GoGuardLoader className="size-9 text-primary" />
         <p className="text-sm text-muted-foreground">Loading…</p>
       </div>
     </div>

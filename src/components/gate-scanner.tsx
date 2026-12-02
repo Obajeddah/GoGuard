@@ -1,3 +1,4 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
@@ -10,7 +11,6 @@ import {
   CheckCircle2,
   ImageUp,
   Keyboard,
-  Loader2,
   ShieldAlert,
   User,
   WifiOff,
@@ -478,7 +478,7 @@ export function GateScanner() {
         )}
         {looking && (
           <div className="absolute inset-0 flex items-center justify-center bg-ink/70">
-            <Loader2 className="size-10 animate-spin text-signal" />
+            <GoGuardLoader className="size-10 text-signal" />
           </div>
         )}
         {invalid && (
@@ -659,7 +659,7 @@ export function GateScanner() {
               onClick={() => act("check_in")}
             >
               {saving === "check_in" ? (
-                <Loader2 className="!size-7 animate-spin" />
+                <GoGuardLoader className="!size-7" />
               ) : (
                 <ArrowDownRight className="!size-7" />
               )}
@@ -676,7 +676,7 @@ export function GateScanner() {
               onClick={() => act("check_out")}
             >
               {saving === "check_out" ? (
-                <Loader2 className="!size-7 animate-spin" />
+                <GoGuardLoader className="!size-7" />
               ) : (
                 <ArrowUpRight className="!size-7" />
               )}

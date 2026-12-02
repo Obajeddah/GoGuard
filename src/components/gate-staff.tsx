@@ -1,7 +1,8 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, KeyRound, Loader2, ShieldCheck, Trash2, UserPlus } from "lucide-react";
+import { Copy, KeyRound, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useMe, accessOf } from "@/hooks/use-me";
@@ -38,6 +39,9 @@ export function GateStaff() {
   const [freshPassword, setFreshPassword] = useState<{ name: string; password: string } | null>(
     null,
   );
+  // The browser's own confirm box can be blocked inside a preview frame, which
+  // made the key look dead. The question is asked on the page instead.
+  const [resetAsk, setResetAsk] = useState<{ userId: string; name: string } | null>(null);
   // Guards and branch administrators are made on the school's own domain, so
   // "guard2" at one school and "guard2" at another are two different sign-ins
   // and neither can end up typing into the other school's app.
@@ -149,7 +153,7 @@ export function GateStaff() {
         </p>
         <ul className="mt-5 max-h-80 space-y-2 overflow-y-auto pr-1">
           {staffQuery.isLoading && (
-            <Loader2 className="size-5 animate-spin text-muted-foreground" />
+            <GoGuardLoader className="size-5 text-muted-foreground" />
           )}
           {staffQuery.data?.map((s) => {
             const isAdmin = s.roles.includes("admin");
@@ -188,17 +192,12 @@ export function GateStaff() {
                   aria-label={`New password for ${s.full_name || s.email}`}
                   title="New password"
                   disabled={resetPw.isPending}
-                  onClick={() => {
-                    const who = s.full_name || s.email || "this staff member";
-                    if (!confirm(`Give ${who} a new password? Their current one stops working.`))
-                      return;
-                    resetPw.mutate(
-                      { userId: s.id },
-                      {
-                        onSuccess: (res) => setFreshPassword({ name: who, password: res.password }),
-                      },
-                    );
-                  }}
+                  onClick={() =>
+                    setResetAsk({
+                      userId: s.id,
+                      name: s.full_name || s.email || "this staff member",
+                    })
+                  }
                 >
                   <KeyRound className="size-4" />
                 </Button>
@@ -220,6 +219,50 @@ export function GateStaff() {
             );
           })}
         </ul>
+        {resetAsk && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Give a new password"
+              className="w-full max-w-sm rounded-3xl border bg-card p-5"
+            >
+              <h3 className="text-lg font-bold">Give {resetAsk.name} a new password?</h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Their current password stops working straight away. The new one is shown once, so
+                hand it over in person.
+              </p>
+              <div className="mt-4 flex gap-2">
+                <Button
+                  variant="signal"
+                  className="flex-1"
+                  disabled={resetPw.isPending}
+                  onClick={() => {
+                    const who = resetAsk.name;
+                    resetPw.mutate(
+                      { userId: resetAsk.userId },
+                      {
+                        onSuccess: (res) => {
+                          setFreshPassword({ name: who, password: res.password });
+                          setResetAsk(null);
+                        },
+                      },
+                    );
+                  }}
+                >
+                  {resetPw.isPending && <GoGuardLoader />} Give new password
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={resetPw.isPending}
+                  onClick={() => setResetAsk(null)}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
         {freshPassword && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4">
             <div
@@ -428,7 +471,7 @@ export function GateStaff() {
             className="w-full"
             disabled={add.isPending || !branchId}
           >
-            {add.isPending && <Loader2 className="animate-spin" />} Create account
+            {add.isPending && <GoGuardLoader />} Create account
           </Button>
         </form>
       </section>

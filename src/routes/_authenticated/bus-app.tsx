@@ -1,3 +1,4 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -8,7 +9,6 @@ import {
   Bus,
   Check,
   CloudOff,
-  Loader2,
   LogOut,
   MapPin,
   MapPinOff,
@@ -135,7 +135,7 @@ function BusAppPage() {
       <div className="relative mx-auto flex min-h-screen max-w-lg flex-col px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-[calc(env(safe-area-inset-top)+0.75rem)]">
         {isLoading || buses.isLoading ? (
           <Centered>
-            <Loader2 className="size-7 animate-spin text-muted-foreground" />
+            <GoGuardLoader className="size-7 text-muted-foreground" />
           </Centered>
         ) : !me?.org || !canOpenBusApp(access) ? (
           <Centered>

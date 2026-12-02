@@ -1,7 +1,8 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -33,7 +34,7 @@ export function TwoStepGate({ children }: { children: ReactNode }) {
   if (aal.isLoading)
     return (
       <div className="flex justify-center py-24">
-        <Loader2 className="size-6 animate-spin text-muted-foreground" />
+        <GoGuardLoader className="size-6 text-muted-foreground" />
       </div>
     );
   if (aal.data?.current === "aal2") return <>{children}</>;
@@ -112,7 +113,7 @@ function CodeForm({
         <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
       )}
       <Button type="submit" size="lg" className="w-full" disabled={busy || code.length !== 6}>
-        {busy && <Loader2 className="animate-spin" />} Verify
+        {busy && <GoGuardLoader />} Verify
       </Button>
     </form>
   );
@@ -217,7 +218,7 @@ function Enroll({ stale }: { stale: string[] }) {
           </Button>
         </div>
       ) : !setup ? (
-        <Loader2 className="mt-6 size-6 animate-spin text-muted-foreground" />
+        <GoGuardLoader className="mt-6 size-6 text-muted-foreground" />
       ) : (
         <>
           <ol className="mt-5 space-y-1 text-sm">

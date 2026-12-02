@@ -1,8 +1,9 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { endOfDay, format, startOfDay, startOfMonth, subDays } from "date-fns";
-import { Download, Loader2, Search } from "lucide-react";
+import { Download, Search } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
 import { useMe } from "@/hooks/use-me";
@@ -221,7 +222,7 @@ function Reports() {
       <div className="overflow-hidden rounded-2xl border bg-card">
         {logsQuery.isLoading ? (
           <div className="flex justify-center py-16">
-            <Loader2 className="size-6 animate-spin text-muted-foreground" />
+            <GoGuardLoader className="size-6 text-muted-foreground" />
           </div>
         ) : rows.length === 0 ? (
           <p className="py-16 text-center text-muted-foreground">No activity in this period.</p>

@@ -1,5 +1,6 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useId, useState } from "react";
-import { Camera, Loader2, User } from "lucide-react";
+import { Camera, User } from "lucide-react";
 import { toast } from "sonner";
 
 import { resizeImageToDataUrl } from "@/lib/image";
@@ -33,7 +34,7 @@ export function PhotoPicker({
       {value ? (
         <img src={value} alt="Selected" className="size-full object-cover" />
       ) : busy ? (
-        <Loader2 className="size-6 animate-spin" />
+        <GoGuardLoader className="size-6" />
       ) : (
         <>
           <User className="size-7" />

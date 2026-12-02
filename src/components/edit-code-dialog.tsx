@@ -1,5 +1,6 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useState } from "react";
-import { Loader2, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import { toast } from "sonner";
 
 import { Field } from "@/components/auth-frame";
@@ -89,7 +90,7 @@ export function EditCodeDialog({
             />
           </Field>
           <Button type="submit" variant="signal" className="w-full" disabled={busy || pin.length !== 4}>
-            {busy && <Loader2 className="animate-spin" />}
+            {busy && <GoGuardLoader />}
             {confirmLabel}
           </Button>
         </form>

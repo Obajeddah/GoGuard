@@ -1,3 +1,4 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useRouter } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -8,7 +9,6 @@ import {
   CalendarCheck,
   Clock,
   LayoutDashboard,
-  Loader2,
   LogOut,
   Menu,
   ScanLine,
@@ -329,7 +329,7 @@ export function AppShell({
       <main className="mx-auto max-w-6xl px-4 py-6">
         {isLoading ? (
           <div className="flex justify-center py-24">
-            <Loader2 className="size-6 animate-spin text-muted-foreground" />
+            <GoGuardLoader className="size-6 text-muted-foreground" />
           </div>
         ) : !me?.org && me?.pendingRequest ? (
           <div className="mx-auto max-w-md py-16 text-center">

@@ -1,8 +1,8 @@
+import { GoGuardLoader } from "@/components/goguard-loader";
 import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { z } from "zod";
 
@@ -172,7 +172,7 @@ function AuthPage() {
     return (
       <AuthFrame>
         <div className="text-center">
-          <Loader2 className="mx-auto size-7 animate-spin text-primary" />
+          <GoGuardLoader className="mx-auto size-7 text-primary" />
           <h1 className="mt-5 text-2xl font-bold">Confirming your email</h1>
           <p className="mt-2 text-muted-foreground">One moment while we finish setting up.</p>
         </div>
@@ -221,7 +221,7 @@ function AuthPage() {
               </p>
             )}
             <Button type="submit" size="lg" className="w-full" disabled={busy}>
-              {busy && <Loader2 className="animate-spin" />} Sign in
+              {busy && <GoGuardLoader />} Sign in
             </Button>
           </form>
           <div className="mt-4 flex justify-between text-sm">
@@ -262,7 +262,7 @@ function AuthPage() {
               </p>
             )}
             <Button type="submit" size="lg" className="w-full" disabled={busy}>
-              {busy && <Loader2 className="animate-spin" />} Send reset link
+              {busy && <GoGuardLoader />} Send reset link
             </Button>
           </form>
           <button
