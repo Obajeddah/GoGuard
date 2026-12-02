@@ -37,9 +37,9 @@ import {
 } from "@/lib/pricing-engine";
 
 const ENTRY_AMOUNTS: Record<PricingPlanId, number> = DEFAULT_PRICING.tiers[0]?.amounts ?? {
-  basic: 8_500,
-  standard: 13_500,
-  pro: 8_500,
+  basic: 33_300,
+  standard: 38_300,
+  pro: 33_300,
 };
 
 export const Route = createFileRoute("/pricing")({
@@ -196,9 +196,7 @@ function Pricing() {
               Digital administration, without transport management.
             </h2>
             <p className="mt-3 max-w-2xl text-muted-foreground">
-              Basic is for a school that wants pupil records, attendance, gate safety and a parent
-              app in place, and does not run school buses. It gives your office a calm, reliable
-              record of every child without paying for transport tools you do not use.
+              Pupil records, attendance, gate safety and a parent app. No school buses.
             </p>
             <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {BASIC_POINTS.map((point) => (
@@ -228,9 +226,7 @@ function Pricing() {
               School management and transport safety, together.
             </h2>
             <p className="mt-3 max-w-2xl text-muted-foreground">
-              Standard includes everything in Basic, then adds the part parents talk about most:
-              knowing their child boarded safely, is still on the bus, and has arrived. Three buses
-              are included. Each extra active bus is {formatNaira(config.extraBusNaira)} a month.
+              Everything in Basic plus transport safety: boarding, on the bus, arrived. 3 buses included; extra buses {formatNaira(config.extraBusNaira)}/month.
             </p>
             <div className="mt-6 grid gap-3 sm:grid-cols-2">
               {STANDARD_POINTS.map((point) => (
@@ -262,9 +258,7 @@ function Pricing() {
               One proprietor, several schools, one clear bill.
             </h2>
             <p className="mt-3 max-w-2xl text-ink-muted">
-              Pro is for proprietors, school groups and organisations running more than one
-              independent school. Each school keeps its own pupils, parents, attendance, buses and
-              administrators. You see the whole group from one dashboard and pay on one bill.
+              For proprietors running more than one school: separate records per school, one dashboard, one bill.
             </p>
             <div className="mt-6 grid gap-3 sm:grid-cols-2">
               {[

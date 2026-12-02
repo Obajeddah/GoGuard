@@ -20,29 +20,29 @@ const quote = (plan: "basic" | "standard" | "pro", pupils: number, extra = {}) =
 
 describe("Pupil bands", () => {
   it("charges the banded rate after the first 100 on Basic", () => {
-    expect(pupilPriceNaira(config, "basic", 100)).toBe(8_500);
-    expect(pupilPriceNaira(config, "basic", 101)).toBe(8_580);
-    expect(pupilPriceNaira(config, "basic", 280)).toBe(8_500 + 150 * 80 + 30 * 75);
+    expect(pupilPriceNaira(config, "basic", 100)).toBe(33_300);
+    expect(pupilPriceNaira(config, "basic", 101)).toBe(33_614);
+    expect(pupilPriceNaira(config, "basic", 280)).toBe(33_300 + 150 * 314 + 30 * 294);
     expect(pupilPriceNaira(config, "basic", 565)).toBe(
-      8_500 + 150 * 80 + 250 * 75 + 65 * 70,
+      33_300 + 150 * 314 + 250 * 294 + 65 * 275,
     );
     expect(pupilPriceNaira(config, "basic", 1_000)).toBe(
-      8_500 + 150 * 80 + 250 * 75 + 250 * 70 + 250 * 60,
+      33_300 + 150 * 314 + 250 * 294 + 250 * 275 + 250 * 235,
     );
   });
 
   it("keeps Standard's 100-pupil price and adds its own bands", () => {
-    expect(pupilPriceNaira(config, "standard", 100)).toBe(13_500);
-    expect(pupilPriceNaira(config, "standard", 150)).toBe(13_500 + 50 * 80);
+    expect(pupilPriceNaira(config, "standard", 100)).toBe(38_300);
+    expect(pupilPriceNaira(config, "standard", 150)).toBe(38_300 + 50 * 314);
     expect(pupilPriceNaira(config, "standard", 565)).toBe(
-      13_500 + 150 * 80 + 250 * 75 + 65 * 70,
+      38_300 + 150 * 314 + 250 * 294 + 65 * 275,
     );
   });
 
   it("never bills a small school below the 100-pupil price", () => {
-    expect(pupilPriceNaira(config, "basic", 30)).toBe(8_500);
-    expect(quote("basic", 30).monthlyNaira).toBe(8_500);
-    expect(quote("standard", 12).baseNaira).toBe(13_500);
+    expect(pupilPriceNaira(config, "basic", 30)).toBe(33_300);
+    expect(quote("basic", 30).monthlyNaira).toBe(33_300);
+    expect(quote("standard", 12).baseNaira).toBe(38_300);
   });
 
   it("gives bigger schools free pupil slots on top of what they pay for", () => {
@@ -58,14 +58,14 @@ describe("Pupil bands", () => {
   });
 
   it("never goes below the first band for a school with no pupils yet", () => {
-    expect(quote("basic", 0).baseNaira).toBe(8_500);
+    expect(quote("basic", 0).baseNaira).toBe(33_300);
     expect(quote("basic", 0).pupils).toBe(1);
   });
 
   it("flags a school above 1,000 pupils for a tailored quote", () => {
     const above = quote("standard", 1_200);
     expect(above.needsCustomQuote).toBe(true);
-    expect(above.baseNaira).toBe(13_500 + 150 * 80 + 250 * 75 + 250 * 70 + 250 * 60);
+    expect(above.baseNaira).toBe(38_300 + 150 * 314 + 250 * 294 + 250 * 275 + 250 * 235);
   });
 });
 
@@ -74,19 +74,19 @@ describe("Buses", () => {
     const basic = quote("basic", 90, { buses: 4 });
     expect(basic.activeBuses).toBe(0);
     expect(basic.extraBusNaira).toBe(0);
-    expect(basic.monthlyNaira).toBe(8_500);
+    expect(basic.monthlyNaira).toBe(33_300);
 
     const standard = quote("standard", 90, { buses: 3 });
     expect(standard.includedBuses).toBe(3);
     expect(standard.extraBuses).toBe(0);
-    expect(standard.monthlyNaira).toBe(13_500);
+    expect(standard.monthlyNaira).toBe(38_300);
   });
 
   it("charges each active bus above the allowance", () => {
     const five = quote("standard", 280, { buses: 5 });
     expect(five.extraBuses).toBe(2);
     expect(five.extraBusNaira).toBe(10_000);
-    expect(five.monthlyNaira).toBe(13_500 + 150 * 80 + 30 * 75 + 10_000);
+    expect(five.monthlyNaira).toBe(38_300 + 150 * 314 + 30 * 294 + 10_000);
   });
 
   it("does not bill a retired (inactive) bus", () => {
@@ -94,20 +94,20 @@ describe("Buses", () => {
     // the plan price, and the two retired ones are never counted.
     const withThreeActive = quote("standard", 280, { buses: 3 });
     expect(withThreeActive.extraBuses).toBe(0);
-    expect(withThreeActive.monthlyNaira).toBe(13_500 + 150 * 80 + 30 * 75);
+    expect(withThreeActive.monthlyNaira).toBe(38_300 + 150 * 314 + 30 * 294);
   });
 });
 
 describe("Pro multi-school", () => {
   it("charges the main school at 8,500 and the second school at 7,500", () => {
     const two = quoteSubscription(config, { plan: "pro", pupils: 90, schools: 2, buses: 3 });
-    expect(two.baseNaira).toBe(8_500);
+    expect(two.baseNaira).toBe(33_300);
     expect(two.extraSchools).toBe(1);
     expect(two.extraBranchPrices).toEqual([7_500]);
     // 8,500 + 7,500 held to the 26,000 base, which adds two paid buses to the
     // five the two schools bring.
     expect(two.monthlyNaira).toBe(config.minimumMonthlyNaira.pro);
-    expect(two.monthlyNaira).toBe(26_000);
+    expect(two.monthlyNaira).toBe(50_800);
   });
 
   it("is always billed from two schools up", () => {
@@ -121,17 +121,17 @@ describe("Pro multi-school", () => {
     expect(three.includedBuses).toBe(8);
     expect(three.extraBuses).toBe(0);
     // 8,500 main + 7,500 second + 12,500 third + 10,000 for the two paid buses.
-    expect(three.monthlyNaira).toBe(38_500);
+    expect(three.monthlyNaira).toBe(63_300);
 
     const nine = quoteSubscription(config, { plan: "pro", pupils: 90, schools: 3, buses: 9 });
     expect(nine.extraBuses).toBe(1);
     expect(nine.extraBusNaira).toBe(5_000);
-    expect(nine.monthlyNaira).toBe(43_500);
+    expect(nine.monthlyNaira).toBe(68_300);
   });
 
   it("prices every school on its own pupils", () => {
     const priced = quoteSubscription(config, { plan: "pro", pupils: 280, schools: 2 });
-    expect(priced.baseNaira).toBe(8_500 + 150 * 80 + 30 * 75);
+    expect(priced.baseNaira).toBe(33_300 + 150 * 314 + 30 * 294);
     // The second school is priced on its own pupils too.
     expect(priced.extraBranchPrices).toEqual([7_500]);
   });
@@ -146,7 +146,7 @@ describe("Pro multi-school", () => {
     });
     expect(one.extraBranchPupils).toEqual([40]);
     expect(one.extraBranchPrices).toEqual([7_500]);
-    expect(one.monthlyNaira).toBe(26_000);
+    expect(one.monthlyNaira).toBe(50_800);
   });
 
   it("prices Pro without buses at 8,500 for the main school and 7,500 for the second", () => {
@@ -160,8 +160,8 @@ describe("Pro multi-school", () => {
     expect(two.planName).toBe("Pro No-Bus");
     expect(two.includedBuses).toBe(0);
     expect(two.activeBuses).toBe(0);
-    expect(two.baseNaira).toBe(8_500);
-    expect(two.monthlyNaira).toBe(16_000);
+    expect(two.baseNaira).toBe(33_300);
+    expect(two.monthlyNaira).toBe(40_800);
 
     // A third school is 12,500, with no bus add-on.
     const three = quoteSubscription(config, {
@@ -170,7 +170,7 @@ describe("Pro multi-school", () => {
       schools: 3,
       noBuses: true,
     });
-    expect(three.monthlyNaira).toBe(28_500);
+    expect(three.monthlyNaira).toBe(53_300);
     expect(three.lines.some((line) => line.label === "No buses")).toBe(true);
   });
 
@@ -184,7 +184,7 @@ describe("Pro multi-school", () => {
       noBuses: true,
     });
     // 8,500 base + 150 pupils at 80 at the main school, then the 7,500 branch.
-    expect(priced.monthlyNaira).toBe(8_500 + 150 * 80 + 7_500);
+    expect(priced.monthlyNaira).toBe(33_300 + 150 * 314 + 7_500);
   });
 
   it("charges a bigger branch on its own bands above 100", () => {
@@ -196,9 +196,9 @@ describe("Pro multi-school", () => {
       schools: 2,
     });
     // 7,500 for the branch's first 100 pupils, then 150 at 80 and 150 at 75.
-    expect(big.extraBranchPrices).toEqual([30_750]);
+    expect(big.extraBranchPrices).toEqual([98_700]);
     // Plus 10,000 for the two paid buses that Pro's first two schools carry.
-    expect(big.monthlyNaira).toBe(8_500 + 30_750 + 10_000);
+    expect(big.monthlyNaira).toBe(33_300 + 98_700 + 10_000);
     // 400 pupils paid for, plus the 10 free slots a school above 200 gets.
     expect(big.includedPupilCapacity).toBe(100 + 400 + 10);
   });
@@ -214,7 +214,7 @@ describe("Billing cycle", () => {
   it("charges a term on termly billing", () => {
     const termly = quoteSubscription(config, { plan: "standard", pupils: 150, cycle: "termly" });
     expect(termly.billingMonths).toBe(3);
-    expect(termly.totalNaira).toBe((13_500 + 50 * 80) * 3);
+    expect(termly.totalNaira).toBe((38_300 + 50 * 314) * 3);
   });
 
   it("applies a configured termly discount", () => {
@@ -224,8 +224,8 @@ describe("Billing cycle", () => {
       pupils: 150,
       cycle: "termly",
     });
-    expect(priced.listNaira).toBe((13_500 + 50 * 80) * 3);
-    expect(priced.discountNaira).toBe(Math.round(((13_500 + 50 * 80) * 3 * 5) / 100));
+    expect(priced.listNaira).toBe((38_300 + 50 * 314) * 3);
+    expect(priced.discountNaira).toBe(Math.round(((38_300 + 50 * 314) * 3 * 5) / 100));
     expect(priced.totalNaira).toBe(priced.listNaira - priced.discountNaira);
   });
 });
@@ -311,15 +311,15 @@ describe("Profitability", () => {
 describe("Configuration", () => {
   it("falls back to the proposed prices when nothing is stored", () => {
     const stored = normalisePricingConfig(null, null);
-    expect(stored.tiers[0]?.amounts.basic).toBe(8_500);
-    expect(stored.tiers[0]?.amounts.standard).toBe(13_500);
+    expect(stored.tiers[0]?.amounts.basic).toBe(33_300);
+    expect(stored.tiers[0]?.amounts.standard).toBe(38_300);
     expect(stored.extraBusNaira).toBe(5_000);
     expect(stored.extraSchoolNaira).toBe(7_500);
     expect(stored.extraBranchNaira).toBe(12_500);
     expect(stored.extraSchoolBuses).toBe(2);
     expect(stored.extraBranchBuses).toBe(3);
-    expect(stored.pupilBands[0]?.rateNaira).toBe(80);
-    expect(stored.minimumMonthlyNaira.pro).toBe(26_000);
+    expect(stored.pupilBands[0]?.rateNaira).toBe(314);
+    expect(stored.minimumMonthlyNaira.pro).toBe(50_800);
   });
 
   it("keeps customised band prices and extras", () => {
@@ -350,12 +350,12 @@ describe("Pupil bands above 100", () => {
   it("charges each band's rate only inside that band, on every plan", () => {
     for (const plan of ["basic", "standard", "pro"] as const) {
       const first = config.tiers[0]!.amounts[plan];
-      expect(pupilPriceNaira(config, plan, 101)).toBe(first + 80);
-      expect(pupilPriceNaira(config, plan, 250)).toBe(first + 150 * 80);
-      expect(pupilPriceNaira(config, plan, 251)).toBe(first + 150 * 80 + 75);
-      expect(pupilPriceNaira(config, plan, 565)).toBe(first + 150 * 80 + 250 * 75 + 65 * 70);
+      expect(pupilPriceNaira(config, plan, 101)).toBe(first + 314);
+      expect(pupilPriceNaira(config, plan, 250)).toBe(first + 150 * 314);
+      expect(pupilPriceNaira(config, plan, 251)).toBe(first + 150 * 314 + 294);
+      expect(pupilPriceNaira(config, plan, 565)).toBe(first + 150 * 314 + 250 * 294 + 65 * 275);
       expect(pupilPriceNaira(config, plan, 1_000)).toBe(
-        first + 150 * 80 + 250 * 75 + 250 * 70 + 250 * 60,
+        first + 150 * 314 + 250 * 294 + 250 * 275 + 250 * 235,
       );
     }
   });
@@ -370,8 +370,8 @@ describe("Pupil bands above 100", () => {
   });
 
   it("follows the configured bands instead of a fixed rate", () => {
-    const cheaper = normalisePricingConfig({ pupilBands: [{ upToPupils: 250, rateNaira: 70 }] });
-    expect(pupilPriceNaira(cheaper, "basic", 200)).toBe(8_500 + 100 * 70);
+    const cheaper = normalisePricingConfig({ pupilBands: [{ upToPupils: 250, rateNaira: 275 }] });
+    expect(pupilPriceNaira(cheaper, "basic", 200)).toBe(33_300 + 100 * 275);
   });
 
   it("prices a second Pro school on the bands above its 100", () => {
@@ -382,7 +382,7 @@ describe("Pupil bands above 100", () => {
       branchPupils: [565],
       schools: 2,
     });
-    expect(priced.baseNaira).toBe(8_500 + 100 * 80);
-    expect(priced.extraBranchPrices).toEqual([7_500 + 150 * 80 + 250 * 75 + 65 * 70]);
+    expect(priced.baseNaira).toBe(33_300 + 100 * 314);
+    expect(priced.extraBranchPrices).toEqual([7_500 + 150 * 314 + 250 * 294 + 65 * 275]);
   });
 });

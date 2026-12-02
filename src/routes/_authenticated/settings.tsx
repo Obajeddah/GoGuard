@@ -551,9 +551,7 @@ function ParentAppSettings() {
           />
         </Field>
         <p className="text-xs text-muted-foreground">
-          Parents ask for a physical GoGuard Pass from their Settings, for anyone who has no phone
-          or cannot always carry one. The amount shows on the request button, so tapping it means
-          the parent agrees to this price. Set 0 to not offer physical cards.
+          Physical GoGuard Pass price. Set 0 to not offer physical cards.
         </p>
       </div>
 

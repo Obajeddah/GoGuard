@@ -113,7 +113,7 @@ export const structuredData = {
       offers: {
         "@type": "AggregateOffer",
         priceCurrency: "NGN",
-        lowPrice: "8500",
+        lowPrice: "33300",
         highPrice: "13500",
         offerCount: "3",
         url: `${SITE_URL}/pricing`,

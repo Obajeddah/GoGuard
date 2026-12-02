@@ -80,8 +80,7 @@ export function GuardianInviteCard({ pwaToken }: { pwaToken: string }) {
           <UserPlus className="size-4" /> Invite a guardian
         </h2>
         <p className="text-sm text-muted-foreground">
-          Send another guardian the app. They join on their own phone with a 2-digit code you see
-          here.
+          (invite a registered guardian)
         </p>
 
         {!open ? (

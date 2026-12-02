@@ -200,8 +200,7 @@ function Enroll({ stale }: { stale: string[] }) {
   return (
     <Frame title="Set up two-step sign-in">
       <p className="mt-1 text-muted-foreground">
-        Administrator accounts need a code from an authenticator app (Google Authenticator,
-        Microsoft Authenticator or similar) each time they sign in.
+        Set up an authenticator app to sign in.
       </p>
       {failed ? (
         <div className="mt-5 space-y-3">

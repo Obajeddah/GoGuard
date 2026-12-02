@@ -72,9 +72,7 @@ export function ParentPassCardSection({ pwaToken }: { pwaToken: string }) {
           )}
         </div>
         <p className="text-sm text-muted-foreground">
-          If a guardian has no phone, or cannot always carry one, request a physical card from the
-          school. The card carries that guardian's face, so the gate checks the card and keeps the
-          record.
+          (for guardian who has no access to phone or can't always carry one)
         </p>
 
         {children.length > 1 && (
@@ -121,7 +119,7 @@ export function ParentPassCardSection({ pwaToken }: { pwaToken: string }) {
           child={child}
           guardian={guardian}
           label={
-            card ? (card.status === "printed" ? "Your card" : "Requested card") : "Sample card"
+            card ? (card.status === "printed" ? "Your card" : "Requested card") : "Guardian"
           }
         />
 

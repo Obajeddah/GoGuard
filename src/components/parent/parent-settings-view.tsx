@@ -385,10 +385,7 @@ export function ParentSettingsView({ pwaToken }: { pwaToken: string }) {
           <h2 className="flex items-center gap-2 font-semibold">
             <Users className="size-4" /> Guardians and passes
           </h2>
-          <p className="text-sm text-muted-foreground">
-            Only the school office can change these. Every guardian has their own pass; show it at the
-            gate.
-          </p>
+
           {children.map((child) => (
             <div key={child.id} className="rounded-xl bg-muted/50 p-3">
               <p className="text-sm font-semibold">{child.name}</p>
@@ -436,8 +433,7 @@ export function ParentSettingsView({ pwaToken }: { pwaToken: string }) {
             <QrCode className="size-4" /> One-time pick-up pass
           </h2>
           <p className="text-sm text-muted-foreground">
-            For someone else collecting your child. It stops working when the timer ends, or after one
-            pick-up.
+            (May require school to call you)
           </p>
 
           {children.length > 1 && (

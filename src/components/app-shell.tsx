@@ -57,6 +57,30 @@ export function AppShell({
   const [menuOpen, setMenuOpen] = useState(false);
   const startPromo = useServerFn(startOnboardingMonth);
 
+  // School admins stay signed in while active. After 30 minutes of inactivity
+  // the session ends, so the next visit shows the login page instead of the
+  // two-step challenge.
+  useEffect(() => {
+    if (!me?.isAdmin) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const reset = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        void supabase.auth.signOut().then(() => {
+          queryClient.clear();
+          navigate({ to: "/auth", replace: true });
+        });
+      }, 30 * 60_000);
+    };
+    const events = ["pointerdown", "keydown", "mousemove", "touchstart", "visibilitychange"];
+    events.forEach((e) => window.addEventListener(e, reset, { passive: true }));
+    reset();
+    return () => {
+      if (timer) clearTimeout(timer);
+      events.forEach((e) => window.removeEventListener(e, reset));
+    };
+  }, [me?.isAdmin, navigate, queryClient]);
+
   // Every new school gets one free month, on any plan. It starts on the first
   // visit after signing in, once per school, and the server remembers it so it
   // is never given twice.

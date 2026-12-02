@@ -69,7 +69,7 @@ export const EXTRA_SCHOOL_BUSES = DEFAULT_PRICING.extraSchoolBuses;
  * full table lives in the pricing engine and in the database; this is only the
  * entry price used for "from" copy.
  */
-const ENTRY_AMOUNTS = { basic: 8_500, standard: 13_500, pro: 8_500 };
+const ENTRY_AMOUNTS = { basic: 33_300, standard: 38_300, pro: 33_300 };
 /** Free months that come with the first Pro payment. */
 export const TRIAL_MONTHS = 1;
 /** The same free month, in days, for copy that speaks in days. */

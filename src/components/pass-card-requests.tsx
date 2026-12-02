@@ -143,8 +143,7 @@ export function PassCardRequests() {
         <p className="py-6 text-center text-sm text-muted-foreground">Loading…</p>
       ) : requests.length === 0 ? (
         <p className="mt-3 text-sm text-muted-foreground">
-          No family has asked for a physical card yet. A parent requests one from their Settings, for
-          a guardian who has no phone or cannot always carry one.
+          No family has asked for a physical card yet. (for guardian who has no access to phone or can't always carry one)
         </p>
       ) : (
         <>

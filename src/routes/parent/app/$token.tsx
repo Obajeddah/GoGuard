@@ -1,4 +1,5 @@
 import { GoGuardLoader } from "@/components/goguard-loader";
+import { GateMark } from "@/components/brand";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect, useRef } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -229,7 +230,8 @@ function ParentHeader({ pwaToken, orgName }: { pwaToken: string; orgName: string
   return (
     <header className="sticky top-0 z-40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-b">
       <div className="mx-auto max-w-md px-4 py-3 flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center">
+        <div className="flex min-w-0 items-center gap-2">
+          <GateMark className="size-7 shrink-0" />
           <span className="min-h-7 truncate font-display text-lg font-semibold">
             {orgName}
           </span>
@@ -318,7 +320,16 @@ function ParentChildStatus({ onOrgName }: { onOrgName?: (name: string) => void }
     hasWebAuthn: boolean;
     push?: { devices: number; lastUsedAt: string | null };
   } | null>(null);
-  const [unlocked, setUnlocked] = useState(false);
+  const [unlocked, setUnlocked] = useState(() => {
+    // A 30-second inactivity window means switching tabs (or reopening the
+    // app) right after using it does not force another Face ID prompt.
+    try {
+      const last = Number(localStorage.getItem("goguard_parent_last_active") || 0);
+      return Date.now() - last < 30_000;
+    } catch {
+      return false;
+    }
+  });
   // Which child's card is open. The whole family comes down in one response, so
   // switching children is instant and does not need a round trip.
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -736,6 +747,32 @@ function ParentChildStatus({ onOrgName }: { onOrgName?: (name: string) => void }
     if (status?.hasWebAuthn && !unlocked) void unlockWithBiometrics();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status?.hasWebAuthn]);
+
+  // Keep the last-active timestamp fresh so a quick tab switch does not force
+  // another Face ID prompt; only inactivity longer than 30 seconds does.
+  useEffect(() => {
+    const touch = () => {
+      try {
+        localStorage.setItem("goguard_parent_last_active", String(Date.now()));
+      } catch {
+        // ignore
+      }
+    };
+    touch();
+    const events = ["pointerdown", "keydown", "visibilitychange", "focus"];
+    events.forEach((e) => window.addEventListener(e, touch, { passive: true }));
+    return () => events.forEach((e) => window.removeEventListener(e, touch));
+  }, []);
+
+  useEffect(() => {
+    if (unlocked) {
+      try {
+        localStorage.setItem("goguard_parent_last_active", String(Date.now()));
+      } catch {
+        // ignore
+      }
+    }
+  }, [unlocked]);
 
   if (loading) {
     return (

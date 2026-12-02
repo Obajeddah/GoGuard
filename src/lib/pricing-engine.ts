@@ -106,7 +106,7 @@ export const DEFAULT_PRICING: PricingConfig = {
       minPupils: 1,
       maxPupils: 100,
       label: "1–100 pupils",
-      amounts: { basic: 8_500, standard: 13_500, pro: 8_500 },
+      amounts: { basic: 33_300, standard: 38_300, pro: 33_300 },
     },
     {
       id: "pupils-101-200",
@@ -120,28 +120,28 @@ export const DEFAULT_PRICING: PricingConfig = {
       minPupils: 201,
       maxPupils: 300,
       label: "201–300 pupils",
-      amounts: { basic: 13_500, standard: 18_500, pro: 13_500 },
+      amounts: { basic: 38_300, standard: 43_300, pro: 38_300 },
     },
     {
       id: "pupils-301-500",
       minPupils: 301,
       maxPupils: 500,
       label: "301–500 pupils",
-      amounts: { basic: 17_500, standard: 23_500, pro: 18_500 },
+      amounts: { basic: 42_300, standard: 48_300, pro: 43_300 },
     },
     {
       id: "pupils-501-750",
       minPupils: 501,
       maxPupils: 750,
       label: "501–750 pupils",
-      amounts: { basic: 22_500, standard: 31_000, pro: 26_000 },
+      amounts: { basic: 47_300, standard: 55_800, pro: 50_800 },
     },
     {
       id: "pupils-751-1000",
       minPupils: 751,
       maxPupils: 1_000,
       label: "751–1,000 pupils",
-      amounts: { basic: 27_500, standard: 41_000, pro: 36_000 },
+      amounts: { basic: 52_300, standard: 65_800, pro: 60_800 },
     },
   ],
   // Standard carries three buses, and Pro gives the main school the same three
@@ -159,10 +159,10 @@ export const DEFAULT_PRICING: PricingConfig = {
   // only covers the pupils inside its own band: 565 pupils are 150 at 80, 250
   // at 75 and 65 at 70, which is 30,800 on top of the 100-pupil price.
   pupilBands: [
-    { upToPupils: 250, rateNaira: 80 },
-    { upToPupils: 500, rateNaira: 75 },
-    { upToPupils: 750, rateNaira: 70 },
-    { upToPupils: 1_000, rateNaira: 60 },
+    { upToPupils: 250, rateNaira: 314 },
+    { upToPupils: 500, rateNaira: 294 },
+    { upToPupils: 750, rateNaira: 275 },
+    { upToPupils: 1_000, rateNaira: 235 },
   ],
   minimumPupils: 100,
   freePupilSlots: [
@@ -174,7 +174,7 @@ export const DEFAULT_PRICING: PricingConfig = {
   // Pro is sold from two schools: 8,500 for the main school and 7,500 for the
   // second, plus two paid buses at 5,000 each. Five buses come with the two
   // schools, so 26,000 covers both schools at 100 pupils and five buses.
-  minimumMonthlyNaira: { pro: 26_000 },
+  minimumMonthlyNaira: { pro: 50_800 },
   termlyMonths: 3,
   termlyDiscountPercent: 0,
   graceDays: 14,
@@ -206,7 +206,7 @@ export function tierFor(pupils: number, config: PricingConfig = DEFAULT_PRICING)
       minPupils: 1,
       maxPupils: 100,
       label: "1–100 pupils",
-      amounts: { basic: 8_500, standard: 13_500, pro: 8_500 },
+      amounts: { basic: 33_300, standard: 38_300, pro: 33_300 },
     };
   return match ?? fallback;
 }

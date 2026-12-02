@@ -76,7 +76,7 @@ function Landing() {
           <Brand />
           <nav className="flex items-center gap-1">
             <Button asChild variant="ghost" size="sm" className="rounded-full">
-              <Link to="/parent/app">Parent Sign-in</Link>
+              <Link to="/pricing">Pricing</Link>
             </Button>
             <Button size="sm" className="rounded-full" onClick={() => setDemoOpen(true)}>
               Book Demo
@@ -119,7 +119,7 @@ function Landing() {
                 size="lg"
                 className="glass h-12 rounded-full px-6 text-base"
               >
-                <Link to="/pricing">Check our pricing</Link>
+                <Link to="/parent/app">Parent Sign-in</Link>
               </Button>
             </div>
             <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
