@@ -12,6 +12,6 @@ export function useParentHub(pwaToken: string) {
   return useQuery({
     queryKey: ["parent-hub", pwaToken],
     queryFn: () => hub({ data: { pwaToken } }),
-    refetchInterval: 60_000,
+    refetchInterval: 30_000,
   });
 }
