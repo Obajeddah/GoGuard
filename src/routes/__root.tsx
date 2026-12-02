@@ -133,6 +133,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           : phoneApp === "/_authenticated/gate-scanner"
             ? "/guard-manifest.json"
             : "/manifest.webmanifest";
+    const appTitle = parentToken || parentMatch
+      ? "GoGuard Parent"
+      : phoneApp === "/_authenticated/bus-app"
+        ? "GoGuard Bus"
+        : phoneApp === "/_authenticated/gate-scanner"
+          ? "GoGuard Gate"
+          : SITE_NAME;
 
     return {
       meta: [
@@ -145,8 +152,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           content:
             "GoGuard is a school management and child safety platform: pupils, attendance, QR gate passes and school transport in one place.",
         },
-        { name: "application-name", content: SITE_NAME },
-        { name: "apple-mobile-web-app-title", content: SITE_NAME },
+        { name: "application-name", content: appTitle },
+        { name: "apple-mobile-web-app-title", content: appTitle },
         {
           name: "robots",
           content: "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1",

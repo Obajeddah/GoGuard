@@ -1,6 +1,6 @@
 {
-  "name": "GoGuard Guard",
-  "short_name": "Guard",
+  "name": "GoGuard Gate",
+  "short_name": "GoGuard Gate",
   "description": "Gate scanner for GoGuard: verify guardian QR passes and record pick-ups and drop-offs.",
   "start_url": "/gate-scanner",
   "display": "standalone",
@@ -9,8 +9,18 @@
   "orientation": "portrait-primary",
   "scope": "/gate-scanner",
   "icons": [
-    { "src": "/icons/icon-72x72.png", "sizes": "72x72", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/icon-96x96.png", "sizes": "96x96", "type": "image/png", "purpose": "any" },
+    {
+      "src": "/icons/icon-72x72.png",
+      "sizes": "72x72",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-96x96.png",
+      "sizes": "96x96",
+      "type": "image/png",
+      "purpose": "any"
+    },
     {
       "src": "/icons/icon-128x128.png",
       "sizes": "128x128",
@@ -60,6 +70,9 @@
       "purpose": "maskable"
     }
   ],
-  "categories": ["education", "utilities"],
+  "categories": [
+    "education",
+    "utilities"
+  ],
   "prefer_related_applications": false
 }

@@ -34,6 +34,26 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 
+function friendlyNoticeMessage(message: string): string {
+  const trimmed = (message ?? "").trim();
+  if (!trimmed.startsWith("{")) return trimmed;
+  try {
+    const o = JSON.parse(trimmed);
+    if (o && typeof o === "object") {
+      if ("deviceId" in o) {
+        return `Device joined: ${o.label ?? "unknown device"}${o.owner ? " (owner)" : ""}`;
+      }
+      if ("token" in o) {
+        return `Pass token ${o.state ?? "created"}`;
+      }
+      return "Activity recorded";
+    }
+  } catch {
+    // not JSON; fall through
+  }
+  return trimmed;
+}
+
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
     meta: [
@@ -307,7 +327,7 @@ function Dashboard() {
                           <Bus className="size-4" />
                         </span>
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm">{n.message}</p>
+                          <p className="text-sm">{friendlyNoticeMessage(n.message)}</p>
                           <p className="text-xs text-muted-foreground">
                             {formatDistanceToNow(new Date(n.created_at), { addSuffix: true })}
                           </p>

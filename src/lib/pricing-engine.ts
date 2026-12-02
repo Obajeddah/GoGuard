@@ -160,9 +160,9 @@ export const DEFAULT_PRICING: PricingConfig = {
   // at 75 and 65 at 70, which is 30,800 on top of the 100-pupil price.
   pupilBands: [
     { upToPupils: 250, rateNaira: 314 },
-    { upToPupils: 500, rateNaira: 294 },
-    { upToPupils: 750, rateNaira: 275 },
-    { upToPupils: 1_000, rateNaira: 235 },
+    { upToPupils: 500, rateNaira: 309 },
+    { upToPupils: 750, rateNaira: 304 },
+    { upToPupils: 1_000, rateNaira: 300 },
   ],
   minimumPupils: 100,
   freePupilSlots: [
