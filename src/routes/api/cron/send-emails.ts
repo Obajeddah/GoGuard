@@ -14,7 +14,22 @@ export const Route = createFileRoute("/api/cron/send-emails")({
         // A school on a Pro trial hears once, a few days before it ends.
         const { sendTrialReminders } = await import("@/lib/trial-reminder.server");
         const trials = await sendTrialReminders(origin);
-        return Response.json({ ...result, trialReminders: trials.sent });
+
+        // Guard conversations follow the retention window set in the
+        // Intelligence dashboard. A missing table must not stop email delivery.
+        let intelligencePurged = 0;
+        try {
+          const [{ loadSettings }, { purgeExpiredConversations }] = await Promise.all([
+            import("@/lib/intelligence/store.server"),
+            import("@/lib/intelligence/admin.server"),
+          ]);
+          const settings = await loadSettings();
+          intelligencePurged = await purgeExpiredConversations(settings.retentionDays);
+        } catch {
+          intelligencePurged = 0;
+        }
+
+        return Response.json({ ...result, trialReminders: trials.sent, intelligencePurged });
       },
     },
   },

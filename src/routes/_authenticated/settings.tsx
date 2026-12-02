@@ -1,9 +1,9 @@
 import { GoGuardLoader } from "@/components/goguard-loader";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { PhoneCall, Plus, Send, X } from "lucide-react";
+import { ArrowRight, PhoneCall, Plus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -18,7 +18,7 @@ import { Schools } from "@/components/schools";
 import { UsageAndPayments } from "@/components/usage-and-payments";
 import { saveOrgEmergencyLine } from "@/lib/org-contact.functions";
 import { renameSchool, saveParentAppSettings } from "@/lib/school-profile.functions";
-import { askSupport } from "@/lib/support.functions";
+import { GuardOrb } from "@/components/intelligence/guard-orb";
 import { Field } from "@/components/auth-frame";
 import { friendlyError, passwordProblem } from "@/lib/form-errors";
 import { Button } from "@/components/ui/button";
@@ -60,7 +60,7 @@ const SECTIONS = [
   { id: "schools", label: "Schools", hint: "Add a school or branch" },
   { id: "team", label: "Team", hint: "Gate and office accounts" },
   { id: "security", label: "Security", hint: "Password and edit code" },
-  { id: "support", label: "Support", hint: "Ask the GoGuard assistant" },
+  { id: "support", label: "Support", hint: "Ask Guard, your GoGuard assistant" },
 ] as const;
 
 type SectionId = (typeof SECTIONS)[number]["id"];
@@ -104,10 +104,7 @@ function SettingsPage() {
         <h1 className="text-3xl font-bold">Settings</h1>
       </div>
 
-      <nav
-        aria-label="Settings categories"
-        className="scroll-thin flex gap-2 overflow-x-auto pb-2"
-      >
+      <nav aria-label="Settings categories" className="scroll-thin flex gap-2 overflow-x-auto pb-2">
         {sections.map((s) => {
           const active = s.id === section;
           return (
@@ -275,9 +272,7 @@ function ThisDevice() {
   return (
     <section className="rounded-3xl border bg-card p-5 sm:p-6">
       <h2 className="text-lg font-bold">This device</h2>
-      <p className="text-sm text-muted-foreground">
-        What opening goguard.ng does on this browser.
-      </p>
+      <p className="text-sm text-muted-foreground">What opening goguard.ng does on this browser.</p>
       <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-2xl bg-muted/60 p-4">
         <Checkbox
           checked={stay}
@@ -306,7 +301,8 @@ function OrgProfile() {
   // was created with instead of always showing the school name. The main
   // campus is the school itself, so there the school name is edited.
   const pickedBranch = branchState.branch;
-  const otherBranch = branchState.multi && pickedBranch && !pickedBranch.is_main ? pickedBranch : null;
+  const otherBranch =
+    branchState.multi && pickedBranch && !pickedBranch.is_main ? pickedBranch : null;
   const editingBranch = !!otherBranch;
   const shownName = otherBranch ? otherBranch.name : org.name;
   const [name, setName] = useState(shownName);
@@ -454,9 +450,7 @@ function ParentAppSettings() {
         allowAttendant: savedCalls?.allow_attendant_calls ?? callsOn,
         closesAt: (row?.school_closes_at ?? "15:00").slice(0, 5),
         cardPrice:
-          typeof savedCalls?.physical_card_price === "number"
-            ? savedCalls.physical_card_price
-            : 0,
+          typeof savedCalls?.physical_card_price === "number" ? savedCalls.physical_card_price : 0,
         calendar: row?.school_calendar ?? {},
         available: row?.school_calendar != null,
       };
@@ -699,143 +693,68 @@ function Classes() {
 
 /* -------------------------------- Support -------------------------------- */
 
-type ChatTurn = { role: "user" | "assistant"; content: string };
-
-const SUPPORT_STARTERS = [
-  "How do I add a new pupil?",
-  "Why can't I add another bus?",
-  "How does the gate scanner work?",
-  "What does my plan include?",
-  "How do parents get alerts?",
-];
-
 /**
- * The support chat. It answers from GoGuard's own product map plus this
- * school's plan and counts, and it cannot change anything: billing, deletions
- * and account changes stay with the administrator. That limit is stated to the
- * admin and enforced on the server (the function has no write path).
+ * Guard is a single persistent panel, so this section introduces it and opens
+ * that panel rather than starting a second chat that would lose its history on
+ * navigation.
  */
 function Support() {
-  const ask = useServerFn(askSupport);
-  const [turns, setTurns] = useState<ChatTurn[]>([]);
-  const [draft, setDraft] = useState("");
-  const [pending, setPending] = useState(false);
-  const endRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
-  }, [turns, pending]);
-
-  const send = async (text: string) => {
-    const question = text.trim();
-    if (!question || pending) return;
-    const next: ChatTurn[] = [...turns, { role: "user", content: question }];
-    setTurns(next);
-    setDraft("");
-    setPending(true);
-    try {
-      const res = await ask({ data: { message: question, history: turns.slice(-12) } });
-      setTurns([
-        ...next,
-        {
-          role: "assistant",
-          content: res.ok ? res.reply : res.error,
-        },
-      ]);
-    } catch {
-      setTurns([
-        ...next,
-        {
-          role: "assistant",
-          content: "I couldn't reach support just now. Please try again, or email admin@goguard.ng.",
-        },
-      ]);
-    }
-    setPending(false);
-  };
-
+  const openGuard = () => window.dispatchEvent(new Event("goguard:open-guard"));
   return (
-    <section className="space-y-4">
-      <div>
-        <h2 className="text-xl font-bold">Support</h2>
-        <p className="text-sm text-muted-foreground">
-          Ask anything about GoGuard or your school's plan. The assistant can see this school's plan
-          and usage, but it can't change anything. Billing, deletions and accounts stay with you.
-        </p>
-      </div>
-
-      <div className="rounded-3xl border bg-card">
-        <div className="max-h-[26rem] min-h-40 space-y-3 overflow-y-auto p-5">
-          {turns.length === 0 && !pending && (
-            <div className="space-y-3">
-              <p className="text-sm text-muted-foreground">
-                Hello. What would you like to do today? Try one of these:
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {SUPPORT_STARTERS.map((question) => (
-                  <button
-                    key={question}
-                    type="button"
-                    onClick={() => void send(question)}
-                    className="rounded-full border px-3 py-1.5 text-sm hover:bg-accent"
-                  >
-                    {question}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {turns.map((turn, index) => (
-            <div
-              key={`${turn.role}-${index}`}
-              className={cn("flex", turn.role === "user" ? "justify-end" : "justify-start")}
-            >
-              <p
-                className={cn(
-                  "max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm",
-                  turn.role === "user"
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-secondary text-foreground",
-                )}
-              >
-                {turn.content}
-              </p>
-            </div>
-          ))}
-
-          {pending && (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <GoGuardLoader className="size-4" /> Guard is typing…
-            </p>
-          )}
-          <div ref={endRef} />
+    <section className="overflow-hidden rounded-[28px] border bg-card">
+      <div className="guard-panel-head flex flex-col gap-4 border-b p-6 sm:flex-row sm:items-center">
+        <GuardOrb size={58} />
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+            GoGuard Intelligence
+          </p>
+          <h2 className="mt-1 font-display text-2xl font-semibold tracking-tight">Guard</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Your intelligent school assistant. Ask about pupils, the gate, buses, billing or
+            anything you're stuck on.
+          </p>
         </div>
-
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void send(draft);
-          }}
-          className="flex items-center gap-2 border-t p-3"
-        >
-          <Input
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder="Ask about pupils, buses, billing, alerts…"
-            aria-label="Your question"
-            maxLength={1500}
-          />
-          <Button type="submit" disabled={pending || !draft.trim()} aria-label="Send question">
-            <Send className="size-4" />
-          </Button>
-        </form>
+        <Button onClick={openGuard} className="shrink-0">
+          Ask Guard <ArrowRight className="size-4" />
+        </Button>
       </div>
-
-      <p className="text-xs text-muted-foreground">
-        Answers come from GoGuard's help information and your own figures. For account problems the
-        assistant cannot fix, email admin@goguard.ng.
-      </p>
+      <div className="grid gap-4 p-6 text-sm sm:grid-cols-3">
+        <div>
+          <p className="font-medium">Knows your school</p>
+          <p className="mt-1 text-muted-foreground">
+            Guard sees your plan, dates and counts, so an answer fits your account instead of a
+            generic help page.
+          </p>
+        </div>
+        <div>
+          <p className="font-medium">Points to the right screen</p>
+          <p className="mt-1 text-muted-foreground">
+            Answers come with a button to the exact GoGuard page you need, from Fleet to Usage &
+            payments.
+          </p>
+        </div>
+        <div>
+          <p className="font-medium">Cannot change anything</p>
+          <p className="mt-1 text-muted-foreground">
+            Guard explains and guides. Plans, payments, deletions and team accounts stay in your
+            hands, and it never sees another school's data.
+          </p>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t px-6 py-4 text-xs text-muted-foreground">
+        <span>
+          Guard is an AI assistant and can make mistakes. For anything it cannot solve, create a
+          support ticket inside Guard.
+        </span>
+        <a
+          href="https://theflowx.co.uk"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-medium transition hover:text-foreground"
+        >
+          Powered by FlowX
+        </a>
+      </div>
     </section>
   );
 }

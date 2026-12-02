@@ -13,6 +13,7 @@ import {
   Menu,
   ScanLine,
   Settings,
+  Sparkles,
   Users,
   X,
 } from "lucide-react";
@@ -28,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { Brand } from "@/components/brand";
 import { TrialBanner } from "@/components/trial-banner";
 import { TwoStepGate } from "@/components/two-step-gate";
+import { GuardLauncher } from "@/components/intelligence/guard-launcher";
 import { setSelectedBranch, useBranch } from "@/hooks/use-branch";
 import {
   Select,
@@ -117,7 +119,8 @@ export function AppShell({
     ).requestIdleCallback;
     if (idle) {
       const id = idle(warm, { timeout: 3000 });
-      return () => (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback?.(id);
+      return () =>
+        (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback?.(id);
     }
     const timer = setTimeout(warm, 800);
     return () => clearTimeout(timer);
@@ -187,12 +190,20 @@ export function AppShell({
           {!simple && (
             <nav className="ml-auto hidden items-center gap-1 md:flex">
               {me?.isSuperAdmin && (
-                <a
-                  href="/finance"
-                  className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
-                >
-                  Finance
-                </a>
+                <>
+                  <a
+                    href="/finance"
+                    className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+                  >
+                    Finance
+                  </a>
+                  <a
+                    href="/intelligence"
+                    className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+                  >
+                    Intelligence
+                  </a>
+                </>
               )}
               {visible.map((n) => (
                 <Link
@@ -296,13 +307,22 @@ export function AppShell({
             )}
             <nav className="flex-1 space-y-1 overflow-y-auto p-3">
               {me?.isSuperAdmin && (
-                <a
-                  href="/finance"
-                  onClick={() => setMenuOpen(false)}
-                  className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
-                >
-                  <BarChart3 className="size-5 shrink-0" /> Finance
-                </a>
+                <>
+                  <a
+                    href="/finance"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+                  >
+                    <BarChart3 className="size-5 shrink-0" /> Finance
+                  </a>
+                  <a
+                    href="/intelligence"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+                  >
+                    <Sparkles className="size-5 shrink-0" /> Intelligence
+                  </a>
+                </>
               )}
               {visible.map((n) => (
                 <Link
@@ -376,6 +396,9 @@ export function AppShell({
               </div>
             )}
             {children}
+            {/* Guard's entry point sits behind the same two-step gate as the
+                dashboard, so it is never a way around it. */}
+            {me.isAdmin && <GuardLauncher />}
           </MaybeTwoStep>
         )}
       </main>

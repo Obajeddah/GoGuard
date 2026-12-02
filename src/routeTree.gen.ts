@@ -26,6 +26,7 @@ import { Route as AuthenticatedDashboardRouteImport } from './routes/_authentica
 import { Route as AuthenticatedFinanceRouteImport } from './routes/_authenticated/finance'
 import { Route as AuthenticatedFleetRouteImport } from './routes/_authenticated/fleet'
 import { Route as AuthenticatedGateScannerRouteImport } from './routes/_authenticated/gate-scanner'
+import { Route as AuthenticatedIntelligenceRouteImport } from './routes/_authenticated/intelligence'
 import { Route as AuthenticatedMembersRouteImport } from './routes/_authenticated/members'
 import { Route as AuthenticatedPaymentRouteImport } from './routes/_authenticated/payment'
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
@@ -42,6 +43,7 @@ import { Route as PickupSelfiePassIdRouteImport } from './routes/pickup-selfie.$
 import { Route as RegisterTokenRouteImport } from './routes/register.$token'
 import { Route as ApiCronInstantEmailsRouteImport } from './routes/api/cron/instant-emails'
 import { Route as ApiCronSendEmailsRouteImport } from './routes/api/cron/send-emails'
+import { Route as ApiIntelligenceStreamRouteImport } from './routes/api/intelligence/stream'
 import { Route as ApiParentManifestTokenRouteImport } from './routes/api/parent-manifest.$token'
 import { Route as ApiPublicPaystackWebhookRouteImport } from './routes/api/public/paystack-webhook'
 import { Route as ApiQrHashRouteImport } from './routes/api/qr.$hash'
@@ -132,6 +134,12 @@ const AuthenticatedGateScannerRoute =
     path: '/gate-scanner',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedIntelligenceRoute =
+  AuthenticatedIntelligenceRouteImport.update({
+    id: '/intelligence',
+    path: '/intelligence',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedMembersRoute = AuthenticatedMembersRouteImport.update({
   id: '/members',
   path: '/members',
@@ -212,6 +220,11 @@ const ApiCronSendEmailsRoute = ApiCronSendEmailsRouteImport.update({
   path: '/api/cron/send-emails',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiIntelligenceStreamRoute = ApiIntelligenceStreamRouteImport.update({
+  id: '/api/intelligence/stream',
+  path: '/api/intelligence/stream',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiParentManifestTokenRoute = ApiParentManifestTokenRouteImport.update({
   id: '/api/parent-manifest/$token',
   path: '/api/parent-manifest/$token',
@@ -251,6 +264,7 @@ export interface FileRoutesByFullPath {
   '/finance': typeof AuthenticatedFinanceRoute
   '/fleet': typeof AuthenticatedFleetRoute
   '/gate-scanner': typeof AuthenticatedGateScannerRoute
+  '/intelligence': typeof AuthenticatedIntelligenceRoute
   '/members': typeof AuthenticatedMembersRoute
   '/payment': typeof AuthenticatedPaymentRoute
   '/reports': typeof AuthenticatedReportsRoute
@@ -267,6 +281,7 @@ export interface FileRoutesByFullPath {
   '/register/$token': typeof RegisterTokenRoute
   '/api/cron/instant-emails': typeof ApiCronInstantEmailsRoute
   '/api/cron/send-emails': typeof ApiCronSendEmailsRoute
+  '/api/intelligence/stream': typeof ApiIntelligenceStreamRoute
   '/api/parent-manifest/$token': typeof ApiParentManifestTokenRoute
   '/api/public/paystack-webhook': typeof ApiPublicPaystackWebhookRoute
   '/api/qr/$hash': typeof ApiQrHashRoute
@@ -289,6 +304,7 @@ export interface FileRoutesByTo {
   '/finance': typeof AuthenticatedFinanceRoute
   '/fleet': typeof AuthenticatedFleetRoute
   '/gate-scanner': typeof AuthenticatedGateScannerRoute
+  '/intelligence': typeof AuthenticatedIntelligenceRoute
   '/members': typeof AuthenticatedMembersRoute
   '/payment': typeof AuthenticatedPaymentRoute
   '/reports': typeof AuthenticatedReportsRoute
@@ -305,6 +321,7 @@ export interface FileRoutesByTo {
   '/register/$token': typeof RegisterTokenRoute
   '/api/cron/instant-emails': typeof ApiCronInstantEmailsRoute
   '/api/cron/send-emails': typeof ApiCronSendEmailsRoute
+  '/api/intelligence/stream': typeof ApiIntelligenceStreamRoute
   '/api/parent-manifest/$token': typeof ApiParentManifestTokenRoute
   '/api/public/paystack-webhook': typeof ApiPublicPaystackWebhookRoute
   '/api/qr/$hash': typeof ApiQrHashRoute
@@ -329,6 +346,7 @@ export interface FileRoutesById {
   '/_authenticated/finance': typeof AuthenticatedFinanceRoute
   '/_authenticated/fleet': typeof AuthenticatedFleetRoute
   '/_authenticated/gate-scanner': typeof AuthenticatedGateScannerRoute
+  '/_authenticated/intelligence': typeof AuthenticatedIntelligenceRoute
   '/_authenticated/members': typeof AuthenticatedMembersRoute
   '/_authenticated/payment': typeof AuthenticatedPaymentRoute
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
@@ -345,6 +363,7 @@ export interface FileRoutesById {
   '/register/$token': typeof RegisterTokenRoute
   '/api/cron/instant-emails': typeof ApiCronInstantEmailsRoute
   '/api/cron/send-emails': typeof ApiCronSendEmailsRoute
+  '/api/intelligence/stream': typeof ApiIntelligenceStreamRoute
   '/api/parent-manifest/$token': typeof ApiParentManifestTokenRoute
   '/api/public/paystack-webhook': typeof ApiPublicPaystackWebhookRoute
   '/api/qr/$hash': typeof ApiQrHashRoute
@@ -369,6 +388,7 @@ export interface FileRouteTypes {
     | '/finance'
     | '/fleet'
     | '/gate-scanner'
+    | '/intelligence'
     | '/members'
     | '/payment'
     | '/reports'
@@ -385,6 +405,7 @@ export interface FileRouteTypes {
     | '/register/$token'
     | '/api/cron/instant-emails'
     | '/api/cron/send-emails'
+    | '/api/intelligence/stream'
     | '/api/parent-manifest/$token'
     | '/api/public/paystack-webhook'
     | '/api/qr/$hash'
@@ -407,6 +428,7 @@ export interface FileRouteTypes {
     | '/finance'
     | '/fleet'
     | '/gate-scanner'
+    | '/intelligence'
     | '/members'
     | '/payment'
     | '/reports'
@@ -423,6 +445,7 @@ export interface FileRouteTypes {
     | '/register/$token'
     | '/api/cron/instant-emails'
     | '/api/cron/send-emails'
+    | '/api/intelligence/stream'
     | '/api/parent-manifest/$token'
     | '/api/public/paystack-webhook'
     | '/api/qr/$hash'
@@ -446,6 +469,7 @@ export interface FileRouteTypes {
     | '/_authenticated/finance'
     | '/_authenticated/fleet'
     | '/_authenticated/gate-scanner'
+    | '/_authenticated/intelligence'
     | '/_authenticated/members'
     | '/_authenticated/payment'
     | '/_authenticated/reports'
@@ -462,6 +486,7 @@ export interface FileRouteTypes {
     | '/register/$token'
     | '/api/cron/instant-emails'
     | '/api/cron/send-emails'
+    | '/api/intelligence/stream'
     | '/api/parent-manifest/$token'
     | '/api/public/paystack-webhook'
     | '/api/qr/$hash'
@@ -490,6 +515,7 @@ export interface RootRouteChildren {
   RegisterTokenRoute: typeof RegisterTokenRoute
   ApiCronInstantEmailsRoute: typeof ApiCronInstantEmailsRoute
   ApiCronSendEmailsRoute: typeof ApiCronSendEmailsRoute
+  ApiIntelligenceStreamRoute: typeof ApiIntelligenceStreamRoute
   ApiParentManifestTokenRoute: typeof ApiParentManifestTokenRoute
   ApiPublicPaystackWebhookRoute: typeof ApiPublicPaystackWebhookRoute
   ApiQrHashRoute: typeof ApiQrHashRoute
@@ -616,6 +642,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedGateScannerRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/intelligence': {
+      id: '/_authenticated/intelligence'
+      path: '/intelligence'
+      fullPath: '/intelligence'
+      preLoaderRoute: typeof AuthenticatedIntelligenceRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/members': {
       id: '/_authenticated/members'
       path: '/members'
@@ -728,6 +761,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCronSendEmailsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/intelligence/stream': {
+      id: '/api/intelligence/stream'
+      path: '/api/intelligence/stream'
+      fullPath: '/api/intelligence/stream'
+      preLoaderRoute: typeof ApiIntelligenceStreamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/parent-manifest/$token': {
       id: '/api/parent-manifest/$token'
       path: '/api/parent-manifest/$token'
@@ -766,6 +806,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedFinanceRoute: typeof AuthenticatedFinanceRoute
   AuthenticatedFleetRoute: typeof AuthenticatedFleetRoute
   AuthenticatedGateScannerRoute: typeof AuthenticatedGateScannerRoute
+  AuthenticatedIntelligenceRoute: typeof AuthenticatedIntelligenceRoute
   AuthenticatedMembersRoute: typeof AuthenticatedMembersRoute
   AuthenticatedPaymentRoute: typeof AuthenticatedPaymentRoute
   AuthenticatedReportsRoute: typeof AuthenticatedReportsRoute
@@ -781,6 +822,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedFinanceRoute: AuthenticatedFinanceRoute,
   AuthenticatedFleetRoute: AuthenticatedFleetRoute,
   AuthenticatedGateScannerRoute: AuthenticatedGateScannerRoute,
+  AuthenticatedIntelligenceRoute: AuthenticatedIntelligenceRoute,
   AuthenticatedMembersRoute: AuthenticatedMembersRoute,
   AuthenticatedPaymentRoute: AuthenticatedPaymentRoute,
   AuthenticatedReportsRoute: AuthenticatedReportsRoute,
@@ -826,6 +868,7 @@ const rootRouteChildren: RootRouteChildren = {
   RegisterTokenRoute: RegisterTokenRoute,
   ApiCronInstantEmailsRoute: ApiCronInstantEmailsRoute,
   ApiCronSendEmailsRoute: ApiCronSendEmailsRoute,
+  ApiIntelligenceStreamRoute: ApiIntelligenceStreamRoute,
   ApiParentManifestTokenRoute: ApiParentManifestTokenRoute,
   ApiPublicPaystackWebhookRoute: ApiPublicPaystackWebhookRoute,
   ApiQrHashRoute: ApiQrHashRoute,
