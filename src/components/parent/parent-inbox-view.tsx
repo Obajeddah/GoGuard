@@ -3,11 +3,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { format, formatDistanceToNow } from "date-fns";
-import { Inbox, Send, Archive } from "lucide-react";
+import { Inbox, Send, Archive, ArchiveRestore } from "lucide-react";
 import { toast } from "sonner";
 
 import { sendSchoolMessage } from "@/lib/parent-app.functions";
-import { useParentHub } from "@/hooks/use-parent-hub";
+import { useParentInboxState } from "@/hooks/use-parent-inbox";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -28,70 +28,32 @@ const labelFor = (kind: string) => {
  * their answer comes back to this same thread.
  */
 export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
-  const hub = useParentHub(pwaToken);
-  const send = useServerFn(sendSchoolMessage);
   const queryClient = useQueryClient();
+  const { hub, inbox, live, archived, seenAt, markSeen, archive, unarchive } =
+    useParentInboxState(pwaToken);
+  const send = useServerFn(sendSchoolMessage);
   const [childId, setChildId] = useState<string>("all");
   const [filter, setFilter] = useState<Filter>("all");
   const [composeFor, setComposeFor] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const [seenAt, setSeenAt] = useState<number>(0);
-  const [archived, setArchived] = useState<Set<string>>(new Set());
   const [showArchived, setShowArchived] = useState(false);
-  const archiveKey = `goguard_parent_inbox_archived_${pwaToken.slice(0, 12)}`;
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(archiveKey);
-      if (raw) setArchived(new Set(JSON.parse(raw)));
-    } catch {
-      // ignore
-    }
-  }, [archiveKey]);
-  function archive(id: string) {
-    setArchived((prev) => {
-      const next = new Set(prev);
-      next.add(id);
-      try {
-        localStorage.setItem(archiveKey, JSON.stringify([...next]));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-  }
-
-  const seenKey = `goguard_parent_inbox_seen_${pwaToken.slice(0, 12)}`;
-  useEffect(() => {
-    try {
-      setSeenAt(Number(localStorage.getItem(seenKey) ?? 0));
-    } catch {
-      setSeenAt(0);
-    }
-  }, [seenKey]);
 
   const children = hub.data?.children ?? [];
+
+  // Reading the inbox is what clears the red count: once the parent moves on
+  // to another tab, these messages have been seen.
+  useEffect(() => () => markSeen(), [markSeen]);
+
   const items = useMemo(() => {
-    const all = hub.data?.inbox ?? [];
-    const byChild = (childId === "all" ? all : all.filter((i) => i.memberId === childId)).filter(
-      (i) => showArchived || !archived.has(i.id),
-    );
-    // A school note is a letter from the office; everything else is the app's
-    // own updates, and a parent should be able to read either one alone.
+    // The archived drawer holds only filed messages. The main list holds only
+    // what is still live, so a family that files old notes gets a quiet inbox.
+    const base = showArchived ? inbox.filter((i) => archived.has(i.id)) : live;
+    const byChild = childId === "all" ? base : base.filter((i) => i.memberId === childId);
     if (filter === "school") return byChild.filter((i) => i.fromSchool);
     if (filter === "updates") return byChild.filter((i) => !i.fromSchool);
     return byChild;
-  }, [hub.data?.inbox, childId, filter]);
-
-  function markSeen() {
-    const now = Date.now();
-    try {
-      localStorage.setItem(seenKey, String(now));
-    } catch {
-      // storage can be blocked; the unread dot is not essential
-    }
-    setSeenAt(now);
-  }
+  }, [inbox, live, archived, childId, filter, showArchived]);
 
   async function onSend(memberId: string) {
     if (text.trim().length < 2) {
@@ -170,10 +132,10 @@ export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
         <CardContent className="min-w-0 pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 font-semibold">
-              <Inbox className="size-4" /> Messages
+              <Inbox className="size-4" /> {showArchived ? "Archived" : "Messages"}
             </h2>
-            {items.some((i) => new Date(i.createdAt).getTime() > seenAt) && (
-              <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3">
+              {!showArchived && items.some((i) => new Date(i.createdAt).getTime() > seenAt) && (
                 <button
                   type="button"
                   onClick={markSeen}
@@ -181,15 +143,16 @@ export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
                 >
                   Mark all read
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setShowArchived((v) => !v)}
-                  className="text-xs font-medium text-muted-foreground underline"
-                >
-                  {showArchived ? "Hide archived" : "Show archived"}
-                </button>
-              </div>
-            )}
+              )}
+              <button
+                type="button"
+                onClick={() => setShowArchived((v) => !v)}
+                className="text-xs font-medium text-muted-foreground underline"
+                aria-pressed={showArchived}
+              >
+                {showArchived ? "Back to inbox" : "Open archive"}
+              </button>
+            </div>
           </div>
 
           {hub.isLoading ? (
@@ -198,16 +161,18 @@ export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
             </div>
           ) : items.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">
-              {filter === "school"
-                ? "No notes from the school office yet."
-                : filter === "updates"
-                  ? "No app updates yet. Scans, the bus and pick-up show here."
-                  : "Nothing yet. School notes and bus updates will appear here."}
+              {showArchived
+                ? "Nothing archived yet. Messages you file away wait here."
+                : filter === "school"
+                  ? "No notes from the school office yet."
+                  : filter === "updates"
+                    ? "No app updates yet. Scans, the bus and pick-up show here."
+                    : "Nothing new. School notes and bus updates will appear here."}
             </p>
           ) : (
             <ul className="mt-3 max-h-[26rem] space-y-2 overflow-y-auto pr-1">
               {items.map((item) => {
-                const fresh = new Date(item.createdAt).getTime() > seenAt;
+                const fresh = !showArchived && new Date(item.createdAt).getTime() > seenAt;
                 // A note written by the school office is the one a parent must
                 // not miss, so it reads like a letter, not like a bus ping.
                 return (
@@ -243,19 +208,28 @@ export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
                       {item.message}
                     </p>
                     <div className="mt-1 flex items-center justify-between gap-2">
-                      <p className="text-[11px] text-muted-foreground" title={format(new Date(item.createdAt), "EEE d MMM, h:mm a")}>
+                      <p
+                        className="text-[11px] text-muted-foreground"
+                        title={format(new Date(item.createdAt), "EEE d MMM, h:mm a")}
+                      >
                         {formatDistanceToNow(new Date(item.createdAt), { addSuffix: true })}
                       </p>
-                      {!fresh && (
-                        <button
-                          type="button"
-                          onClick={() => archive(item.id)}
-                          className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
-                          aria-label="Archive this message"
-                        >
-                          <Archive className="size-3" /> Archive
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => (showArchived ? unarchive(item.id) : archive(item.id))}
+                        className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                        aria-label={showArchived ? "Put this message back" : "Archive this message"}
+                      >
+                        {showArchived ? (
+                          <>
+                            <ArchiveRestore className="size-3" /> Put back
+                          </>
+                        ) : (
+                          <>
+                            <Archive className="size-3" /> Archive
+                          </>
+                        )}
+                      </button>
                     </div>
                   </li>
                 );
@@ -265,53 +239,53 @@ export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
         </CardContent>
       </Card>
 
-      {filter === "school" && (
-      <Card className="overflow-hidden">
-        <CardContent className="min-w-0 pt-4">
-          <h2 className="font-semibold">Message the school</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Goes straight to the school office inbox. Their reply comes back here.
-          </p>
-          <div className="mt-3 space-y-2">
-            {children.length > 1 && (
-              <select
-                value={composeFor ?? children[0]?.id ?? ""}
-                onChange={(e) => setComposeFor(e.target.value)}
-                className="w-full rounded-xl border bg-background px-3 py-2 text-sm"
-                aria-label="About which child"
+      {filter === "school" && !showArchived && (
+        <Card className="overflow-hidden">
+          <CardContent className="min-w-0 pt-4">
+            <h2 className="font-semibold">Message the school</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Goes straight to the school office inbox. Their reply comes back here.
+            </p>
+            <div className="mt-3 space-y-2">
+              {children.length > 1 && (
+                <select
+                  value={composeFor ?? children[0]?.id ?? ""}
+                  onChange={(e) => setComposeFor(e.target.value)}
+                  className="w-full rounded-xl border bg-background px-3 py-2 text-sm"
+                  aria-label="About which child"
+                >
+                  {children.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      About {c.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <Textarea
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                rows={3}
+                maxLength={1000}
+                placeholder="Write your message. Keep it short and clear."
+              />
+              <Button
+                variant="signal"
+                className="w-full"
+                disabled={busy}
+                onClick={() => {
+                  const memberId = composeFor ?? children[0]?.id;
+                  if (!memberId) {
+                    toast.error("No child is linked to this app yet.");
+                    return;
+                  }
+                  void onSend(memberId);
+                }}
               >
-                {children.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    About {c.name}
-                  </option>
-                ))}
-              </select>
-            )}
-            <Textarea
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              rows={3}
-              maxLength={1000}
-              placeholder="Write your message. Keep it short and clear."
-            />
-            <Button
-              variant="signal"
-              className="w-full"
-              disabled={busy}
-              onClick={() => {
-                const memberId = composeFor ?? children[0]?.id;
-                if (!memberId) {
-                  toast.error("No child is linked to this app yet.");
-                  return;
-                }
-                void onSend(memberId);
-              }}
-            >
-              {busy ? <GoGuardLoader /> : <Send />} Send to school
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+                {busy ? <GoGuardLoader /> : <Send />} Send to school
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       )}
     </div>
   );

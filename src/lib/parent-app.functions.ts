@@ -4,9 +4,6 @@ import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { schoolDate } from "./attendance";
-import { decryptMemberRow } from "./contact-crypto.server";
-import { emailConfigured, sendEmail } from "./email.server";
-import { emailFooter, emailLayout } from "./email-template";
 import { familyMemberIds } from "./parent-pwa.functions";
 import {
   ABSENCE_KIND,
@@ -1357,52 +1354,29 @@ export const getFamilyInbox = createServerFn({ method: "GET" })
   });
 
 /**
- * A note the school office wrote by hand is the only thing that also goes to
- * the family's email. A gate scan, a bus tap or an absence stays in the app,
- * so the inbox that matters is never buried under automatic messages.
+ * A note the school office writes reaches the family as a phone alert and in
+ * the child's inbox. Messages are a phone channel: gate scans and bus rides are
+ * what email is kept for, so the family's inbox of letters is never buried.
  */
-async function emailSchoolNote(memberId: string, message: string): Promise<boolean> {
-  if (!emailConfigured()) return false;
+async function pushSchoolNote(memberId: string, message: string): Promise<boolean> {
   try {
     const { data: row } = await supabaseAdmin
       .from("members")
-      .select(
-        "id, full_name, primary_email, primary_email_enc, parent_or_owner_name, org:organizations(name)",
-      )
+      .select("id, full_name, parent_link_token, org:organizations(name)")
       .eq("id", memberId)
       .maybeSingle();
-    if (!row) return false;
-    const member = decryptMemberRow(row);
-    if (!member.primary_email) return false;
+    if (!row?.parent_link_token) return false;
     const orgName = (row.org as { name: string } | null)?.name ?? "Your school";
-    const siteUrl = "https://goguard.ng";
-    const hello = member.parent_or_owner_name?.trim() || "Hello";
-    const text = [
-      `${hello},`,
-      "",
-      `The school office sent you a message about ${member.full_name}:`,
-      "",
-      message,
-      "",
-      "Reply in the GoGuard app so it stays with your child's record.",
-    ].join("\n");
-    await sendEmail({
-      to: member.primary_email,
-      fromName: orgName,
-      subject: `${orgName}: a message from the school office`,
-      text,
-      html: emailLayout({
-        orgName,
-        label: "School office",
-        preheader: message.slice(0, 120),
-        heading: "A message from the school office",
-        intro: `About ${member.full_name}.`,
-        body: `<p style="margin:0 0 16px;padding:14px 16px;border-left:3px solid #c9a227;background:#fdf8ec;font:400 15px/23px Helvetica,Arial,sans-serif;color:#1f3733;">${message.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</p>`,
-        footerNote: emailFooter(orgName),
-        siteUrl,
-      }),
+    const { sendPushToParent } = await import("./push-notifications.server");
+    const sent = await sendPushToParent(row.parent_link_token, {
+      title: `${orgName}: a message from the office`,
+      body: message.length > 140 ? `${message.slice(0, 137)}...` : message,
+      icon: "/icons/icon-192x192.png",
+      badge: "/icons/icon-72x72.png",
+      tag: `school-note-${memberId}-${Date.now()}`,
+      data: { type: "message", url: "/parent/app", childName: row.full_name },
     });
-    return true;
+    return sent > 0;
   } catch {
     return false;
   }
@@ -1434,13 +1408,14 @@ export const replyToFamily = createServerFn({ method: "POST" })
       .select("id")
       .single();
     if (error || !saved) throw new Error("Your reply didn't send. Please try again.");
-    const emailed = await emailSchoolNote(member.id, data.message);
-    if (emailed)
-      await supabaseAdmin
-        .from("transport_notices")
-        .update({ emailed_at: new Date().toISOString() })
-        .eq("id", saved.id);
-    return { sent: true, emailed };
+    const pushed = await pushSchoolNote(member.id, data.message);
+    // Marked handled so the school's email sweep never mails a note that is
+    // meant to arrive as a phone alert and in the inbox.
+    await supabaseAdmin
+      .from("transport_notices")
+      .update({ emailed_at: new Date().toISOString() })
+      .eq("id", saved.id);
+    return { sent: true, emailed: false, pushed };
   });
 
 /** One note to one family, or a broadcast to every family on the app. */
@@ -1478,19 +1453,18 @@ export const sendSchoolNotice = createServerFn({ method: "POST" })
       .select("id, member_id");
     if (error) throw new Error("That notice didn't send. Please try again.");
 
-    // One email per family, written by the office, so it never goes unnoticed.
-    let emailed = 0;
+    // One phone alert per family, written by the office, so it never goes
+    // unnoticed. The note also sits in the child's inbox.
+    let pushed = 0;
     for (const row of saved ?? []) {
       if (!row.member_id) continue;
-      if (await emailSchoolNote(row.member_id, data.message)) {
-        emailed++;
-        await supabaseAdmin
-          .from("transport_notices")
-          .update({ emailed_at: new Date().toISOString() })
-          .eq("id", row.id);
-      }
+      if (await pushSchoolNote(row.member_id, data.message)) pushed++;
+      await supabaseAdmin
+        .from("transport_notices")
+        .update({ emailed_at: new Date().toISOString() })
+        .eq("id", row.id);
     }
-    return { sent: found.length, emailed };
+    return { sent: found.length, emailed: false, pushed };
   });
 
 /** Physical card requests from families, newest first, for the school to print. */

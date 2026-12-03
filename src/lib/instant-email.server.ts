@@ -229,6 +229,17 @@ export const processInstantEmailQueue = createServerFn({ method: "POST" })
             ? `${siteUrl.replace(/\/$/, "")}/parent/${pwaTokenRow.pwa_token}`
             : undefined;
 
+          // The day's two gate emails are enforced here too, so a retry of a
+          // queued scan cannot go over the ceiling.
+          const { canEmailGate } = await import("./notification-caps.server");
+          if (!(await canEmailGate(log.member_id, log.action_type))) {
+            await supabaseAdmin
+              .from("instant_email_queue")
+              .update({ processed_at: new Date().toISOString() })
+              .eq("id", item.id);
+            continue;
+          }
+
           pending = await deliveredTo("gate_logs", log.id);
           const recipients = gateRecipients({
             parentEmail: member?.primary_email,
@@ -559,9 +570,12 @@ export async function sendGateEmailNow(logId: string, siteUrl: string) {
       guardians: asRecipients(guardians),
     });
 
-    // Email also needs an address on file. When anything is missing the scan is
-    // still recorded and the parent was already alerted on the phone.
-    if (!planLive || !emailConfigured() || !recipients.length) {
+    // Email also needs an address on file, and a slot left in the day's two
+    // (one arrival, one pick-up). When anything is missing the scan is still
+    // recorded and the parent was already alerted on the phone.
+    const { canEmailGate } = await import("./notification-caps.server");
+    const slotLeft = await canEmailGate(log.member_id, log.action_type);
+    if (!planLive || !emailConfigured() || !recipients.length || !slotLeft) {
       return { sent: 0 };
     }
 

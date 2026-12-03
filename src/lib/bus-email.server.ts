@@ -107,13 +107,16 @@ export async function deliverRideNotice(notice: RideNoticeRow): Promise<number> 
   const org = decryptOrgRow(orgRow);
   const member = decryptMemberRow(memberRow);
 
-  // One sender at a time, and never the same address twice for this notice.
-  if (!(await claimNotice(notice.id))) return 0;
-
   // Alerts need a live plan, paid or in the Pro trial. Beyond that the phone
   // alert goes out before anything about email is checked: a family with no
   // address on file still needs to hear that their child boarded.
   const planLive = billingState(org).canSendEmails;
+  // Checked before the claim, because a claim counts towards the day's four.
+  const { canEmailRide } = await import("./notification-caps.server");
+  const emailAllowed = planLive && emailConfigured() && (await canEmailRide(member.id));
+
+  // One sender at a time, and never the same address twice for this notice.
+  if (!(await claimNotice(notice.id))) return 0;
   try {
     if (planLive && member.parent_link_token) {
       const { sendPushToParent, eventPush } = await import("./push-notifications.server");
@@ -137,8 +140,9 @@ export async function deliverRideNotice(notice: RideNoticeRow): Promise<number> 
     console.error("[bus] ride push failed", redactValue(error));
   }
 
-  // Email also needs the mail provider and an address on file.
-  if (!planLive || !emailConfigured()) return 0;
+  // Email also needs the mail provider, an address on file and a slot left in
+  // the day's four. The phone alert above is never held back by this.
+  if (!emailAllowed) return 0;
 
   const { data: guardianRows } = await supabaseAdmin
     .from("guardians")

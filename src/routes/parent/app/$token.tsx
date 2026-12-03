@@ -12,6 +12,7 @@ import { getParentChildStatus, registerParentWebAuthn } from "@/lib/parent-pwa.f
 import { registerParentDevice } from "@/lib/parent-app.functions";
 import { parentDeviceId, parentDeviceName } from "@/lib/parent-device";
 import { drainParentEmails } from "@/lib/email-retry.functions";
+import { useParentInboxState } from "@/hooks/use-parent-inbox";
 import { runParentPickupWatch } from "@/lib/pickup-watch.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { getPushPublicKey, subscribePush } from "@/lib/push-notifications.server";
@@ -108,7 +109,7 @@ function ParentAppLayout() {
               <ParentSettingsView pwaToken={pwaToken} />
             )}
           </main>
-          <ParentTabBar tab={tab} onChange={setTab} />
+          <ParentTabBar tab={tab} onChange={setTab} pwaToken={pwaToken} />
         </>
       )}
     </div>
@@ -118,10 +119,28 @@ function ParentAppLayout() {
 function ParentTabBar({
   tab,
   onChange,
+  pwaToken,
 }: {
   tab: "home" | "inbox" | "settings";
   onChange: (tab: "home" | "inbox" | "settings") => void;
+  pwaToken: string;
 }) {
+  // The number on the inbox icon is the family's real unread count, and the
+  // same number is put on the GoGuard icon on the Home Screen.
+  const { unreadCount } = useParentInboxState(pwaToken);
+  useEffect(() => {
+    const nav = navigator as Navigator & {
+      setAppBadge?: (count?: number) => Promise<void>;
+      clearAppBadge?: () => Promise<void>;
+    };
+    try {
+      if (unreadCount > 0) void nav.setAppBadge?.(unreadCount)?.catch(() => {});
+      else void nav.clearAppBadge?.()?.catch(() => {});
+    } catch {
+      // The Badging API is not in every browser; the in-app count still shows.
+    }
+  }, [unreadCount]);
+
   const items = [
     { id: "home" as const, label: "Home", icon: Home },
     { id: "inbox" as const, label: "Inbox", icon: Inbox },
@@ -147,7 +166,17 @@ function ParentTabBar({
                 active ? "text-primary" : "text-muted-foreground",
               )}
             >
-              <Icon className="size-5" />
+              <span className="relative">
+                <Icon className="size-5" />
+                {item.id === "inbox" && unreadCount > 0 && (
+                  <span
+                    className="absolute -right-2 -top-1.5 min-w-4 rounded-full bg-destructive px-1 text-center text-[10px] font-bold leading-4 text-white"
+                    aria-label={`${unreadCount} unread`}
+                  >
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </span>
+                )}
+              </span>
               {item.label}
             </button>
           );
@@ -360,6 +389,7 @@ function ParentChildStatus({ onOrgName }: { onOrgName?: (name: string) => void }
   const publicKeyFn = useServerFn(getPushPublicKey);
   const pickupWatch = useServerFn(runParentPickupWatch);
   const lastWatch = useRef(0);
+  const lastDrain = useRef(0);
   const inFlight = useRef(false);
   const pendingRefresh = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -416,6 +446,12 @@ function ParentChildStatus({ onOrgName }: { onOrgName?: (name: string) => void }
       if (Date.now() - lastWatch.current > 5 * 60_000) {
         lastWatch.current = Date.now();
         void pickupWatch({ data: { pwaToken } }).catch(() => {});
+      }
+      // A letter that failed on the first try is retried quietly while the
+      // family uses the app, so no arrival is lost to one bad send.
+      if (Date.now() - lastDrain.current > 5 * 60_000) {
+        lastDrain.current = Date.now();
+        void drain({ data: { limit: 10 } }).catch(() => {});
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load status");
