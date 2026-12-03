@@ -1,9 +1,9 @@
 import { GoGuardLoader } from "@/components/goguard-loader";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { format, formatDistanceToNow } from "date-fns";
-import { Inbox, Send, Archive, ArchiveRestore } from "lucide-react";
+import { Inbox, Send, Archive, ArchiveRestore, Mail, MailOpen } from "lucide-react";
 import { toast } from "sonner";
 
 import { sendSchoolMessage } from "@/lib/parent-app.functions";
@@ -29,8 +29,19 @@ const labelFor = (kind: string) => {
  */
 export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
   const queryClient = useQueryClient();
-  const { hub, inbox, live, archived, seenAt, markSeen, archive, unarchive } =
-    useParentInboxState(pwaToken);
+  const {
+    hub,
+    inbox,
+    live,
+    archived,
+    isRead,
+    markRead,
+    markUnread,
+    markAllRead,
+    unreadCount,
+    archive,
+    unarchive,
+  } = useParentInboxState(pwaToken);
   const send = useServerFn(sendSchoolMessage);
   const [childId, setChildId] = useState<string>("all");
   const [filter, setFilter] = useState<Filter>("all");
@@ -41,13 +52,9 @@ export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
 
   const children = hub.data?.children ?? [];
 
-  // Reading the inbox is what clears the red count: once the parent moves on
-  // to another tab, these messages have been seen.
-  useEffect(() => () => markSeen(), [markSeen]);
-
   const items = useMemo(() => {
-    // The archived drawer holds only filed messages. The main list holds only
-    // what is still live, so a family that files old notes gets a quiet inbox.
+    // The archive holds only what was filed away; the inbox holds only what is
+    // still live, so it stays quiet once a family clears it.
     const base = showArchived ? inbox.filter((i) => archived.has(i.id)) : live;
     const byChild = childId === "all" ? base : base.filter((i) => i.memberId === childId);
     if (filter === "school") return byChild.filter((i) => i.fromSchool);
@@ -135,10 +142,10 @@ export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
               <Inbox className="size-4" /> {showArchived ? "Archived" : "Messages"}
             </h2>
             <div className="flex items-center gap-3">
-              {!showArchived && items.some((i) => new Date(i.createdAt).getTime() > seenAt) && (
+              {!showArchived && unreadCount > 0 && (
                 <button
                   type="button"
-                  onClick={markSeen}
+                  onClick={markAllRead}
                   className="text-xs font-medium text-muted-foreground underline"
                 >
                   Mark all read
@@ -172,7 +179,7 @@ export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
           ) : (
             <ul className="mt-3 max-h-[26rem] space-y-2 overflow-y-auto pr-1">
               {items.map((item) => {
-                const fresh = !showArchived && new Date(item.createdAt).getTime() > seenAt;
+                const read = isRead(item.id);
                 // A note written by the school office is the one a parent must
                 // not miss, so it reads like a letter, not like a bus ping.
                 return (
@@ -182,31 +189,42 @@ export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
                       "rounded-xl px-3 py-2.5",
                       item.fromSchool
                         ? "border-l-4 border-signal bg-signal/10"
-                        : fresh
+                        : !read && !showArchived
                           ? "bg-primary/5 ring-1 ring-primary/20"
                           : "bg-muted/60",
                     )}
                   >
-                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px] uppercase tracking-wide text-muted-foreground">
-                      <span className={cn("font-semibold", item.fromSchool && "text-foreground")}>
-                        {labelFor(item.kind)}
-                      </span>
-                      <span>·</span>
-                      <span className="min-w-0 truncate">{item.childName}</span>
-                      {fresh && (
-                        <span className="ml-auto shrink-0 rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground">
-                          New
-                        </span>
-                      )}
-                    </div>
-                    <p
-                      className={cn(
-                        "mt-1 break-words",
-                        item.fromSchool ? "text-[15px] font-medium leading-relaxed" : "text-sm",
-                      )}
+                    {/* Opening the message is what marks it read. */}
+                    <button
+                      type="button"
+                      onClick={() => markRead(item.id)}
+                      className="block w-full text-left"
+                      aria-label={read ? undefined : "Mark this message as read"}
                     >
-                      {item.message}
-                    </p>
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px] uppercase tracking-wide text-muted-foreground">
+                        <span className={cn("font-semibold", item.fromSchool && "text-foreground")}>
+                          {labelFor(item.kind)}
+                        </span>
+                        <span>·</span>
+                        <span className="min-w-0 truncate">{item.childName}</span>
+                        {!read && !showArchived && (
+                          <span className="ml-auto shrink-0 rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground">
+                            New
+                          </span>
+                        )}
+                      </div>
+                      <p
+                        className={cn(
+                          "mt-1 break-words",
+                          item.fromSchool
+                            ? "text-[15px] font-medium leading-relaxed"
+                            : "text-sm",
+                          !read && "font-medium",
+                        )}
+                      >
+                        {item.message}
+                      </p>
+                    </button>
                     <div className="mt-1 flex items-center justify-between gap-2">
                       <p
                         className="text-[11px] text-muted-foreground"
@@ -214,22 +232,41 @@ export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
                       >
                         {formatDistanceToNow(new Date(item.createdAt), { addSuffix: true })}
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => (showArchived ? unarchive(item.id) : archive(item.id))}
-                        className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
-                        aria-label={showArchived ? "Put this message back" : "Archive this message"}
-                      >
-                        {showArchived ? (
-                          <>
-                            <ArchiveRestore className="size-3" /> Put back
-                          </>
-                        ) : (
-                          <>
-                            <Archive className="size-3" /> Archive
-                          </>
-                        )}
-                      </button>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => (read ? markUnread(item.id) : markRead(item.id))}
+                          className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                        >
+                          {read ? (
+                            <>
+                              <Mail className="size-3" /> Mark as unread
+                            </>
+                          ) : (
+                            <>
+                              <MailOpen className="size-3" /> Mark as read
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => (showArchived ? unarchive(item.id) : archive(item.id))}
+                          className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                          aria-label={
+                            showArchived ? "Put this message back" : "Archive this message"
+                          }
+                        >
+                          {showArchived ? (
+                            <>
+                              <ArchiveRestore className="size-3" /> Put back
+                            </>
+                          ) : (
+                            <>
+                              <Archive className="size-3" /> Archive
+                            </>
+                          )}
+                        </button>
+                      </div>
                     </div>
                   </li>
                 );

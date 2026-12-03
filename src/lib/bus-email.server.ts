@@ -140,6 +140,14 @@ export async function deliverRideNotice(notice: RideNoticeRow): Promise<number> 
     console.error("[bus] ride push failed", redactValue(error));
   }
 
+  // An open app redraws at once, before any email is even built.
+  try {
+    const { pingFamily } = await import("./realtime.server");
+    await pingFamily(member.id);
+  } catch {
+    // best effort
+  }
+
   // Email also needs the mail provider, an address on file and a slot left in
   // the day's four. The phone alert above is never held back by this.
   if (!emailAllowed) return 0;
@@ -256,6 +264,13 @@ export async function deliverArrivalNotice(notice: ArrivalNoticeRow): Promise<nu
     }
   } catch (error) {
     console.error("[bus] arrival push failed", redactValue(error));
+  }
+
+  try {
+    const { pingFamily } = await import("./realtime.server");
+    await pingFamily(member.id);
+  } catch {
+    // best effort
   }
 
   return sent;

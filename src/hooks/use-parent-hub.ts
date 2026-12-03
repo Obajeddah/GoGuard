@@ -12,6 +12,8 @@ export function useParentHub(pwaToken: string) {
   return useQuery({
     queryKey: ["parent-hub", pwaToken],
     queryFn: () => hub({ data: { pwaToken } }),
-    refetchInterval: 30_000,
+    // The realtime socket keeps this fresh; the slow poll is only a safety net
+    // for a dropped connection.
+    refetchInterval: 60_000,
   });
 }

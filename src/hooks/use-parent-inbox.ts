@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useParentHub } from "./use-parent-hub";
 
@@ -6,42 +6,57 @@ const suffix = (pwaToken: string) => pwaToken.slice(0, 12);
 
 export const inboxArchiveKey = (pwaToken: string) =>
   `goguard_parent_inbox_archived_${suffix(pwaToken)}`;
-export const inboxSeenKey = (pwaToken: string) => `goguard_parent_inbox_seen_${suffix(pwaToken)}`;
+/** Messages this phone has actually opened, one id at a time. */
+export const inboxReadKey = (pwaToken: string) => `goguard_parent_inbox_read_${suffix(pwaToken)}`;
+/** Older builds stored one "last looked at" time; still read for migration. */
+const legacySeenKey = (pwaToken: string) => `goguard_parent_inbox_seen_${suffix(pwaToken)}`;
 
 /** Sent when this phone reads, files or puts back a message. */
 export const INBOX_CHANGED = "goguard:inbox-changed";
 
-function readArchived(pwaToken: string): Set<string> {
+function readSet(key: string): Set<string> {
   try {
-    const raw = localStorage.getItem(inboxArchiveKey(pwaToken));
+    const raw = localStorage.getItem(key);
     return new Set<string>(raw ? (JSON.parse(raw) as string[]) : []);
   } catch {
     return new Set<string>();
   }
 }
 
-function readSeen(pwaToken: string): number {
+function writeSet(key: string, ids: Set<string>) {
   try {
-    return Number(localStorage.getItem(inboxSeenKey(pwaToken)) ?? 0);
+    localStorage.setItem(key, JSON.stringify([...ids]));
+  } catch {
+    // Storage can be blocked; the change still holds for this visit.
+  }
+}
+
+function legacyMark(pwaToken: string): number {
+  try {
+    return Number(localStorage.getItem(legacySeenKey(pwaToken)) ?? 0);
   } catch {
     return 0;
   }
 }
 
 /**
- * One shared view of the child's inbox: what is filed away, what this phone has
- * already read, and how many messages are still waiting. The tab bar and the
- * inbox screen both use it, so the red count on the icon always matches the
- * list behind it.
+ * One shared view of the child's inbox: what has been opened, what is filed
+ * away, and how many messages are still new. The tab bar and the inbox screen
+ * both use it, so the red count always matches the list behind it.
+ *
+ * The list itself is kept live by the app shell's socket, which refreshes this
+ * read the moment the server says something changed.
  */
 export function useParentInboxState(pwaToken: string) {
   const hub = useParentHub(pwaToken);
   const [archived, setArchived] = useState<Set<string>>(() => new Set<string>());
-  const [seenAt, setSeenAt] = useState(0);
+  const [read, setRead] = useState<Set<string>>(() => new Set<string>());
 
   const reread = useCallback(() => {
-    setArchived(readArchived(pwaToken));
-    setSeenAt(readSeen(pwaToken));
+    const archiveKey = inboxArchiveKey(pwaToken);
+    const readKey = inboxReadKey(pwaToken);
+    setArchived(readSet(archiveKey));
+    setRead(readSet(readKey));
   }, [pwaToken]);
 
   useEffect(() => {
@@ -55,55 +70,104 @@ export function useParentInboxState(pwaToken: string) {
     };
   }, [reread]);
 
-  const inbox = hub.data?.inbox ?? [];
-  const live = inbox.filter((item) => !archived.has(item.id));
-  const unreadCount = live.filter((item) => new Date(item.createdAt).getTime() > seenAt).length;
-  const archivedCount = inbox.length - live.length;
+  const inbox = useMemo(() => hub.data?.inbox ?? [], [hub.data?.inbox]);
+
+  // Carry over what an older build had already shown as read, so a parent does
+  // not open the app to a red count for messages they read yesterday.
+  useEffect(() => {
+    if (!inbox.length) return;
+    const readKey = inboxReadKey(pwaToken);
+    if (readSet(readKey).size) return;
+    const legacy = legacyMark(pwaToken);
+    if (!legacy) return;
+    const alreadySeen = inbox
+      .filter((item) => new Date(item.createdAt).getTime() <= legacy)
+      .map((item) => item.id);
+    if (!alreadySeen.length) return;
+    const next = new Set(alreadySeen);
+    writeSet(readKey, next);
+    setRead(next);
+    window.dispatchEvent(new Event(INBOX_CHANGED));
+  }, [inbox, pwaToken]);
+
+  const live = useMemo(() => inbox.filter((item) => !archived.has(item.id)), [inbox, archived]);
+  const unreadCount = useMemo(
+    () => live.filter((item) => !read.has(item.id)).length,
+    [live, read],
+  );
+
+  // Saved and announced in the same tick: an event listener that re-reads the
+  // stored value must never see the old one.
+  const commit = useCallback(
+    (
+      key: string,
+      next: Set<string>,
+      set: (value: Set<string>) => void,
+    ) => {
+      writeSet(key, next);
+      set(next);
+      window.dispatchEvent(new Event(INBOX_CHANGED));
+    },
+    [],
+  );
+
+  const markRead = useCallback(
+    (id: string) => {
+      if (read.has(id)) return;
+      const next = new Set(read);
+      next.add(id);
+      commit(inboxReadKey(pwaToken), next, setRead);
+    },
+    [read, pwaToken, commit],
+  );
+
+  const markUnread = useCallback(
+    (id: string) => {
+      if (!read.has(id)) return;
+      const next = new Set(read);
+      next.delete(id);
+      commit(inboxReadKey(pwaToken), next, setRead);
+    },
+    [read, pwaToken, commit],
+  );
+
+  const markAllRead = useCallback(() => {
+    const next = new Set(read);
+    for (const item of inbox) next.add(item.id);
+    commit(inboxReadKey(pwaToken), next, setRead);
+  }, [read, inbox, pwaToken, commit]);
 
   const archive = useCallback(
     (id: string) => {
-      setArchived((prev) => {
-        const next = new Set(prev);
-        next.add(id);
-        try {
-          localStorage.setItem(inboxArchiveKey(pwaToken), JSON.stringify([...next]));
-        } catch {
-          // Storage can be blocked; the message still leaves the list for now.
-        }
-        return next;
-      });
-      window.dispatchEvent(new Event(INBOX_CHANGED));
+      const next = new Set(archived);
+      next.add(id);
+      commit(inboxArchiveKey(pwaToken), next, setArchived);
     },
-    [pwaToken],
+    [archived, pwaToken, commit],
   );
 
   const unarchive = useCallback(
     (id: string) => {
-      setArchived((prev) => {
-        const next = new Set(prev);
-        next.delete(id);
-        try {
-          localStorage.setItem(inboxArchiveKey(pwaToken), JSON.stringify([...next]));
-        } catch {
-          // ignore
-        }
-        return next;
-      });
-      window.dispatchEvent(new Event(INBOX_CHANGED));
+      const next = new Set(archived);
+      next.delete(id);
+      commit(inboxArchiveKey(pwaToken), next, setArchived);
     },
-    [pwaToken],
+    [archived, pwaToken, commit],
   );
 
-  const markSeen = useCallback(() => {
-    const now = Date.now();
-    try {
-      localStorage.setItem(inboxSeenKey(pwaToken), String(now));
-    } catch {
-      // The unread count is helpful, not essential.
-    }
-    setSeenAt(now);
-    window.dispatchEvent(new Event(INBOX_CHANGED));
-  }, [pwaToken]);
-
-  return { hub, inbox, live, archived, unreadCount, archivedCount, seenAt, archive, unarchive, markSeen };
+  return {
+    hub,
+    inbox,
+    live,
+    archived,
+    read,
+    unreadCount,
+    archivedCount: inbox.length - live.length,
+    isRead: (id: string) => read.has(id),
+    markRead,
+    markUnread,
+    markAllRead,
+    archive,
+    unarchive,
+  };
 }

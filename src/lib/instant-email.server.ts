@@ -563,6 +563,14 @@ export async function sendGateEmailNow(logId: string, siteUrl: string) {
       console.error("[gate] push failed", redactValue(pushError));
     }
 
+    // If the app is open, it redraws now rather than on its next poll.
+    try {
+      const { pingFamily } = await import("./realtime.server");
+      await pingFamily(log.member_id);
+    } catch {
+      // The alert already went out; a missed nudge is not a lost notice.
+    }
+
     const recipients = gateRecipients({
       parentEmail: member?.primary_email,
       parentName: member?.parent_or_owner_name ?? null,

@@ -13,8 +13,8 @@ import { registerParentDevice } from "@/lib/parent-app.functions";
 import { parentDeviceId, parentDeviceName } from "@/lib/parent-device";
 import { drainParentEmails } from "@/lib/email-retry.functions";
 import { useParentInboxState } from "@/hooks/use-parent-inbox";
+import { FAMILY_CHANGED, useParentLive } from "@/hooks/use-parent-live";
 import { runParentPickupWatch } from "@/lib/pickup-watch.functions";
-import { supabase } from "@/integrations/supabase/client";
 import { getPushPublicKey, subscribePush } from "@/lib/push-notifications.server";
 import { ParentInstallGuide } from "@/components/parent-install-guide";
 import { ParentTodayActions, ParentAwayToggle } from "@/components/parent/parent-today";
@@ -63,6 +63,9 @@ function ParentAppLayout() {
   // school a family belongs to.
   const [orgName, setOrgName] = useState<string | null>(null);
   const [tab, setTab] = useState<"home" | "inbox" | "settings">("home");
+  // One socket for the whole app: a scan, a bus tap or a message reaches this
+  // phone the moment it is recorded, not on the next poll.
+  useParentLive(pwaToken);
   // A PIN set on this phone keeps the app closed until it is entered. The
   // check runs after mount because local storage is not available on the server.
   const [lock, setLock] = useState<"checking" | "locked" | "open">("checking");
@@ -474,51 +477,20 @@ function ParentChildStatus({ onOrgName }: { onOrgName?: (name: string) => void }
     }
   }
 
-  /** A database change for any of this parent's children is the earliest
-   * signal available, so the screen updates within a second. */
+  /** The app shell's socket says something for this family just changed, so
+   * the screen re-reads at once instead of waiting for its own poll. */
   useEffect(() => {
-    const memberIds = (status?.children ?? []).map((c) => c.id);
-    if (!memberIds.length) return;
-    const filter = `member_id=in.(${memberIds.join(",")})`;
-    const busIds = (status?.children ?? [])
-      .map((c) => c.bus?.bus?.id)
-      .filter((id): id is string => !!id);
     const soon = () => {
       if (pendingRefresh.current) clearTimeout(pendingRefresh.current);
-      pendingRefresh.current = setTimeout(() => void loadStatus(), 800);
+      pendingRefresh.current = setTimeout(() => void loadStatus(), 200);
     };
-    let channel = supabase
-      .channel(`parent-live-${memberIds.join("-")}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "gate_logs", filter },
-        soon,
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "pupil_bus_logs", filter },
-        soon,
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "transport_notices", filter },
-        soon,
-      );
-    // The ride itself: starting and ending shows up on the parent's screen the
-    // moment the driver taps, not on the next poll.
-    if (busIds.length) {
-      channel = channel.on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "bus_trips", filter: `id=in.(${busIds.join(",")})` },
-        soon,
-      );
-    }
-    channel.subscribe();
+    window.addEventListener(FAMILY_CHANGED, soon);
     return () => {
       if (pendingRefresh.current) clearTimeout(pendingRefresh.current);
-      supabase.removeChannel(channel);
+      window.removeEventListener(FAMILY_CHANGED, soon);
     };
-  }, [(status?.children ?? []).map((c) => c.id + (c.bus?.bus?.id ?? "")).join(",")]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /**
    * A home-screen app can stay open for days and keep running the code it

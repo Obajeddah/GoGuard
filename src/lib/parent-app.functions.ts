@@ -1376,6 +1376,9 @@ async function pushSchoolNote(memberId: string, message: string): Promise<boolea
       tag: `school-note-${memberId}-${Date.now()}`,
       data: { type: "message", url: "/parent/app", childName: row.full_name },
     });
+    // A family with the app open sees the note at once, inbox and count.
+    const { pingFamily } = await import("./realtime.server");
+    await pingFamily(memberId);
     return sent > 0;
   } catch {
     return false;
