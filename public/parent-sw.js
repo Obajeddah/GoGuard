@@ -1,7 +1,7 @@
 // Service Worker for GoGuard Parent PWA
 // Caches the parent app shell for offline access and handles push alerts.
 
-const CACHE_NAME = "goguard-parent-v7";
+const CACHE_NAME = "goguard-parent-v8";
 const META_CACHE = "goguard-parent-meta";
 const STATIC_ASSETS = [
   "/parent/app",
@@ -141,7 +141,51 @@ self.addEventListener("message", (event) => {
   if (event.data.type === "parent-token" && event.data.token) {
     event.waitUntil(saveParentToken(event.data.token));
   }
+  if (event.data.type === "badge-count" && typeof event.data.count === "number") {
+    event.waitUntil(writeBadge(event.data.count).then(() => paintBadge(event.data.count)));
+  }
 });
+
+// The count on the GoGuard icon, kept here so it can rise while the app is
+// closed and a notification arrives. iOS and Android both support this for an
+// app added to the Home Screen.
+const BADGE_CACHE = "goguard-badge-v1";
+
+async function readBadge() {
+  try {
+    const cache = await caches.open(BADGE_CACHE);
+    const hit = await cache.match("/badge");
+    return hit ? Number(await hit.text()) || 0 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+async function writeBadge(count) {
+  try {
+    const cache = await caches.open(BADGE_CACHE);
+    await cache.put("/badge", new Response(String(count)));
+  } catch {
+    // No badge support: the notification itself is still shown.
+  }
+}
+
+async function paintBadge(count) {
+  try {
+    if (self.navigator && typeof self.navigator.setAppBadge === "function") {
+      if (count > 0) await self.navigator.setAppBadge(count);
+      else if (typeof self.navigator.clearAppBadge === "function") await self.navigator.clearAppBadge();
+      return;
+    }
+    const reg = self.registration;
+    if (reg && typeof reg.setAppBadge === "function") {
+      if (count > 0) await reg.setAppBadge(count);
+      else if (typeof reg.clearAppBadge === "function") await reg.clearAppBadge();
+    }
+  } catch {
+    // Best effort only.
+  }
+}
 
 // Push: this is what actually shows a notification on the phone.
 self.addEventListener("push", (event) => {
@@ -155,6 +199,10 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     (async () => {
       const url = await parentPageUrl(payload.data && payload.data.url);
+      // One more unread while the app is closed, shown on the icon too.
+      const count = (await readBadge()) + 1;
+      await writeBadge(count);
+      await paintBadge(count);
       await self.registration.showNotification(title, {
         body: payload.body || "",
         icon: payload.icon || "/icons/icon-192x192.png",

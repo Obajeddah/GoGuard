@@ -49,7 +49,15 @@ export const Route = createFileRoute("/parent/app/$token")({
       { rel: "icon", href: "/favicon-32x32.png", type: "image/png" },
     ],
   }),
-  validateSearch: z.object({}).optional(),
+  // A notification opens the app on the right screen: the inbox for a message,
+  // the child's own screen for a scan or a drop-off.
+  validateSearch: z
+    .object({
+      tab: z.enum(["home", "inbox", "settings"]).optional(),
+      child: z.string().optional(),
+      message: z.string().optional(),
+    })
+    .optional(),
   loader: async ({ params }) => {
     const result = pwaTokenSchema.safeParse(params.token);
     if (!result.success) throw new Error("Invalid token");
@@ -59,10 +67,11 @@ export const Route = createFileRoute("/parent/app/$token")({
 });
 function ParentAppLayout() {
   const { pwaToken } = Route.useLoaderData();
+  const opened = Route.useSearch();
   // The school's own name sits beside the brand, so the app always says which
   // school a family belongs to.
   const [orgName, setOrgName] = useState<string | null>(null);
-  const [tab, setTab] = useState<"home" | "inbox" | "settings">("home");
+  const [tab, setTab] = useState<"home" | "inbox" | "settings">(opened?.tab ?? "home");
   // One socket for the whole app: a scan, a bus tap or a message reaches this
   // phone the moment it is recorded, not on the next poll.
   useParentLive(pwaToken);
@@ -105,9 +114,13 @@ function ParentAppLayout() {
           <ParentHeader pwaToken={pwaToken} orgName={orgName} />
           <main className="mx-auto w-full max-w-md pb-24 px-4 pt-5">
             {tab === "home" ? (
-              <ParentChildStatus onOrgName={setOrgName} />
+              <ParentChildStatus onOrgName={setOrgName} focusChildId={opened?.child} />
             ) : tab === "inbox" ? (
-              <ParentInboxView pwaToken={pwaToken} />
+              <ParentInboxView
+                pwaToken={pwaToken}
+                focusChildId={opened?.child}
+                focusMessageId={opened?.message}
+              />
             ) : (
               <ParentSettingsView pwaToken={pwaToken} />
             )}
@@ -142,6 +155,9 @@ function ParentTabBar({
     } catch {
       // The Badging API is not in every browser; the in-app count still shows.
     }
+    // The Home Screen icon badge is also kept by the service worker, so it can
+    // be raised while the app is closed and a notification arrives.
+    navigator.serviceWorker?.controller?.postMessage({ type: "badge-count", count: unreadCount });
   }, [unreadCount]);
 
   const items = [
@@ -290,7 +306,13 @@ function ParentHeader({ pwaToken, orgName }: { pwaToken: string; orgName: string
   );
 }
 
-function ParentChildStatus({ onOrgName }: { onOrgName?: (name: string) => void }) {
+function ParentChildStatus({
+  onOrgName,
+  focusChildId,
+}: {
+  onOrgName?: (name: string) => void;
+  focusChildId?: string | undefined;
+}) {
   const { pwaToken } = Route.useLoaderData();
   const getStatus = useServerFn(getParentChildStatus);
   const registerWebAuthn = useServerFn(registerParentWebAuthn);
@@ -436,6 +458,10 @@ function ParentChildStatus({ onOrgName }: { onOrgName?: (name: string) => void }
       setError(null);
       const data = await getStatus({ data: { pwaToken } });
       setStatus(data);
+      // A notification for one child opens on that child.
+      if (focusChildId && data.children?.some((c) => c.id === focusChildId)) {
+        setSelectedId(focusChildId);
+      }
       if (data.child?.orgName) onOrgName?.(data.child.orgName);
       setLastUpdated(new Date());
       if (!data.hasWebAuthn) setUnlocked(true);

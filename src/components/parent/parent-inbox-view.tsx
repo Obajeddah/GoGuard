@@ -1,5 +1,5 @@
 import { GoGuardLoader } from "@/components/goguard-loader";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { format, formatDistanceToNow } from "date-fns";
@@ -27,7 +27,15 @@ const labelFor = (kind: string) => {
  * trip notices arrive here; what a parent writes lands in the office inbox and
  * their answer comes back to this same thread.
  */
-export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
+export function ParentInboxView({
+  pwaToken,
+  focusChildId,
+  focusMessageId,
+}: {
+  pwaToken: string;
+  focusChildId?: string | undefined;
+  focusMessageId?: string | undefined;
+}) {
   const queryClient = useQueryClient();
   const {
     hub,
@@ -43,7 +51,7 @@ export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
     unarchive,
   } = useParentInboxState(pwaToken);
   const send = useServerFn(sendSchoolMessage);
-  const [childId, setChildId] = useState<string>("all");
+  const [childId, setChildId] = useState<string>(focusChildId ?? "all");
   const [filter, setFilter] = useState<Filter>("all");
   const [composeFor, setComposeFor] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -51,6 +59,22 @@ export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
   const [showArchived, setShowArchived] = useState(false);
 
   const children = hub.data?.children ?? [];
+
+  // Opened from a notification: that message is read and brought into view, so
+  // a tap lands on the note instead of a list to search through.
+  useEffect(() => {
+    if (!focusMessageId || hub.isLoading) return;
+    const node = document.querySelector<HTMLElement>(
+      `[data-message-id="${focusMessageId}"]`,
+    );
+    if (!node) return;
+    markRead(focusMessageId);
+    node.scrollIntoView({ block: "center", behavior: "smooth" });
+    node.classList.add("ring-2", "ring-primary");
+    const clear = setTimeout(() => node.classList.remove("ring-2", "ring-primary"), 2500);
+    return () => clearTimeout(clear);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusMessageId, hub.isLoading]);
 
   const items = useMemo(() => {
     // The archive holds only what was filed away; the inbox holds only what is
@@ -185,6 +209,7 @@ export function ParentInboxView({ pwaToken }: { pwaToken: string }) {
                 return (
                   <li
                     key={item.id}
+                    data-message-id={item.id}
                     className={cn(
                       "rounded-xl px-3 py-2.5",
                       item.fromSchool

@@ -1024,6 +1024,23 @@ export const registerParentDevice = createServerFn({ method: "POST" })
     const mine = devices.find((d) => d.meta.deviceId === data.deviceId);
     if (mine) return { owner: mine.meta.owner };
 
+    // The same phone can present a new id (Safari storage cleared, or the app
+    // opened from the Home Screen instead of the browser). Recognising the
+    // device by its own description keeps one line per phone instead of a new
+    // "device" on every visit.
+    const samePhone = data.userAgent
+      ? devices.find((d) => d.meta.userAgent === data.userAgent)
+      : undefined;
+    if (samePhone) {
+      await supabaseAdmin
+        .from("transport_notices")
+        .update({
+          message: JSON.stringify({ ...samePhone.meta, deviceId: data.deviceId, lastSeenAt: new Date().toISOString() }),
+        })
+        .eq("id", samePhone.id);
+      return { owner: samePhone.meta.owner };
+    }
+
     const owner = devices.length === 0;
     const meta: ParentDeviceMeta = {
       deviceId: data.deviceId,
@@ -1367,14 +1384,23 @@ async function pushSchoolNote(memberId: string, message: string): Promise<boolea
       .maybeSingle();
     if (!row?.parent_link_token) return false;
     const orgName = (row.org as { name: string } | null)?.name ?? "Your school";
+    const { data: appRow } = await supabaseAdmin
+      .from("parent_pwa_tokens")
+      .select("pwa_token")
+      .eq("member_id", memberId)
+      .maybeSingle();
+    // Tapping the alert opens that child's inbox, on the message itself.
+    const target = appRow?.pwa_token
+      ? `/parent/app/${appRow.pwa_token}?tab=inbox&child=${memberId}`
+      : "/parent/app";
     const { sendPushToParent } = await import("./push-notifications.server");
     const sent = await sendPushToParent(row.parent_link_token, {
-      title: `${orgName}: a message from the office`,
+      title: `${orgName} · via GoGuard`,
       body: message.length > 140 ? `${message.slice(0, 137)}...` : message,
       icon: "/icons/icon-192x192.png",
       badge: "/icons/icon-72x72.png",
       tag: `school-note-${memberId}-${Date.now()}`,
-      data: { type: "message", url: "/parent/app", childName: row.full_name },
+      data: { type: "message", url: target, childName: row.full_name },
     });
     // A family with the app open sees the note at once, inbox and count.
     const { pingFamily } = await import("./realtime.server");

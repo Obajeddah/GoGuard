@@ -39,6 +39,23 @@ async function broadcast(topic: string): Promise<void> {
   }
 }
 
+/**
+ * Where a notification for this child should open: their own app link, with the
+ * tab (and child) that shows what just happened.
+ */
+export async function familyAppUrl(
+  memberId: string | null | undefined,
+  query = "",
+): Promise<string> {
+  if (!memberId) return `/parent/app${query}`;
+  const { data } = await supabaseAdmin
+    .from("parent_pwa_tokens")
+    .select("pwa_token")
+    .eq("member_id", memberId)
+    .maybeSingle();
+  return data?.pwa_token ? `/parent/app/${data.pwa_token}${query}` : `/parent/app${query}`;
+}
+
 /** Nudges the app for one child's family, if that family has the app open. */
 export async function pingFamily(memberId: string | null | undefined): Promise<void> {
   if (!memberId) return;

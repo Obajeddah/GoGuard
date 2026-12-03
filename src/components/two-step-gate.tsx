@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ShieldCheck } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
+import { saveRememberChoice } from "@/lib/remember-me";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -86,17 +87,19 @@ function CodeForm({
   busy,
   error,
 }: {
-  onSubmit: (code: string) => void;
+  onSubmit: (code: string, remember: boolean) => void;
   busy: boolean;
   error: string | null;
 }) {
   const [code, setCode] = useState("");
+  // The same 30 days the sign-in page offers: a code once, not every visit.
+  const [remember, setRemember] = useState(true);
   return (
     <form
       className="mt-5 space-y-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (code.length === 6) onSubmit(code);
+        if (code.length === 6) onSubmit(code, remember);
       }}
     >
       <Input
@@ -109,6 +112,15 @@ function CodeForm({
         className="h-12 text-center font-mono text-xl tracking-[0.4em]"
         autoFocus
       />
+      <label className="flex items-start gap-2 text-sm text-muted-foreground">
+        <input
+          type="checkbox"
+          checked={remember}
+          onChange={(e) => setRemember(e.target.checked)}
+          className="mt-0.5 size-4 accent-[var(--primary)]"
+        />
+        <span>Keep me signed in on this device for 30 days</span>
+      </label>
       {error && (
         <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
       )}
@@ -131,13 +143,17 @@ function Challenge({ factorId }: { factorId: string }) {
       <CodeForm
         busy={busy}
         error={error}
-        onSubmit={async (code) => {
+        onSubmit={async (code, remember) => {
           setBusy(true);
           setError(null);
           const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code });
           setBusy(false);
-          if (error) setError("That code didn't work. Check the time on your phone and try again.");
-          else await done();
+          if (error) {
+            setError("That code didn't work. Check the time on your phone and try again.");
+            return;
+          }
+          if (remember) saveRememberChoice(true);
+          await done();
         }}
       />
     </Frame>
@@ -234,7 +250,7 @@ function Enroll({ stale }: { stale: string[] }) {
           <CodeForm
             busy={busy}
             error={error}
-            onSubmit={async (code) => {
+            onSubmit={async (code, remember) => {
               setBusy(true);
               setError(null);
               const { error } = await supabase.auth.mfa.challengeAndVerify({
@@ -242,9 +258,12 @@ function Enroll({ stale }: { stale: string[] }) {
                 code,
               });
               setBusy(false);
-              if (error)
+              if (error) {
                 setError("That code didn't work. Check the time on your phone and try again.");
-              else await done();
+                return;
+              }
+              if (remember) saveRememberChoice(true);
+              await done();
             }}
           />
         </>

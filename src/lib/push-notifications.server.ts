@@ -197,20 +197,40 @@ export const subscribePush = createServerFn({ method: "POST" })
       .eq("endpoint", subscription.endpoint)
       .maybeSingle();
 
-    // Upsert subscription
-    const { error } = await supabaseAdmin.from("push_subscriptions").upsert(
-      {
-        parent_link_token: parentLinkToken,
-        endpoint: subscription.endpoint,
-        p256dh: subscription.keys.p256dh,
-        auth: subscription.keys.auth,
-        user_agent: userAgent ?? null,
-        last_used_at: new Date().toISOString(),
-      },
-      { onConflict: "endpoint" },
-    );
+    // One row per device, always. The table's unique index is not guaranteed on
+    // every environment, and an upsert without one inserts a second row for the
+    // same phone - which is why one alert arrived twice. Remove the old row for
+    // this exact endpoint first, then write it fresh.
+    await supabaseAdmin
+      .from("push_subscriptions")
+      .delete()
+      .eq("endpoint", subscription.endpoint);
+
+    const { error } = await supabaseAdmin.from("push_subscriptions").insert({
+      parent_link_token: parentLinkToken,
+      endpoint: subscription.endpoint,
+      p256dh: subscription.keys.p256dh,
+      auth: subscription.keys.auth,
+      user_agent: userAgent ?? null,
+      last_used_at: new Date().toISOString(),
+    });
 
     if (error) throw error;
+
+    // A phone that re-registered (a new install, or Safari handing out a new
+    // endpoint) used to leave the old endpoint behind, so the same alert went to
+    // two endpoints on the same phone. Retire only endpoints this phone has not
+    // been reached on for a week, so a second identical handset is never cut off.
+    if (userAgent) {
+      const staleBefore = new Date(Date.now() - 7 * 86_400_000).toISOString();
+      await supabaseAdmin
+        .from("push_subscriptions")
+        .delete()
+        .eq("parent_link_token", parentLinkToken)
+        .eq("user_agent", userAgent)
+        .neq("endpoint", subscription.endpoint)
+        .lt("last_used_at", staleBefore);
+    }
 
     // No "alerts are on" notification here. The app re-registers this phone
     // every time it opens, so a confirmation push became a message on every
@@ -351,7 +371,7 @@ export const sendGatePush = createServerFn({ method: "POST" })
       tag: `gate-${action}-${timestamp}`,
       data: {
         type: "gate",
-        url: pwaToken ? `/parent/app/${pwaToken}` : "/parent",
+        url: pwaToken ? `/parent/app/${pwaToken}?tab=home` : "/parent",
         childName,
         action,
       },
