@@ -29,12 +29,23 @@ import {
 } from "@/lib/parent-pin";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import { termsFor } from "@/lib/org-terms";
 
 const pwaTokenSchema = z.string().regex(/^[a-f0-9]{64}$/i);
+
+/** Set once this phone has been asked about alerts, so it is asked once. */
+const ALERTS_ASKED_KEY = "goguard_alerts_asked";
 
 export const Route = createFileRoute("/parent/app/$token")({
   head: () => ({
@@ -409,6 +420,10 @@ function ParentChildStatus({
   const [notifState, setNotifState] = useState<"unknown" | "on" | "off" | "denied" | "unsupported">(
     "unknown",
   );
+  // Asked by itself the first time this phone opens the app, so a parent who
+  // does not read the small print still learns how alerts work.
+  const [askAlerts, setAskAlerts] = useState(false);
+  const askedAlerts = useRef(false);
   const drain = useServerFn(drainParentEmails);
   const registerDevice = useServerFn(registerParentDevice);
   const publicKeyFn = useServerFn(getPushPublicKey);
@@ -729,20 +744,33 @@ function ParentChildStatus({
     return !standalone;
   }
 
-  // One quiet nudge per visit, and only while alerts are still off. Once they
-  // are on, the app never talks about notifications again, only about the
-  // child.
-  const reminded = useRef(false);
+  /**
+   * The ask appears on its own, the moment the app opens on this phone, instead
+   * of waiting for someone to find the small Alerts button. It is one clear
+   * question with two big answers.
+   */
   useEffect(() => {
-    if (reminded.current || notifState !== "off") return;
-    reminded.current = true;
-    toast.message("Turn on alerts", {
-      description: "Get a message when your child is picked up or dropped off.",
-      action: { label: "Turn on", onClick: () => void enableNotifications() },
-      duration: 12000,
-    });
+    if (askedAlerts.current || loading || !status) return;
+    if (status.hasWebAuthn && !unlocked) return;
+    if (notifState !== "off") return;
+    askedAlerts.current = true;
+    try {
+      if (localStorage.getItem(ALERTS_ASKED_KEY) === "1") return;
+    } catch {
+      // Storage blocked: asking once per visit is still better than never.
+    }
+    setAskAlerts(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [notifState]);
+  }, [loading, status, notifState, unlocked]);
+
+  function closeAlertsAsk() {
+    try {
+      localStorage.setItem(ALERTS_ASKED_KEY, "1");
+    } catch {
+      // Nothing to remember without storage.
+    }
+    setAskAlerts(false);
+  }
 
   // If the parent already allowed notifications, keep the device registered
   // quietly (browsers rotate subscriptions).
@@ -942,6 +970,38 @@ function ParentChildStatus({
       </p>
 
       <ParentInstallGuide alertsOn={notifState === "on"} onEnableAlerts={enableNotifications} />
+
+      {/* Asks by itself on the first open on this phone: one question, two
+          big answers, so nobody has to hunt for the Alerts button. */}
+      <Dialog open={askAlerts} onOpenChange={(open) => (!open ? closeAlertsAsk() : setAskAlerts(true))}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Turn on alerts on this phone?</DialogTitle>
+            <DialogDescription>
+              {alertsNeedHomeScreen()
+                ? "On an iPhone, alerts only work from the Home Screen app. Tap Share, then Add to Home Screen, and open GoGuard from that new icon."
+                : "So you know the moment your child is scanned in, picked up or dropped off. It takes one tap, and you can switch it off any time."}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:flex-col">
+            {!alertsNeedHomeScreen() && (
+              <Button
+                variant="signal"
+                className="w-full"
+                onClick={() => {
+                  closeAlertsAsk();
+                  void enableNotifications();
+                }}
+              >
+                <Bell className="mr-2 size-4" /> Turn on alerts
+              </Button>
+            )}
+            <Button variant="outline" className="w-full" onClick={closeAlertsAsk}>
+              Not now
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {notifState === "off" && (
         <Card className="border-primary/30 bg-primary/5">

@@ -90,7 +90,7 @@ export function ParentTodayActions({ pwaToken }: { pwaToken: string }) {
         </div>
         {away.length > 0 && (
           <p className="text-xs text-muted-foreground">
-            Away today: {listNames(away.map((c) => c.name))}.
+            Absent today: {listNames(away.map((c) => c.name))}.
           </p>
         )}
       </CardContent>
@@ -99,9 +99,10 @@ export function ParentTodayActions({ pwaToken }: { pwaToken: string }) {
 }
 
 /**
- * The away switch beside the alerts button: one tap tells the class the child
+ * The absent switch beside the alerts button: one tap tells the class the child
  * is not coming today. It works like a mute button, so a second tap brings them
- * back.
+ * back. The state lives on the child, not the phone, so the second phone in a
+ * family shows it too.
  */
 export function ParentAwayToggle({
   pwaToken,
@@ -129,7 +130,7 @@ export function ParentAwayToggle({
       toast.success(
         absent
           ? `${childName} is expected back today.`
-          : `${childName} is marked away today. The class register shows it.`,
+          : `${childName} is marked absent today. The class register shows it.`,
       );
       await queryClient.invalidateQueries({ queryKey: ["parent-hub", pwaToken] });
       onChanged?.();
@@ -146,8 +147,8 @@ export function ParentAwayToggle({
       className={cn("h-10 shrink-0 gap-1.5 px-3", absent && "border-signal/60")}
       disabled={busy || !child}
       aria-pressed={absent}
-      aria-label={absent ? `${childName} is away today. Bring them back` : `Mark ${childName} away today`}
-      title={absent ? `${childName} is away today` : `Away today: mark ${childName} absent`}
+      aria-label={absent ? `${childName} is marked absent today. Bring them back` : `Mark ${childName} absent today`}
+      title={absent ? `${childName} is marked absent today` : `Absent today: mark ${childName} absent`}
       onClick={() => void toggle()}
     >
       {busy ? (
@@ -157,7 +158,7 @@ export function ParentAwayToggle({
       ) : (
         <UserX className="size-4" />
       )}
-      <span className="text-xs font-medium">{absent ? "Away" : "Away today"}</span>
+      <span className="text-xs font-medium">{absent ? "Absent" : "Absent today"}</span>
     </Button>
   );
 }

@@ -56,16 +56,46 @@ export async function familyAppUrl(
   return data?.pwa_token ? `/parent/app/${data.pwa_token}${query}` : `/parent/app${query}`;
 }
 
-/** Nudges the app for one child's family, if that family has the app open. */
+/**
+ * Nudges every phone that has this family's app open: the parent's own phone
+ * and the guardian's phone that joined with the invite link are one family, so
+ * what one of them does (marking a child absent, say) must show on the other
+ * within a second instead of waiting for its next poll.
+ */
 export async function pingFamily(memberId: string | null | undefined): Promise<void> {
   if (!memberId) return;
-  const { data } = await supabaseAdmin
+  const { data: anchor } = await supabaseAdmin
+    .from("members")
+    .select("parent_link_token, parent_email_hash")
+    .eq("id", memberId)
+    .maybeSingle();
+
+  // Every child on the same link is the same family, and a sibling may be the
+  // one the phone signed in through.
+  const ids = new Set<string>([memberId]);
+  if (anchor?.parent_link_token) {
+    const { data } = await supabaseAdmin
+      .from("members")
+      .select("id")
+      .eq("parent_link_token", anchor.parent_link_token);
+    for (const row of data ?? []) ids.add(row.id);
+  }
+  if (anchor?.parent_email_hash) {
+    const { data } = await supabaseAdmin
+      .from("members")
+      .select("id")
+      .eq("parent_email_hash", anchor.parent_email_hash);
+    for (const row of data ?? []) ids.add(row.id);
+  }
+
+  const { data: tokens } = await supabaseAdmin
     .from("parent_pwa_tokens")
     .select("pwa_token")
-    .eq("member_id", memberId)
-    .maybeSingle();
-  if (!data?.pwa_token) return;
-  await broadcast(familyTopic(data.pwa_token));
+    .in("member_id", [...ids]);
+
+  const topics = new Set<string>();
+  for (const row of tokens ?? []) if (row.pwa_token) topics.add(familyTopic(row.pwa_token));
+  await Promise.all([...topics].map((topic) => broadcast(topic)));
 }
 
 /** Nudges an app when the caller already holds its token. */

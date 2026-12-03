@@ -1,7 +1,7 @@
 // Service Worker for GoGuard Parent PWA
 // Caches the parent app shell for offline access and handles push alerts.
 
-const CACHE_NAME = "goguard-parent-v8";
+const CACHE_NAME = "goguard-parent-v9";
 const META_CACHE = "goguard-parent-meta";
 const STATIC_ASSETS = [
   "/parent/app",
@@ -193,9 +193,9 @@ self.addEventListener("push", (event) => {
   try {
     payload = event.data ? event.data.json() : {};
   } catch {
-    payload = { title: "GoGuard", body: event.data ? event.data.text() : "" };
+    payload = { title: "School update", body: event.data ? event.data.text() : "" };
   }
-  const title = payload.title || "GoGuard";
+  const title = payload.title || "School update";
   event.waitUntil(
     (async () => {
       const url = await parentPageUrl(payload.data && payload.data.url);

@@ -502,10 +502,36 @@ export const setChildAbsence = createServerFn({ method: "POST" })
       .eq("org_id", token.org_id)
       .eq("member_id", data.memberId)
       .eq("kind", ABSENCE_KIND)
-      .gte("created_at", todayIso);
+      .gte("created_at", todayIso)
+      .order("created_at", { ascending: false });
+
+    // Two phones in one family used to be able to file the same absence, and
+    // the class register then showed it twice. Only the newest notice counts;
+    // anything else for today is removed on the way through.
+    const sameDay = existing ?? [];
+    if (sameDay.length > 1) {
+      await supabaseAdmin
+        .from("transport_notices")
+        .delete()
+        .in(
+          "id",
+          sameDay.slice(1).map((r) => r.id),
+        );
+      sameDay.length = 1;
+    }
+
+    // Every phone in the family hears about it now, not on its next poll.
+    const tell = async () => {
+      try {
+        const { pingFamily } = await import("./realtime.server");
+        await pingFamily(member.id);
+      } catch {
+        // A missed nudge is not a missed record: the notice is already saved.
+      }
+    };
 
     if (!data.absent) {
-      const rows = existing ?? [];
+      const rows = sameDay;
       if (rows.length)
         await supabaseAdmin
           .from("transport_notices")
@@ -514,6 +540,7 @@ export const setChildAbsence = createServerFn({ method: "POST" })
             "id",
             rows.map((r) => r.id),
           );
+      await tell();
       return { absent: false, reason: null };
     }
 
@@ -521,11 +548,11 @@ export const setChildAbsence = createServerFn({ method: "POST" })
     const body = member.bus_id
       ? `${reason} (school bus not needed today)`
       : reason;
-    if (existing?.length) {
+    if (sameDay.length) {
       await supabaseAdmin
         .from("transport_notices")
         .update({ message: body })
-        .eq("id", existing[0]!.id);
+        .eq("id", sameDay[0]!.id);
     } else {
       const { error } = await supabaseAdmin.from("transport_notices").insert({
         org_id: token.org_id,
@@ -537,6 +564,7 @@ export const setChildAbsence = createServerFn({ method: "POST" })
       });
       if (error) throw new Error("That didn't save. Please try again.");
     }
+    await tell();
     return { absent: true, reason: body };
   });
 
