@@ -593,16 +593,27 @@ function ParentChildStatus({ onOrgName }: { onOrgName?: (name: string) => void }
       return false;
     }
     // Ask the server which key to subscribe with, so the phone and the sender
-    // always use the same pair. Fall back to the key baked in at build time.
-    let vapidPublicKey: string | undefined = import.meta.env["VITE_VAPID_PUBLIC_KEY"];
+    // always use the same pair. The key baked in at build time is only a last
+    // resort: it can be older than the key the server signs with, and a phone
+    // that subscribes with it receives nothing without saying so.
+    let serverKey: string | undefined;
+    let serverCanSend: boolean | undefined;
     try {
-      const serverKey = await publicKeyFn();
-      if (serverKey?.publicKey) vapidPublicKey = serverKey.publicKey;
+      const info = await publicKeyFn();
+      serverKey = info?.publicKey ?? undefined;
+      serverCanSend = info?.supported;
     } catch {
-      // Older deployment without the endpoint: the built-in key still works.
+      // Offline or an older deployment: fall back to the built-in key below.
     }
+    const vapidPublicKey = serverKey ?? import.meta.env["VITE_VAPID_PUBLIC_KEY"];
     const parentLinkToken = status?.parentLinkToken ?? status?.child.parentLinkToken;
     if (!vapidPublicKey || !parentLinkToken) {
+      setNotifState("unsupported");
+      return false;
+    }
+    // The server has no signing key, so nothing it sends could ever arrive.
+    // Saying so is better than showing "Alerts on" over a dead channel.
+    if (serverCanSend === false) {
       setNotifState("unsupported");
       return false;
     }
@@ -611,18 +622,21 @@ function ParentChildStatus({ onOrgName }: { onOrgName?: (name: string) => void }
       const keyBytes = urlBase64ToUint8Array(vapidPublicKey);
       let existing = await registration.pushManager.getSubscription();
       if (existing) {
-        // A subscription made with an older key cannot receive anything; drop
-        // it and register again with the current one.
+        // A subscription made with an older key cannot receive anything, so it
+        // is replaced. That is only safe when the phone actually reports the
+        // key it was made with: when the key is hidden, unsubscribing recreated
+        // a new subscription on every single visit and any alert sent in
+        // between was lost.
         const current = existing.options?.applicationServerKey;
-        const currentBytes = current ? new Uint8Array(current as ArrayBuffer) : null;
-        const wanted = keyBytes;
-        const same =
-          !!currentBytes &&
-          currentBytes.length === wanted.length &&
-          currentBytes.every((b, i) => b === wanted[i]);
-        if (!same) {
-          await existing.unsubscribe();
-          existing = null;
+        if (current) {
+          const currentBytes = new Uint8Array(current as ArrayBuffer);
+          const same =
+            currentBytes.length === keyBytes.length &&
+            currentBytes.every((b, i) => b === keyBytes[i]);
+          if (!same) {
+            await existing.unsubscribe();
+            existing = null;
+          }
         }
       }
       const subscription =
@@ -660,9 +674,25 @@ function ParentChildStatus({ onOrgName }: { onOrgName?: (name: string) => void }
   async function enableNotifications() {
     const ok = await saveSubscription();
     if (ok) toast.success("Notifications on. You'll get gate and bus alerts on this phone.");
-    else if (Notification.permission === "denied")
+    else if (typeof Notification !== "undefined" && Notification.permission === "denied")
       toast.error("This phone has blocked notifications for GoGuard. Allow them in the browser settings.");
+    else if (alertsNeedHomeScreen())
+      toast.error("On iPhone, alerts only work from the Home Screen app. Add GoGuard to your Home Screen first, then tap Alerts.");
     else toast.error("Notifications aren't available on this browser.");
+  }
+
+  /** iPhone and iPad only allow web push inside an app added to the Home Screen. */
+  function alertsNeedHomeScreen(): boolean {
+    if (typeof navigator === "undefined" || typeof window === "undefined") return false;
+    const ua = navigator.userAgent;
+    const ios =
+      /iPad|iPhone|iPod/.test(ua) ||
+      (/Macintosh/.test(ua) && (navigator.maxTouchPoints ?? 0) > 1);
+    if (!ios) return false;
+    const standalone =
+      window.matchMedia?.("(display-mode: standalone)").matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true;
+    return !standalone;
   }
 
   // One quiet nudge per visit, and only while alerts are still off. Once they
@@ -892,6 +922,18 @@ function ParentChildStatus({ onOrgName }: { onOrgName?: (name: string) => void }
             <Button size="sm" variant="signal" onClick={enableNotifications}>
               Turn on
             </Button>
+          </CardContent>
+        </Card>
+      )}
+      {notifState === "unsupported" && (
+        <Card className="border-primary/30 bg-primary/5">
+          <CardContent className="pt-4 text-sm">
+            <p className="font-medium">Alerts need the GoGuard app</p>
+            <p className="mt-1 text-muted-foreground">
+              {alertsNeedHomeScreen()
+                ? "On an iPhone, save this page to your Home Screen first: tap Share, then Add to Home Screen. Open GoGuard from that icon and turn alerts on there."
+                : "This browser cannot show notifications. Open GoGuard in Chrome on Android, or in Safari on iPhone from your Home Screen."}
+            </p>
           </CardContent>
         </Card>
       )}
