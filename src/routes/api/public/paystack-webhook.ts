@@ -39,6 +39,27 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
           });
           if (result === "mismatch")
             console.error("[paystack] webhook amount/currency mismatch", parsed.charge.reference);
+          // Calculate marketer commission if the payment was newly settled.
+          if (result === "settled") {
+            try {
+              const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+              const { data: payment } = await supabaseAdmin
+                .from("payments")
+                .select("org_id, amount_kobo, plan")
+                .eq("reference", parsed.charge.reference)
+                .maybeSingle();
+              if (payment?.org_id) {
+                const { calculateCommissionCore } = await import("@/lib/marketer.functions");
+                await calculateCommissionCore({
+                  orgId: payment.org_id,
+                  paymentAmountNaira: Math.round(payment.amount_kobo / 100),
+                  isNewSubscription: true,
+                }).catch((e: unknown) => console.error("[commission] calculation failed", e));
+              }
+            } catch (e) {
+              console.error("[commission] error", e);
+            }
+          }
           return new Response("ok");
         } catch (error) {
           console.error("[paystack] webhook settlement failed", error);

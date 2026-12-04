@@ -107,7 +107,7 @@ const FAQS = [
     answer: `Pro No-Bus is ${formatNaira(
       quote("pro", { campuses: 2, noBuses: true }).totalNaira,
     )} a month for two schools of up to 100 pupils each, and ${formatNaira(
-      DEFAULT_PRICING.tiers[0]?.amounts.pro ?? 8_500,
+      DEFAULT_PRICING.tiers[0]?.amounts.pro ?? 33_300,
     )} for each school after that. The second school is ${formatNaira(
       DEFAULT_PRICING.extraSchoolNaira,
     )} and each further school is ${formatNaira(

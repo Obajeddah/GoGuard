@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { supabase } from "@/integrations/supabase/client";
 import { claimReferral } from "@/lib/referral.functions";
+import { claimMarketerReferral } from "@/lib/marketer.functions";
 import { checkOrgEmail, getSignupConfig } from "@/lib/signup.functions";
 import { signupMetadata } from "@/lib/signup-rules";
 import { SignupCaptcha } from "@/components/signup-captcha";
@@ -50,6 +51,7 @@ const TYPE: OrgType = "school";
 function SignupPage() {
   const check = useServerFn(checkOrgEmail);
   const claimReferralFn = useServerFn(claimReferral);
+  const claimMarketerReferralFn = useServerFn(claimMarketerReferral);
   const config = useQuery({ queryKey: ["signup-config"], queryFn: () => getSignupConfig() });
   const { ref: refParam, redirect } = Route.useSearch();
   const safeRedirect =
@@ -130,10 +132,19 @@ function SignupPage() {
       }
       // Points go to the school that shared the code. A wrong code is ignored:
       // it must never stand between a school and its registration.
-      if (referralCode.trim())
-        void claimReferralFn({
-          data: { code: referralCode.trim().toUpperCase(), email: parsed.data.email },
-        }).catch(() => {});
+      const code = referralCode.trim().toUpperCase();
+      if (code) {
+        // Marketer referral codes start with GG-MKT- and link the school to a marketer.
+        if (code.startsWith("GG-MKT-")) {
+          void claimMarketerReferralFn({
+            data: { marketerCode: code, email: parsed.data.email },
+          }).catch(() => {});
+        } else {
+          void claimReferralFn({
+            data: { code, email: parsed.data.email },
+          }).catch(() => {});
+        }
+      }
       setSentTo(parsed.data.email);
     } catch (err) {
       console.error("[signup] Error:", err);

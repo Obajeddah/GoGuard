@@ -5,9 +5,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
   DEFAULT_PRICING,
+  DEFAULT_COMMISSION,
   normalisePricingConfig,
+  normaliseCommissionConfig,
   quoteSubscription,
   type BillingCycle,
+  type CommissionConfig,
   type CostRates,
   type PricingConfig,
   type PupilTier,
@@ -79,6 +82,52 @@ export async function loadPricingConfig(db: FinanceDb = financeDb()): Promise<Pr
   } catch {
     return normalisePricingConfig(null, null);
   }
+}
+
+/**
+ * Reads the live commission configuration from `pricing_settings`.
+ * Falls back to defaults when the row is missing or unreadable.
+ */
+export async function loadCommissionConfig(
+  db: FinanceDb = financeDb(),
+): Promise<CommissionConfig> {
+  try {
+    const { data } = await db
+      .from("pricing_settings")
+      .select("key,value")
+      .eq("key", "commission")
+      .maybeSingle();
+    const row = data as { key: string; value: Record<string, unknown> } | null;
+    return normaliseCommissionConfig((row?.value ?? null) as Partial<CommissionConfig> | null);
+  } catch {
+    return normaliseCommissionConfig(null);
+  }
+}
+
+/**
+ * Writes a new commission configuration and logs the change via
+ * `pricing_change_log`, following the existing audit pattern.
+ */
+export async function saveCommissionConfig(
+  db: FinanceDb,
+  config: CommissionConfig,
+  actor: { id: string | null; email: string | null },
+  reason: string | null,
+  previous: CommissionConfig | null,
+): Promise<void> {
+  const { error } = await db.from("pricing_settings").upsert(
+    { key: "commission", value: config as unknown as Record<string, unknown>, updated_at: new Date().toISOString() },
+    { onConflict: "key" },
+  );
+  if (error) throw new Error(`Failed to save commission config: ${error.message}`);
+  await logPricingChange(db, {
+    actorId: actor.id,
+    actorEmail: actor.email,
+    subject: "commission_config",
+    previous: previous ?? null,
+    next: config,
+    reason,
+  });
 }
 
 export interface OrgFleetCounts {

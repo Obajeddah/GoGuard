@@ -9,6 +9,7 @@ import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import { accessOf, meQueryOptions } from "@/hooks/use-me";
 import { homeFor } from "@/lib/access";
+import { createMarketerProfile } from "@/lib/marketer.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -40,12 +41,18 @@ export const Route = createFileRoute("/auth")({
  * parent or school sees stays on goguard.ng instead of pointing at the
  * Supabase project URL. The token is swapped for a session here.
  */
+function isGrowthSubdomain(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.location.hostname === "growth.goguard.ng";
+}
+
 function readConfirmLink(): { tokenHash: string; type: string } | null {
   if (typeof window === "undefined") return null;
-  const params = new URLSearchParams(window.location.search);
-  const tokenHash = params.get("token_hash");
+  const search = new URLSearchParams(window.location.search);
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  const tokenHash = search.get("token_hash") ?? hash.get("token_hash");
   if (!tokenHash) return null;
-  return { tokenHash, type: params.get("type") || "email" };
+  return { tokenHash, type: search.get("type") || hash.get("type") || "email" };
 }
 
 function AuthPage() {
@@ -66,6 +73,7 @@ function AuthPage() {
     return stored && stored.startsWith("/") && !stored.startsWith("//") ? stored : null;
   };
   const checkAccount = useServerFn(emailHasAccount);
+  const createProfile = useServerFn(createMarketerProfile);
   const [confirmLink] = useState(readConfirmLink);
   const [confirming, setConfirming] = useState(() => readConfirmLink() !== null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
@@ -77,15 +85,43 @@ function AuthPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const growthMode = isGrowthSubdomain();
+
   useEffect(() => {
+    // On the growth subdomain, if the user already has a session (e.g. Supabase
+    // verified server-side and redirected with tokens), skip the OTP flow.
+    if (growthMode && !confirmLink) {
+      (async () => {
+        const { data } = await supabase.auth.getSession();
+        if (data.session) {
+          const me = await queryClient.fetchQuery({ ...meQueryOptions, staleTime: 0 });
+          navigate({ to: "/partner" });
+        }
+      })();
+      return;
+    }
     if (!confirmLink) return;
     let cancelled = false;
-    const attempt = (type: string) =>
-      supabase.auth.verifyOtp({ token_hash: confirmLink.tokenHash, type: type as EmailOtpType });
+    // Supabase may redirect with an access_token in the hash (server-side
+    // verification already done) instead of a token_hash. Handle both.
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const accessToken = hash.get("access_token");
+    const refreshToken = hash.get("refresh_token");
 
     (async () => {
-      let { error } = await attempt(confirmLink.type);
-      if (error && confirmLink.type !== "email") ({ error } = await attempt("email"));
+      let error: { message: string } | null = null;
+      if (accessToken && refreshToken) {
+        const res = await supabase.auth.setSession({
+          access_token: accessToken,
+          refresh_token: refreshToken,
+        });
+        error = res.error;
+      } else if (confirmLink) {
+        const attempt = (type: string) =>
+          supabase.auth.verifyOtp({ token_hash: confirmLink.tokenHash, type: type as EmailOtpType });
+        ({ error } = await attempt(confirmLink.type));
+        if (error && confirmLink.type !== "email") ({ error } = await attempt("email"));
+      }
       if (cancelled) return;
       // Drop the token from the address bar whether it worked or not.
       window.history.replaceState({}, "", window.location.pathname);
@@ -101,11 +137,23 @@ function AuthPage() {
       // Verifying from the email link is a real sign-in: keep the school signed
       // in on this device for the same 30 days as a password sign-in.
       saveRememberChoice(true);
+      // If this is a marketer signup, create their profile from auth metadata.
+      const { data: userData } = await supabase.auth.getUser();
+      const isMarketer = userData?.user?.user_metadata?.["signup_kind"] === "marketer";
+      if (isMarketer) {
+        try {
+          await createProfile();
+        } catch (e) {
+          console.error("[auth] marketer profile creation failed", e);
+        }
+      }
       const me = await queryClient.fetchQuery({ ...meQueryOptions, staleTime: 0 });
       if (cancelled) return;
       setConfirming(false);
       const target = safeRedirect ?? storedRedirect();
-      if (target) window.location.assign(target);
+      if (growthMode && isMarketer) navigate({ to: "/partner" });
+      else if (target) window.location.assign(target);
+      else if (isMarketer) window.location.assign("https://growth.goguard.ng/partner");
       else navigate({ to: homeFor(accessOf(me)) });
     })();
 
@@ -132,7 +180,8 @@ function AuthPage() {
     const me = await queryClient.fetchQuery({ ...meQueryOptions, staleTime: 0 });
     setBusy(false);
     const target = safeRedirect ?? storedRedirect();
-    if (target) window.location.assign(target);
+    if (growthMode) navigate({ to: "/partner" });
+    else if (target) window.location.assign(target);
     else navigate({ to: homeFor(accessOf(me)) });
   }
 
@@ -171,7 +220,9 @@ function AuthPage() {
       <AuthFrame>
         <div className="text-center">
           <GoGuardLoader className="mx-auto size-7 text-primary" />
-          <h1 className="mt-5 text-2xl font-bold">Confirming your email</h1>
+          <h1 className="mt-5 text-2xl font-bold">
+            {growthMode ? "Confirming your Growth Partner email" : "Confirming your email"}
+          </h1>
           <p className="mt-2 text-muted-foreground">One moment while we finish setting up.</p>
         </div>
       </AuthFrame>
@@ -182,9 +233,11 @@ function AuthPage() {
     <AuthFrame>
       {mode === "signin" ? (
         <>
-          <h1 className="text-3xl font-bold">Sign in</h1>
+          <h1 className="text-3xl font-bold">{growthMode ? "Partner sign in" : "Sign in"}</h1>
           <p className="mt-1 text-muted-foreground">
-            For school administrators, gate staff and bus crew. Parents don't need an account.
+            {growthMode
+              ? "Sign in to your Growth Partner account."
+              : "For school administrators, gate staff and bus crew. Parents don't need an account."}
           </p>
           <form onSubmit={onSignIn} className="mt-6 space-y-4">
             <Field label="Email">

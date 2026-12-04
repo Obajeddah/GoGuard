@@ -34,6 +34,42 @@ export interface PupilTier {
   amounts: Record<PricingPlanId, number>;
 }
 
+/**
+ * Commission configuration for the Growth Partner Platform. Stored in
+ * `pricing_settings` under the `commission` key, following the same pattern
+ * as `extras` and `cost_rates`. Admin-editable; changes are audited via
+ * `pricing_change_log`.
+ */
+export interface CommissionConfig {
+  /** The subscription amount that commissions are calculated against. */
+  commissionBase: "subscription_amount" | "net_revenue";
+  /** Percentage paid on the initial acquisition (0–100). */
+  initialPercentage: number;
+  /** Percentage paid on recurring renewals (0–100). */
+  recurringPercentage: number;
+  /** How many renewal cycles earn a recurring commission. */
+  recurringCycles: number;
+  /** Minimum subscription value (in naira) to qualify for commission. */
+  minimumQualifyingSubscription: number;
+  /** ISO date from which new commissions are calculated. */
+  activationDate: string;
+  /** Configuration version, incremented on each change. */
+  version: number;
+  /** ISO date the current version became effective. */
+  effectiveDate: string;
+}
+
+export const DEFAULT_COMMISSION: CommissionConfig = {
+  commissionBase: "subscription_amount",
+  initialPercentage: 10,
+  recurringPercentage: 5,
+  recurringCycles: 3,
+  minimumQualifyingSubscription: 0,
+  activationDate: "2026-12-01",
+  version: 1,
+  effectiveDate: "2026-12-01",
+};
+
 /** What one unit of usage costs GoGuard. Super Admin editable. */
 export interface CostRates {
   gpsPerHourNaira: number;
@@ -741,6 +777,44 @@ export function addMonthsToMonth(month: string, months: number): string {
   const d = new Date(`${monthStart(month)}T00:00:00Z`);
   d.setUTCMonth(d.getUTCMonth() + months);
   return monthStart(d);
+}
+
+/**
+ * Normalises a stored commission configuration, falling back to defaults for
+ * any missing or invalid field so a half-filled settings row can never produce
+ * a wrong commission.
+ */
+export function normaliseCommissionConfig(
+  stored: Partial<CommissionConfig> | null | undefined,
+): CommissionConfig {
+  const base = DEFAULT_COMMISSION;
+  if (!stored) return { ...base };
+  const initialPercentage = Math.max(
+    0,
+    Math.min(100, Number(stored.initialPercentage) || base.initialPercentage),
+  );
+  const recurringPercentage = Math.max(
+    0,
+    Math.min(100, Number(stored.recurringPercentage) || base.recurringPercentage),
+  );
+  const recurringCycles = Math.max(1, Math.trunc(Number(stored.recurringCycles) || base.recurringCycles));
+  const minimumQualifyingSubscription = Math.max(
+    0,
+    Math.trunc(Number(stored.minimumQualifyingSubscription) || base.minimumQualifyingSubscription),
+  );
+  const commissionBase =
+    stored.commissionBase === "net_revenue" ? "net_revenue" : "subscription_amount";
+  const version = Math.max(1, Math.trunc(Number(stored.version) || base.version));
+  return {
+    commissionBase,
+    initialPercentage,
+    recurringPercentage,
+    recurringCycles,
+    minimumQualifyingSubscription,
+    activationDate: stored.activationDate || base.activationDate,
+    version,
+    effectiveDate: stored.effectiveDate || base.effectiveDate,
+  };
 }
 
 /* --------------------------- Config reading --------------------------- */

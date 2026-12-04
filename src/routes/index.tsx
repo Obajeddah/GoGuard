@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 
 import { Brand } from "@/components/brand";
+import { GrowthLanding } from "./growth";
 import { BookDemoDialog } from "@/components/book-demo-dialog";
 import { SiteFooter } from "@/components/site-footer";
 import { Testimonials } from "@/components/testimonials";
@@ -32,8 +33,15 @@ export const Route = createFileRoute("/")({
         "Pupil management, attendance, QR gate safety and school transport monitoring for private schools in Nigeria. Verified guardians and instant parent alerts.",
       path: "/",
     }),
-  component: Landing,
+  component: RootLanding,
 });
+
+function RootLanding() {
+  if (typeof window !== "undefined" && window.location.hostname === "growth.goguard.ng") {
+    return <GrowthLanding />;
+  }
+  return <Landing />;
+}
 
 const POINTS = ["Verified guardians.", "QR gate passes.", "Instant parent alerts."];
 

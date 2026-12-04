@@ -6,6 +6,10 @@
   # reports success and Netlify skips it.
   ignore = "exit 0"
 
+[[edge_functions]]
+  path = "/*"
+  function = "growth-rewrite"
+
 [build.environment]
   VITE_SUPABASE_URL = "https://odzonzxwqlhmcmyqhqcb.supabase.co"
   VITE_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_S6Wi55KbRRXnyIgh_CSvNA_P46r3e-u"

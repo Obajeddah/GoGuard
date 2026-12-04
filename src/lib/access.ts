@@ -12,6 +12,15 @@ export type AppPage =
   | "/team"
   | "/settings";
 
+/** Pages in the Growth Partner portal (marketer-facing). */
+export type GrowthPage =
+  | "/"
+  | "/register"
+  | "/login"
+  | "/dashboard"
+  | "/profile"
+  | "/settings";
+
 export type AdminAction =
   | "manage_members"
   | "manage_staff"
@@ -69,6 +78,17 @@ export function homeFor(a: AccessInput): "/dashboard" | "/bus-app" | "/gate-scan
   if (a.isBus) return "/bus-app";
   if (a.isGuard) return "/gate-scanner";
   return "/dashboard";
+}
+
+/** Whether a signed-in user is a marketer (Growth Partner). */
+export function isMarketer(roles: string[]): boolean {
+  return roles.includes("marketer");
+}
+
+/** Pages a marketer may open in the Growth portal. */
+export function growthPagesFor(isMarketer: boolean): GrowthPage[] {
+  if (!isMarketer) return ["/", "/register", "/login"];
+  return ["/", "/dashboard", "/profile", "/settings"];
 }
 
 /** Only admins have admin powers; guards and bus logins have none. */

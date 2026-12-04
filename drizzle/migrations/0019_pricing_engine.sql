@@ -232,7 +232,7 @@ grant all on public.financial_snapshots to service_role;
 --     The id is unique per plan and band: the same band is priced once for
 --     each plan, so the id carries the plan name.
 insert into public.pricing_tiers (id, plan, min_pupils, max_pupils, label, amount_naira) values
-  ('basic-1-100',       'basic',    1,  100, '1–100 pupils',    8500),
+  ('basic-1-100',       'basic',    1,  100, '1–100 pupils',    33300),
   ('basic-101-200',     'basic',  101,  200, '101–200 pupils', 10500),
   ('basic-201-300',     'basic',  201,  300, '201–300 pupils', 13500),
   ('basic-301-500',     'basic',  301,  500, '301–500 pupils', 17500),
