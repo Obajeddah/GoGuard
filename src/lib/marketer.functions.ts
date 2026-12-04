@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { createHash } from "node:crypto";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { encryptText, decryptText } from "@/lib/crypto.server";
@@ -344,7 +345,7 @@ export const listMarketers = createServerFn({ method: "POST" })
     if (data.status !== "all") query = query.eq("status", data.status);
     const { data: marketers, error } = await query;
     if (error) throw new Error("Failed to load marketers.");
-    return (marketers ?? []).map((m: any) => ({
+    return ((marketers ?? []) as MarketerListRow[]).map((m) => ({
       id: m.id as string,
       user_id: m.user_id as string,
       marketer_id: m.marketer_id as string,
@@ -510,6 +511,20 @@ export async function calculateCommissionCore(input: {
     reason: input.isNewSubscription !== false ? "New school acquisition commission" : "Renewal commission",
   });
 
+  // Ledger entry for the commission (best-effort).
+  try {
+    await db.from("marketer_commissions").insert({
+      marketer_id: marketerId,
+      organization_id: input.orgId,
+      amount_naira: commissionNaira,
+      commission_type: input.isNewSubscription !== false ? "new" : "renewal",
+      status: "pending",
+      notes: input.isNewSubscription !== false ? "New school acquisition commission" : "Renewal commission",
+    });
+  } catch (e) {
+    console.error("[calculateCommissionCore] ledger insert failed", e);
+  }
+
   return { ok: true, commissionNaira };
 }
 
@@ -606,7 +621,7 @@ export const listMyPayouts = createServerFn({ method: "POST" })
       .eq("marketer_id", profile.id)
       .order("requested_at", { ascending: false });
     if (error) throw new Error("Failed to load payout requests.");
-    return (data ?? []).map((p: any) => ({
+    return ((data ?? []) as PayoutListRow[]).map((p) => ({
       id: p.id as string,
       amount_naira: p.amount_naira as number,
       status: p.status as string,
@@ -646,7 +661,7 @@ export const listAllPayouts = createServerFn({ method: "POST" })
     if (data.status !== "all") query = query.eq("status", data.status);
     const { data: payouts, error } = await query;
     if (error) throw new Error("Failed to load payout requests.");
-    return (payouts ?? []).map((p: any) => ({
+    return ((payouts ?? []) as PayoutListRow[]).map((p) => ({
       id: p.id as string,
       marketer_id: p.marketer_id as string,
       marketer_name: (p.marketer_profiles?.full_name as string) ?? "Unknown",
@@ -909,4 +924,1613 @@ export const suspendMarketer = createServerFn({ method: "POST" })
       }
     }
     return { ok: true };
+  });
+// ============================================================
+// Phase 3 row shapes (untyped Supabase client returns untyped rows)
+// ============================================================
+interface MarketerListRow {
+  id: string;
+  user_id: string;
+  marketer_id: string;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  status: string;
+  created_at: string;
+  schools_acquired: number | null;
+}
+
+interface PayoutListRow {
+  id: string;
+  marketer_id: string;
+  amount_naira: number;
+  status: string;
+  bank_name: string | null;
+  bank_account_number: string | null;
+  bank_account_name: string | null;
+  notes: string | null;
+  admin_notes: string | null;
+  requested_at: string;
+  reviewed_at: string | null;
+  paid_at: string | null;
+  marketer_profiles?: { full_name: string | null; marketer_id: string | null; email: string | null } | null;
+}
+
+interface AcquisitionListRow {
+  id: string;
+  marketer_id: string;
+  school_name: string;
+  contact_name: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+  territory_id: string | null;
+  pipeline_stage: string;
+  status: string;
+  notes: string | null;
+  is_duplicate: boolean | null;
+  duplicate_of_id: string | null;
+  fraud_flag: boolean | null;
+  fraud_reason: string | null;
+  commission_naira: number | null;
+  commission_status: string | null;
+  gps_lat: number | null;
+  gps_lng: number | null;
+  ip_address: string | null;
+  device_fingerprint: string | null;
+  created_at: string;
+  updated_at: string;
+  marketer_profiles?: { full_name: string | null; marketer_id: string | null; email: string | null } | null;
+  territories?: { name: string | null } | null;
+}
+
+// ============================================================
+// Phase 3 — territories + school acquisition pipeline (app layer)
+// ============================================================
+
+function isAdminRole(roles: { role: string }[] | null | undefined): boolean {
+  return !!roles?.some((r) => r.role === "admin" || r.role === "super_admin");
+}
+
+function normalizeHash(input: string): string {
+  return createHash("sha256").update(input).digest("hex");
+}
+
+/** Lists all territories (active). */
+export const listTerritories = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async () => {
+    const db = marketerDb();
+    const { data, error } = await db
+      .from("territories")
+      .select("id, name, state, lga, center_lat, center_lng, is_active")
+      .eq("is_active", true)
+      .order("name", { ascending: true });
+    if (error) throw new Error("Failed to load territories.");
+    return (data ?? []) as Array<{
+      id: string;
+      name: string;
+      state: string;
+      lga: string | null;
+      center_lat: number | null;
+      center_lng: number | null;
+      is_active: boolean;
+    }>;
+  });
+
+/** Admin: create a territory. */
+export const createTerritory = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z
+      .object({
+        name: z.string().trim().min(2).max(120),
+        state: z.string().trim().max(100).optional().default("Lagos"),
+        lga: z.string().trim().max(100).optional(),
+        centerLat: z.number().min(-90).max(90).optional(),
+        centerLng: z.number().min(-180).max(180).optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
+
+    const { error } = await db.from("territories").insert({
+      name: data.name,
+      state: data.state,
+      lga: data.lga || null,
+      center_lat: data.centerLat ?? null,
+      center_lng: data.centerLng ?? null,
+    });
+    if (error) throw new Error("Failed to create territory.");
+    return { ok: true };
+  });
+
+/** Admin: update a territory. */
+export const updateTerritory = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z
+      .object({
+        id: z.string().uuid(),
+        name: z.string().trim().min(2).max(120).optional(),
+        state: z.string().trim().max(100).optional(),
+        lga: z.string().trim().max(100).optional(),
+        isActive: z.boolean().optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
+
+    const updates: Record<string, unknown> = {};
+    if (data.name !== undefined) updates["name"] = data.name;
+    if (data.state !== undefined) updates["state"] = data.state;
+    if (data.lga !== undefined) updates["lga"] = data.lga || null;
+    if (data.isActive !== undefined) updates["is_active"] = data.isActive;
+    updates["updated_at"] = new Date().toISOString();
+
+    const { error } = await db.from("territories").update(updates).eq("id", data.id);
+    if (error) throw new Error("Failed to update territory.");
+    return { ok: true };
+  });
+
+const PIPELINE_STAGES = [
+  "lead_identified",
+  "contacted",
+  "demo_scheduled",
+  "demo_done",
+  "proposal_sent",
+  "negotiation",
+  "verbal_commit",
+  "registered",
+  "payment_received",
+  "onboarded",
+  "active",
+] as const;
+
+/** Marketer: create a school acquisition lead. Runs duplicate/fraud checks. */
+export const createSchoolAcquisition = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z
+      .object({
+        schoolName: z.string().trim().min(2).max(200),
+        contactName: z.string().trim().max(200).optional(),
+        contactEmail: z.string().trim().email().max(255).optional().or(z.literal("")),
+        contactPhone: z.string().trim().max(30).optional(),
+        territoryId: z.string().uuid().optional().or(z.literal("")),
+        notes: z.string().trim().max(2000).optional(),
+        gpsLat: z.number().optional(),
+        gpsLng: z.number().optional(),
+        gpsAccuracyM: z.number().optional(),
+        deviceFingerprint: z.string().trim().max(255).optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: profile } = await db
+      .from("marketer_profiles")
+      .select("id, status")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (!profile) throw new Error("Marketer profile not found.");
+    if (profile.status !== "approved") throw new Error("Only approved marketers can create acquisitions.");
+
+    // Duplicate detection hash (name + contact).
+    const hashInput = [
+      data.schoolName.trim().toLowerCase(),
+      (data.contactEmail || "").trim().toLowerCase(),
+      (data.contactPhone || "").trim(),
+    ].join("|");
+    const duplicateCheckHash = normalizeHash(hashInput);
+
+    // Check for existing attribution with same hash (any marketer).
+    const { data: existing, error: dupCheckError } = await db
+      .from("school_acquisition_attributions")
+      .select("id, marketer_id")
+      .eq("duplicate_check_hash", duplicateCheckHash)
+      .maybeSingle();
+    if (dupCheckError) console.error("[createSchoolAcquisition] duplicate check failed", dupCheckError);
+
+    const isDuplicate = !!existing;
+    const duplicateOfId = existing?.id ?? null;
+
+    // Cross-marketer conflict: same school name claimed by another marketer.
+    let fraudFlag = false;
+    let fraudReason: string | null = null;
+    if (existing && existing.marketer_id !== profile.id) {
+      fraudFlag = true;
+      fraudReason = "School/contact matches an attribution owned by another marketer.";
+    }
+
+    const { data: created, error } = await db
+      .from("school_acquisition_attributions")
+      .insert({
+        marketer_id: profile.id,
+        school_name: data.schoolName.trim(),
+        contact_name: data.contactName?.trim() || null,
+        contact_email: data.contactEmail?.trim() || null,
+        contact_phone: data.contactPhone?.trim() || null,
+        territory_id: data.territoryId ? data.territoryId : null,
+        notes: data.notes?.trim() || null,
+        duplicate_check_hash: duplicateCheckHash,
+        is_duplicate: isDuplicate,
+        duplicate_of_id: duplicateOfId,
+        gps_lat: data.gpsLat ?? null,
+        gps_lng: data.gpsLng ?? null,
+        gps_accuracy_m: data.gpsAccuracyM ?? null,
+        gps_captured_at: data.gpsLat != null ? new Date().toISOString() : null,
+        device_fingerprint: data.deviceFingerprint || null,
+        fraud_flag: fraudFlag,
+        fraud_reason: fraudReason,
+        created_by: context.userId,
+      })
+      .select("id")
+      .single();
+
+    if (error || !created) throw new Error("Failed to create school acquisition.");
+
+    // Increment schools_acquired + recompute performance tier (best-effort).
+    try {
+      const { data: mp } = await db
+        .from("marketer_profiles")
+        .select("schools_acquired")
+        .eq("id", profile.id)
+        .single();
+      const newCount = ((mp?.schools_acquired as number) ?? 0) + 1;
+      const tier =
+        newCount >= 30 ? "platinum" : newCount >= 15 ? "gold" : newCount >= 5 ? "silver" : "standard";
+      await db
+        .from("marketer_profiles")
+        .update({ schools_acquired: newCount, performance_tier: tier, updated_at: new Date().toISOString() })
+        .eq("id", profile.id);
+    } catch (e) {
+      console.error("[createSchoolAcquisition] tier update failed", e);
+    }
+
+    // Audit log (best-effort; never fail the create on audit error).
+    try {
+      await db.from("marketer_activity_logs").insert({
+        marketer_id: profile.id,
+        actor_id: context.userId,
+        action: "school_acquisition_created",
+        entity_type: "school_acquisition_attribution",
+        entity_id: created.id,
+        metadata: { school_name: data.schoolName.trim(), is_duplicate: isDuplicate, fraud_flag: fraudFlag },
+      });
+    } catch (e) {
+      console.error("[createSchoolAcquisition] audit log failed", e);
+    }
+
+    return { ok: true, id: created.id as string, isDuplicate, fraudFlag };
+  });
+
+/** Marketer: list own school acquisitions. */
+export const listMySchoolAcquisitions = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = marketerDb();
+    const { data: profile } = await db
+      .from("marketer_profiles")
+      .select("id")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (!profile) throw new Error("Marketer profile not found.");
+
+    const { data, error } = await db
+      .from("school_acquisition_attributions")
+      .select("*, territories(name)")
+      .eq("marketer_id", profile.id)
+      .order("created_at", { ascending: false });
+    if (error) throw new Error("Failed to load acquisitions.");
+    return ((data ?? []) as AcquisitionListRow[]).map((a) => ({
+      id: a.id as string,
+      school_name: a.school_name as string,
+      contact_name: (a.contact_name as string) ?? null,
+      contact_email: (a.contact_email as string) ?? null,
+      contact_phone: (a.contact_phone as string) ?? null,
+      territory_id: (a.territory_id as string) ?? null,
+      territory_name: (a.territories?.name as string) ?? null,
+      pipeline_stage: a.pipeline_stage as string,
+      status: a.status as string,
+      notes: (a.notes as string) ?? null,
+      is_duplicate: !!a.is_duplicate,
+      fraud_flag: !!a.fraud_flag,
+      fraud_reason: (a.fraud_reason as string) ?? null,
+      commission_naira: (a.commission_naira as number) ?? null,
+      commission_status: (a.commission_status as string) ?? null,
+      created_at: a.created_at as string,
+      updated_at: a.updated_at as string,
+    }));
+  });
+
+/** Marketer: advance pipeline stage for own acquisition. */
+export const updateSchoolAcquisitionStage = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z
+      .object({
+        id: z.string().uuid(),
+        stage: z.enum(PIPELINE_STAGES as unknown as [string, ...string[]]),
+        notes: z.string().trim().max(2000).optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: profile } = await db
+      .from("marketer_profiles")
+      .select("id, status")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (!profile) throw new Error("Marketer profile not found.");
+    if (profile.status !== "approved") throw new Error("Only approved marketers can update acquisitions.");
+
+    // Verify ownership.
+    const { data: existing } = await db
+      .from("school_acquisition_attributions")
+      .select("id, pipeline_stage")
+      .eq("id", data.id)
+      .eq("marketer_id", profile.id)
+      .maybeSingle();
+    if (!existing) throw new Error("Acquisition not found.");
+
+    const updates: Record<string, unknown> = {
+      pipeline_stage: data.stage,
+      updated_at: new Date().toISOString(),
+    };
+    if (data.notes !== undefined) updates["notes"] = data.notes || null;
+    // Auto-set status to won when reaching 'active'.
+    if (data.stage === "active") updates["status"] = "won";
+
+    const { error } = await db
+      .from("school_acquisition_attributions")
+      .update(updates)
+      .eq("id", data.id)
+      .eq("marketer_id", profile.id);
+    if (error) throw new Error("Failed to update stage.");
+
+    try {
+      await db.from("marketer_activity_logs").insert({
+        marketer_id: profile.id,
+        actor_id: context.userId,
+        action: "pipeline_stage_updated",
+        entity_type: "school_acquisition_attribution",
+        entity_id: data.id,
+        metadata: { from: existing.pipeline_stage, to: data.stage },
+      });
+    } catch (e) {
+      console.error("[updateSchoolAcquisitionStage] audit log failed", e);
+    }
+
+    return { ok: true };
+  });
+
+/** Admin: list all school acquisitions (with marketer + territory). */
+export const listAllSchoolAcquisitions = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z
+      .object({
+        status: z.enum(["all", "open", "won", "lost", "duplicate", "disputed"]).optional().default("all"),
+        stage: z.enum([...PIPELINE_STAGES, "all"] as unknown as [string, ...string[]]).optional().default("all"),
+        marketerId: z.string().uuid().optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
+
+    let query = db
+      .from("school_acquisition_attributions")
+      .select("*, marketer_profiles(full_name, marketer_id, email), territories(name)")
+      .order("created_at", { ascending: false });
+    if (data.status !== "all") query = query.eq("status", data.status);
+    if (data.stage !== "all") query = query.eq("pipeline_stage", data.stage);
+    if (data.marketerId) query = query.eq("marketer_id", data.marketerId);
+
+    const { data: rows, error } = await query;
+    if (error) throw new Error("Failed to load acquisitions.");
+    return ((rows ?? []) as AcquisitionListRow[]).map((a) => ({
+      id: a.id as string,
+      marketer_id: a.marketer_id as string,
+      marketer_name: (a.marketer_profiles?.full_name as string) ?? "Unknown",
+      marketer_code: (a.marketer_profiles?.marketer_id as string) ?? "",
+      marketer_email: (a.marketer_profiles?.email as string) ?? "",
+      school_name: a.school_name as string,
+      contact_name: (a.contact_name as string) ?? null,
+      contact_email: (a.contact_email as string) ?? null,
+      contact_phone: (a.contact_phone as string) ?? null,
+      territory_id: (a.territory_id as string) ?? null,
+      territory_name: (a.territories?.name as string) ?? null,
+      pipeline_stage: a.pipeline_stage as string,
+      status: a.status as string,
+      notes: (a.notes as string) ?? null,
+      is_duplicate: !!a.is_duplicate,
+      duplicate_of_id: (a.duplicate_of_id as string) ?? null,
+      fraud_flag: !!a.fraud_flag,
+      fraud_reason: (a.fraud_reason as string) ?? null,
+      commission_naira: (a.commission_naira as number) ?? null,
+      commission_status: (a.commission_status as string) ?? null,
+      gps_lat: (a.gps_lat as number) ?? null,
+      gps_lng: (a.gps_lng as number) ?? null,
+      created_at: a.created_at as string,
+      updated_at: a.updated_at as string,
+    }));
+  });
+
+/** Admin: update an acquisition (stage/status/fraud/notes/commission). */
+export const updateSchoolAcquisition = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z
+      .object({
+        id: z.string().uuid(),
+        pipelineStage: z.enum(PIPELINE_STAGES as unknown as [string, ...string[]]).optional(),
+        status: z.enum(["open", "won", "lost", "duplicate", "disputed"]).optional(),
+        fraudFlag: z.boolean().optional(),
+        fraudReason: z.string().trim().max(500).optional(),
+        notes: z.string().trim().max(2000).optional(),
+        commissionNaira: z.number().int().min(0).optional(),
+        commissionStatus: z.enum(["pending", "approved", "paid", "clawed_back", "cancelled"]).optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
+
+    const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    if (data.pipelineStage !== undefined) updates["pipeline_stage"] = data.pipelineStage;
+    if (data.status !== undefined) updates["status"] = data.status;
+    if (data.fraudFlag !== undefined) updates["fraud_flag"] = data.fraudFlag;
+    if (data.fraudReason !== undefined) updates["fraud_reason"] = data.fraudReason || null;
+    if (data.notes !== undefined) updates["notes"] = data.notes || null;
+    if (data.commissionNaira !== undefined) updates["commission_naira"] = data.commissionNaira;
+    if (data.commissionStatus !== undefined) updates["commission_status"] = data.commissionStatus;
+
+    const { error } = await db
+      .from("school_acquisition_attributions")
+      .update(updates)
+      .eq("id", data.id);
+    if (error) throw new Error("Failed to update acquisition.");
+    return { ok: true };
+  });
+
+/** Admin: list marketers (for filter dropdown reuse). Already exists as listMarketers. */
+
+// ============================================================
+// Phase 3 — fraud review (app layer)
+// ============================================================
+
+/** Admin: list acquisitions flagged for fraud review. */
+export const listFraudFlaggedAcquisitions = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
+
+    const { data, error } = await db
+      .from("school_acquisition_attributions")
+      .select("*, marketer_profiles(full_name, marketer_id, email), territories(name)")
+      .eq("fraud_flag", true)
+      .order("created_at", { ascending: false });
+    if (error) throw new Error("Failed to load flagged acquisitions.");
+    return ((data ?? []) as AcquisitionListRow[]).map((a) => ({
+      id: a.id as string,
+      marketer_id: a.marketer_id as string,
+      marketer_name: (a.marketer_profiles?.full_name as string) ?? "Unknown",
+      marketer_code: (a.marketer_profiles?.marketer_id as string) ?? "",
+      school_name: a.school_name as string,
+      pipeline_stage: a.pipeline_stage as string,
+      status: a.status as string,
+      fraud_reason: (a.fraud_reason as string) ?? null,
+      ip_address: (a.ip_address as string) ?? null,
+      device_fingerprint: (a.device_fingerprint as string) ?? null,
+      gps_lat: (a.gps_lat as number) ?? null,
+      gps_lng: (a.gps_lng as number) ?? null,
+      created_at: a.created_at as string,
+    }));
+  });
+
+/** Admin: resolve (clear) a fraud flag. */
+export const resolveFraudFlag = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z
+      .object({
+        acquisitionId: z.string().uuid(),
+        resolution: z.string().trim().min(2).max(500),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
+
+    const { data: acq } = await db
+      .from("school_acquisition_attributions")
+      .select("marketer_id, notes")
+      .eq("id", data.acquisitionId)
+      .single();
+
+    const { error } = await db
+      .from("school_acquisition_attributions")
+      .update({
+        fraud_flag: false,
+        fraud_reason: null,
+        notes: `${acq?.notes ? acq.notes + "\n" : ""}Fraud resolved: ${data.resolution}`,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", data.acquisitionId);
+    if (error) throw new Error("Failed to resolve fraud flag.");
+
+    // Audit log.
+    try {
+      await db.from("marketer_activity_logs").insert({
+        marketer_id: acq?.marketer_id ?? null,
+        action: "fraud_resolved",
+        entity_type: "school_acquisition",
+        entity_id: data.acquisitionId,
+        ip_address: null,
+        user_agent: null,
+        metadata: { resolution: data.resolution, resolved_by: context.userId },
+      });
+    } catch (e) {
+      console.error("[resolveFraudFlag] audit log failed", e);
+    }
+
+    return { ok: true };
+  });
+
+/** Admin: log a generic activity entry (best-effort). */
+export const logMarketerActivity = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z
+      .object({
+        action: z.string().trim().min(2).max(100),
+        entityType: z.string().trim().max(50).optional(),
+        entityId: z.string().uuid().optional(),
+        metadata: z.record(z.string(), z.unknown()).optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: profile } = await db
+      .from("marketer_profiles")
+      .select("id")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+
+    const { error } = await db.from("marketer_activity_logs").insert({
+      marketer_id: profile?.id ?? null,
+      action: data.action,
+      entity_type: data.entityType ?? null,
+      entity_id: data.entityId ?? null,
+      ip_address: null,
+      user_agent: null,
+      metadata: data.metadata ?? null,
+    });
+    if (error) throw new Error("Failed to log activity.");
+    return { ok: true };
+  });
+
+// ============================================================
+// Phase 3 — school size rewards (app layer)
+// ============================================================
+
+interface RewardListRow {
+  id: string;
+  marketer_id: string;
+  organization_id: string | null;
+  attribution_id: string | null;
+  pupil_count: number;
+  reward_tier: string | null;
+  reward_amount_naira: number;
+  status: string;
+  created_at: string;
+  marketer_profiles?: { full_name: string | null; marketer_id: string | null } | null;
+  organizations?: { name: string | null } | null;
+}
+
+/** Marketer: list own school-size rewards. */
+export const listMySchoolSizeRewards = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = marketerDb();
+    const { data: profile } = await db
+      .from("marketer_profiles")
+      .select("id")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (!profile) throw new Error("Marketer profile not found.");
+
+    const { data, error } = await db
+      .from("marketer_school_size_rewards")
+      .select("*, marketer_profiles(full_name, marketer_id), organizations(name)")
+      .eq("marketer_id", profile.id)
+      .order("created_at", { ascending: false });
+    if (error) throw new Error("Failed to load rewards.");
+    return (data ?? []).map((r: RewardListRow) => ({
+      id: r.id,
+      marketer_id: r.marketer_id,
+      organization_id: r.organization_id,
+      school_name: (r.organizations?.name as string) ?? "—",
+      pupil_count: r.pupil_count,
+      reward_tier: r.reward_tier,
+      reward_amount_naira: r.reward_amount_naira,
+      status: r.status,
+      created_at: r.created_at,
+    }));
+  });
+
+/** Admin: list all school-size rewards. */
+export const listAllSchoolSizeRewards = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
+
+    const { data, error } = await db
+      .from("marketer_school_size_rewards")
+      .select("*, marketer_profiles(full_name, marketer_id), organizations(name)")
+      .order("created_at", { ascending: false });
+    if (error) throw new Error("Failed to load rewards.");
+    return (data ?? []).map((r: RewardListRow) => ({
+      id: r.id,
+      marketer_id: r.marketer_id,
+      marketer_name: (r.marketer_profiles?.full_name as string) ?? "Unknown",
+      marketer_code: (r.marketer_profiles?.marketer_id as string) ?? "",
+      organization_id: r.organization_id,
+      school_name: (r.organizations?.name as string) ?? "—",
+      pupil_count: r.pupil_count,
+      reward_tier: r.reward_tier,
+      reward_amount_naira: r.reward_amount_naira,
+      status: r.status,
+      created_at: r.created_at,
+    }));
+  });
+
+/** Admin: create a school-size reward. */
+export const createSchoolSizeReward = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z
+      .object({
+        marketerId: z.string().uuid(),
+        organizationId: z.string().uuid().optional().or(z.literal("")),
+        attributionId: z.string().uuid().optional().or(z.literal("")),
+        pupilCount: z.number().int().min(0),
+        rewardTier: z.string().trim().max(50).optional(),
+        rewardAmountNaira: z.number().int().min(0),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
+
+    const { error } = await db.from("marketer_school_size_rewards").insert({
+      marketer_id: data.marketerId,
+      organization_id: data.organizationId ? data.organizationId : null,
+      attribution_id: data.attributionId ? data.attributionId : null,
+      pupil_count: data.pupilCount,
+      reward_tier: data.rewardTier || null,
+      reward_amount_naira: data.rewardAmountNaira,
+      status: "pending",
+    });
+    if (error) throw new Error("Failed to create reward.");
+    return { ok: true };
+  });
+
+/** Admin: update reward status. */
+export const updateSchoolSizeRewardStatus = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z
+      .object({
+        rewardId: z.string().uuid(),
+        status: z.enum(["pending", "approved", "paid", "cancelled"]),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
+
+    const { error } = await db
+      .from("marketer_school_size_rewards")
+      .update({ status: data.status, updated_at: new Date().toISOString() })
+      .eq("id", data.rewardId);
+    if (error) throw new Error("Failed to update reward.");
+    return { ok: true };
+  });
+
+// ============================================================
+// Phase 3 — notifications (app layer)
+// ============================================================
+
+interface NotificationRow {
+  id: string;
+  marketer_id: string;
+  title: string;
+  body: string | null;
+  notification_type: string;
+  is_read: boolean;
+  read_at: string | null;
+  link_url: string | null;
+  created_at: string;
+}
+
+/** Marketer: list own notifications. */
+export const listMyNotifications = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = marketerDb();
+    const { data: profile } = await db
+      .from("marketer_profiles")
+      .select("id")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (!profile) throw new Error("Marketer profile not found.");
+
+    const { data, error } = await db
+      .from("marketer_notifications")
+      .select("*")
+      .eq("marketer_id", profile.id)
+      .order("created_at", { ascending: false })
+      .limit(50);
+    if (error) throw new Error("Failed to load notifications.");
+    return (data ?? []) as NotificationRow[];
+  });
+
+/** Marketer: mark a notification as read. */
+export const markNotificationRead = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: profile } = await db
+      .from("marketer_profiles")
+      .select("id")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (!profile) throw new Error("Marketer profile not found.");
+
+    const { error } = await db
+      .from("marketer_notifications")
+      .update({ is_read: true, read_at: new Date().toISOString() })
+      .eq("id", data.id)
+      .eq("marketer_id", profile.id);
+    if (error) throw new Error("Failed to mark read.");
+    return { ok: true };
+  });
+
+/** Marketer: mark all notifications as read. */
+export const markAllNotificationsRead = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = marketerDb();
+    const { data: profile } = await db
+      .from("marketer_profiles")
+      .select("id")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (!profile) throw new Error("Marketer profile not found.");
+
+    const { error } = await db
+      .from("marketer_notifications")
+      .update({ is_read: true, read_at: new Date().toISOString() })
+      .eq("marketer_id", profile.id)
+      .eq("is_read", false);
+    if (error) throw new Error("Failed to mark all read.");
+    return { ok: true };
+  });
+
+/** Admin: send a notification to a marketer (or all). */
+export const sendNotification = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z
+      .object({
+        marketerId: z.string().uuid().optional().or(z.literal("")),
+        title: z.string().trim().min(2).max(200),
+        body: z.string().trim().max(2000).optional(),
+        notificationType: z.string().trim().max(50).optional().default("info"),
+        linkUrl: z.string().trim().max(500).optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
+
+    if (data.marketerId) {
+      const { error } = await db.from("marketer_notifications").insert({
+        marketer_id: data.marketerId,
+        title: data.title,
+        body: data.body || null,
+        notification_type: data.notificationType,
+        link_url: data.linkUrl || null,
+      });
+      if (error) throw new Error("Failed to send notification.");
+    } else {
+      // Broadcast to all marketers.
+      const { data: marketers } = await db.from("marketer_profiles").select("id");
+      const rows = (marketers ?? []).map((m: { id: string }) => ({
+        marketer_id: m.id,
+        title: data.title,
+        body: data.body || null,
+        notification_type: data.notificationType,
+        link_url: data.linkUrl || null,
+      }));
+      if (rows.length === 0) return { ok: true };
+      const { error } = await db.from("marketer_notifications").insert(rows);
+      if (error) throw new Error("Failed to send broadcast notification.");
+    }
+    return { ok: true };
+  });
+
+// ============================================================
+// Phase 3 — marketer tasks & submissions (app layer)
+// ============================================================
+
+interface TaskListRow {
+  id: string;
+  marketer_id: string | null;
+  assigned_by: string | null;
+  title: string;
+  description: string | null;
+  priority: string;
+  status: string;
+  due_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+  marketer_profiles?: { full_name: string | null; marketer_id: string | null } | null;
+}
+
+/** Marketer: list tasks assigned to me (or broadcast tasks). */
+export const listMyTasks = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = marketerDb();
+    const { data: profile } = await db
+      .from("marketer_profiles")
+      .select("id")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (!profile) throw new Error("Marketer profile not found.");
+
+    const { data, error } = await db
+      .from("marketer_tasks")
+      .select("*, marketer_profiles(full_name, marketer_id)")
+      .or(`marketer_id.eq.${profile.id},marketer_id.is.null`)
+      .order("created_at", { ascending: false });
+    if (error) throw new Error("Failed to load tasks.");
+    return ((data ?? []) as TaskListRow[]).map((t) => ({
+      id: t.id,
+      marketer_id: t.marketer_id,
+      title: t.title,
+      description: t.description,
+      priority: t.priority,
+      status: t.status,
+      due_at: t.due_at,
+      completed_at: t.completed_at,
+      created_at: t.created_at,
+      marketer_name: (t.marketer_profiles?.full_name as string) ?? "All partners",
+    }));
+  });
+
+/** Marketer: submit completion for a task. */
+export const submitTask = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z
+      .object({
+        taskId: z.string().uuid(),
+        submissionText: z.string().trim().max(5000).optional(),
+        fileUrl: z.string().trim().max(1000).optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: profile } = await db
+      .from("marketer_profiles")
+      .select("id")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (!profile) throw new Error("Marketer profile not found.");
+
+    const { error } = await db.from("marketer_task_submissions").insert({
+      task_id: data.taskId,
+      marketer_id: profile.id,
+      submission_text: data.submissionText || null,
+      file_url: data.fileUrl || null,
+      status: "pending",
+    });
+    if (error) throw new Error("Failed to submit task.");
+
+    // Mark task in_progress/submitted.
+    await db
+      .from("marketer_tasks")
+      .update({ status: "submitted", updated_at: new Date().toISOString() })
+      .eq("id", data.taskId);
+
+    return { ok: true };
+  });
+
+/** Marketer: list own submissions. */
+export const listMySubmissions = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = marketerDb();
+    const { data: profile } = await db
+      .from("marketer_profiles")
+      .select("id")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (!profile) throw new Error("Marketer profile not found.");
+
+    const { data, error } = await db
+      .from("marketer_task_submissions")
+      .select("*, marketer_tasks(title)")
+      .eq("marketer_id", profile.id)
+      .order("created_at", { ascending: false });
+    if (error) throw new Error("Failed to load submissions.");
+    return (data ?? []).map((s: Record<string, unknown>) => ({
+      id: s["id"] as string,
+      task_id: s["task_id"] as string,
+      task_title: (s["marketer_tasks"] as { title?: string } | null)?.title ?? "",
+      submission_text: (s["submission_text"] as string) ?? null,
+      file_url: (s["file_url"] as string) ?? null,
+      status: s["status"] as string,
+      review_notes: (s["review_notes"] as string) ?? null,
+      reviewed_at: (s["reviewed_at"] as string) ?? null,
+      created_at: s["created_at"] as string,
+    }));
+  });
+
+/** Admin: list all tasks. */
+export const listAllTasks = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
+
+    const { data, error } = await db
+      .from("marketer_tasks")
+      .select("*, marketer_profiles(full_name, marketer_id)")
+      .order("created_at", { ascending: false });
+    if (error) throw new Error("Failed to load tasks.");
+    return ((data ?? []) as TaskListRow[]).map((t) => ({
+      id: t.id,
+      marketer_id: t.marketer_id,
+      title: t.title,
+      description: t.description,
+      priority: t.priority,
+      status: t.status,
+      due_at: t.due_at,
+      created_at: t.created_at,
+      marketer_name: (t.marketer_profiles?.full_name as string) ?? "All partners",
+    }));
+  });
+
+/** Admin: create a task. */
+export const createTask = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z
+      .object({
+        title: z.string().trim().min(2).max(200),
+        description: z.string().trim().max(2000).optional(),
+        priority: z.enum(["low", "medium", "high", "urgent"]).optional().default("medium"),
+        marketerId: z.string().uuid().optional().or(z.literal("")),
+        dueAt: z.string().optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
+
+    const { error } = await db.from("marketer_tasks").insert({
+      title: data.title,
+      description: data.description || null,
+      priority: data.priority,
+      marketer_id: data.marketerId ? data.marketerId : null,
+      assigned_by: context.userId,
+      due_at: data.dueAt ? new Date(data.dueAt).toISOString() : null,
+      status: "open",
+    });
+    if (error) throw new Error("Failed to create task.");
+    return { ok: true };
+  });
+
+/** Admin: list all submissions (with task + marketer info). */
+export const listAllSubmissions = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
+
+    const { data, error } = await db
+      .from("marketer_task_submissions")
+      .select("*, marketer_tasks(title), marketer_profiles(full_name, marketer_id)")
+      .order("created_at", { ascending: false });
+    if (error) throw new Error("Failed to load submissions.");
+    return (data ?? []).map((s: Record<string, unknown>) => ({
+      id: s["id"] as string,
+      task_id: s["task_id"] as string,
+      task_title: (s["marketer_tasks"] as { title?: string } | null)?.title ?? "",
+      marketer_id: s["marketer_id"] as string,
+      marketer_name: (s["marketer_profiles"] as { full_name?: string } | null)?.full_name ?? "Unknown",
+      submission_text: (s["submission_text"] as string) ?? null,
+      file_url: (s["file_url"] as string) ?? null,
+      status: s["status"] as string,
+      review_notes: (s["review_notes"] as string) ?? null,
+      reviewed_at: (s["reviewed_at"] as string) ?? null,
+      created_at: s["created_at"] as string,
+    }));
+  });
+
+/** Admin: review a submission. */
+export const reviewSubmission = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z
+      .object({
+        submissionId: z.string().uuid(),
+        status: z.enum(["approved", "rejected"]),
+        reviewNotes: z.string().trim().max(1000).optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
+
+    const { error } = await db
+      .from("marketer_task_submissions")
+      .update({
+        status: data.status,
+        reviewed_by: context.userId,
+        reviewed_at: new Date().toISOString(),
+        review_notes: data.reviewNotes || null,
+      })
+      .eq("id", data.submissionId);
+    if (error) throw new Error("Failed to review submission.");
+    return { ok: true };
+  });
+
+// ============================================================
+// Phase 3 — commission ledger (app layer)
+// ============================================================
+
+interface CommissionListRow {
+  id: string;
+  marketer_id: string;
+  organization_id: string | null;
+  attribution_id: string | null;
+  amount_naira: number;
+  commission_type: string;
+  status: string;
+  payout_request_id: string | null;
+  payment_reference: string | null;
+  notes: string | null;
+  approved_at: string | null;
+  paid_at: string | null;
+  clawed_back_at: string | null;
+  created_at: string;
+  updated_at: string;
+  marketer_profiles?: { full_name: string | null; marketer_id: string | null; email: string | null } | null;
+}
+
+/** Marketer: list own commission ledger. */
+export const listMyCommissions = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = marketerDb();
+    const { data: profile } = await db
+      .from("marketer_profiles")
+      .select("id")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (!profile) throw new Error("Marketer profile not found.");
+
+    const { data, error } = await db
+      .from("marketer_commissions")
+      .select("*, marketer_profiles(full_name, marketer_id, email)")
+      .eq("marketer_id", profile.id)
+      .order("created_at", { ascending: false });
+    if (error) throw new Error("Failed to load commissions.");
+    return ((data ?? []) as CommissionListRow[]).map((c) => ({
+      id: c.id,
+      marketer_id: c.marketer_id,
+      organization_id: c.organization_id,
+      amount_naira: c.amount_naira,
+      commission_type: c.commission_type,
+      status: c.status,
+      payout_request_id: c.payout_request_id,
+      payment_reference: c.payment_reference,
+      notes: c.notes,
+      approved_at: c.approved_at,
+      paid_at: c.paid_at,
+      clawed_back_at: c.clawed_back_at,
+      created_at: c.created_at,
+      marketer_name: (c.marketer_profiles?.full_name as string) ?? "Unknown",
+      marketer_code: (c.marketer_profiles?.marketer_id as string) ?? "",
+    }));
+  });
+
+/** Admin: list all commissions (with filters). */
+export const listAllCommissions = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z
+      .object({
+        status: z.enum(["all", "pending", "approved", "paid", "clawed_back", "cancelled"]).optional().default("all"),
+        marketerId: z.string().uuid().optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
+
+    let query = db
+      .from("marketer_commissions")
+      .select("*, marketer_profiles(full_name, marketer_id, email)")
+      .order("created_at", { ascending: false });
+    if (data.status !== "all") query = query.eq("status", data.status);
+    if (data.marketerId) query = query.eq("marketer_id", data.marketerId);
+
+    const { data: rows, error } = await query;
+    if (error) throw new Error("Failed to load commissions.");
+    return ((rows ?? []) as CommissionListRow[]).map((c) => ({
+      id: c.id,
+      marketer_id: c.marketer_id,
+      marketer_name: (c.marketer_profiles?.full_name as string) ?? "Unknown",
+      marketer_code: (c.marketer_profiles?.marketer_id as string) ?? "",
+      marketer_email: (c.marketer_profiles?.email as string) ?? "",
+      organization_id: c.organization_id,
+      amount_naira: c.amount_naira,
+      commission_type: c.commission_type,
+      status: c.status,
+      payout_request_id: c.payout_request_id,
+      payment_reference: c.payment_reference,
+      notes: c.notes,
+      approved_at: c.approved_at,
+      paid_at: c.paid_at,
+      clawed_back_at: c.clawed_back_at,
+      created_at: c.created_at,
+    }));
+  });
+
+/** Admin: approve a commission. */
+export const approveCommission = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ commissionId: z.string().uuid() }).parse(input))
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
+
+    const { error } = await db
+      .from("marketer_commissions")
+      .update({ status: "approved", approved_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+      .eq("id", data.commissionId);
+    if (error) throw new Error("Failed to approve commission.");
+    return { ok: true };
+  });
+
+/** Admin: mark a commission as paid. */
+export const markCommissionPaid = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z.object({ commissionId: z.string().uuid(), payoutRequestId: z.string().uuid().optional() }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
+
+    const updates: Record<string, unknown> = {
+      status: "paid",
+      paid_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    if (data.payoutRequestId) updates["payout_request_id"] = data.payoutRequestId;
+
+    const { error } = await db
+      .from("marketer_commissions")
+      .update(updates)
+      .eq("id", data.commissionId);
+    if (error) throw new Error("Failed to mark commission as paid.");
+    return { ok: true };
+  });
+
+/** Admin: claw back a commission (reverses pending commission). */
+export const clawbackCommission = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z.object({ commissionId: z.string().uuid(), reason: z.string().trim().max(500).optional() }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
+
+    const { data: comm } = await db
+      .from("marketer_commissions")
+      .select("marketer_id, amount_naira, status")
+      .eq("id", data.commissionId)
+      .single();
+    if (!comm) throw new Error("Commission not found.");
+
+    // Reverse pending commission if still pending/approved.
+    if (comm.status === "pending" || comm.status === "approved") {
+      const { data: marketer } = await db
+        .from("marketer_profiles")
+        .select("pending_commission_naira")
+        .eq("id", comm.marketer_id)
+        .single();
+      const currentPending = (marketer?.pending_commission_naira as number) ?? 0;
+      await db
+        .from("marketer_profiles")
+        .update({ pending_commission_naira: Math.max(0, currentPending - (comm.amount_naira as number)) })
+        .eq("id", comm.marketer_id);
+    }
+
+    const { error } = await db
+      .from("marketer_commissions")
+      .update({
+        status: "clawed_back",
+        clawed_back_at: new Date().toISOString(),
+        notes: data.reason ? `Clawed back: ${data.reason}` : "Clawed back",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", data.commissionId);
+    if (error) throw new Error("Failed to claw back commission.");
+    return { ok: true };
+  });
+
+
+// ============================================================
+// Phase 3 — Wallet transactions
+// ============================================================
+
+interface WalletTxRow {
+  id: string;
+  marketer_id: string;
+  transaction_type: string;
+  amount_naira: number;
+  balance_after_naira: number | null;
+  reference_type: string | null;
+  reference_id: string | null;
+  description: string | null;
+  created_by: string | null;
+  created_at: string;
+  marketer_profiles?: { full_name: string; marketer_id: string; email: string } | null;
+}
+
+export const listMyWalletTransactions = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = marketerDb();
+    const { data: profile } = await db
+      .from("marketer_profiles")
+      .select("id")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (!profile) throw new Error("Marketer profile not found.");
+
+    const { data, error } = await db
+      .from("marketer_wallet_transactions")
+      .select("*")
+      .eq("marketer_id", profile.id)
+      .order("created_at", { ascending: false });
+    if (error) throw new Error("Failed to load wallet transactions.");
+    return ((data ?? []) as WalletTxRow[]).map((t) => ({
+      id: t.id,
+      marketer_id: t.marketer_id,
+      transaction_type: t.transaction_type,
+      amount_naira: t.amount_naira,
+      balance_after_naira: t.balance_after_naira,
+      reference_type: t.reference_type,
+      reference_id: t.reference_id,
+      description: t.description,
+      created_at: t.created_at,
+    }));
+  });
+
+export const listAllWalletTransactions = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z.object({ marketerId: z.string().uuid().optional() }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
+
+    let query = db
+      .from("marketer_wallet_transactions")
+      .select("*, marketer_profiles(full_name, marketer_id, email)")
+      .order("created_at", { ascending: false });
+    if (data.marketerId) query = query.eq("marketer_id", data.marketerId);
+
+    const { data: rows, error } = await query;
+    if (error) throw new Error("Failed to load wallet transactions.");
+    return ((rows ?? []) as WalletTxRow[]).map((t) => ({
+      id: t.id,
+      marketer_id: t.marketer_id,
+      marketer_name: (t.marketer_profiles?.full_name as string) ?? "Unknown",
+      marketer_code: (t.marketer_profiles?.marketer_id as string) ?? "",
+      transaction_type: t.transaction_type,
+      amount_naira: t.amount_naira,
+      balance_after_naira: t.balance_after_naira,
+      reference_type: t.reference_type,
+      reference_id: t.reference_id,
+      description: t.description,
+      created_at: t.created_at,
+    }));
+  });
+
+export const createWalletTransaction = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z
+      .object({
+        marketerId: z.string().uuid(),
+        transactionType: z.enum(["credit", "debit", "adjustment", "clawback"]),
+        amountNaira: z.number().int().positive(),
+        description: z.string().trim().max(500).optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
+
+    const { data: marketer } = await db
+      .from("marketer_profiles")
+      .select("pending_commission_naira, total_paid_naira")
+      .eq("id", data.marketerId)
+      .single();
+    if (!marketer) throw new Error("Marketer not found.");
+
+    const { error } = await db.from("marketer_wallet_transactions").insert({
+      marketer_id: data.marketerId,
+      transaction_type: data.transactionType,
+      amount_naira: data.amountNaira,
+      description: data.description ?? null,
+      created_by: context.userId,
+    });
+    if (error) throw new Error("Failed to create wallet transaction.");
+    return { ok: true };
+  });
+
+// ============================================================
+// Phase 3 — Secondary referral codes
+// ============================================================
+
+interface ReferralCodeRow {
+  id: string;
+  marketer_id: string;
+  code: string;
+  is_primary: boolean;
+  expires_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+  marketer_profiles?: { full_name: string; marketer_id: string } | null;
+}
+
+export const listReferralCodes = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z.object({ marketerId: z.string().uuid().optional() }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    const isAdmin = isAdminRole(roles);
+
+    // Marketers can list their own codes; admins can list any.
+    let marketerId = data.marketerId;
+    if (!isAdmin) {
+      const { data: profile } = await db
+        .from("marketer_profiles")
+        .select("id")
+        .eq("user_id", context.userId)
+        .maybeSingle();
+      if (!profile) throw new Error("Marketer profile not found.");
+      marketerId = profile.id;
+    }
+
+    let query = db
+      .from("marketer_referral_codes")
+      .select("*, marketer_profiles(full_name, marketer_id)")
+      .order("created_at", { ascending: false });
+    if (marketerId) query = query.eq("marketer_id", marketerId);
+
+    const { data: rows, error } = await query;
+    if (error) throw new Error("Failed to load referral codes.");
+    return ((rows ?? []) as ReferralCodeRow[]).map((r) => ({
+      id: r.id,
+      marketer_id: r.marketer_id,
+      marketer_name: (r.marketer_profiles?.full_name as string) ?? "Unknown",
+      marketer_code: (r.marketer_profiles?.marketer_id as string) ?? "",
+      code: r.code,
+      is_primary: r.is_primary,
+      expires_at: r.expires_at,
+      revoked_at: r.revoked_at,
+      created_at: r.created_at,
+    }));
+  });
+
+export const createReferralCode = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z
+      .object({
+        marketerId: z.string().uuid(),
+        code: z.string().trim().min(3).max(40),
+        expiresAt: z.string().optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
+
+    const { error } = await db.from("marketer_referral_codes").insert({
+      marketer_id: data.marketerId,
+      code: data.code,
+      is_primary: false,
+      expires_at: data.expiresAt ?? null,
+    });
+    if (error) throw new Error("Failed to create referral code (may already exist).");
+    return { ok: true };
+  });
+
+export const revokeReferralCode = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ codeId: z.string().uuid() }).parse(input))
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
+
+    const { error } = await db
+      .from("marketer_referral_codes")
+      .update({ revoked_at: new Date().toISOString() })
+      .eq("id", data.codeId);
+    if (error) throw new Error("Failed to revoke referral code.");
+    return { ok: true };
+  });
+
+// ============================================================
+// Phase 3 — Performance tier recompute
+// ============================================================
+
+export const recomputePerformanceTier = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ marketerId: z.string().uuid() }).parse(input))
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
+
+    const { data: m } = await db
+      .from("marketer_profiles")
+      .select("schools_acquired, total_paid_naira")
+      .eq("id", data.marketerId)
+      .single();
+    if (!m) throw new Error("Marketer not found.");
+    const schools = (m.schools_acquired as number) ?? 0;
+    const tier =
+      schools >= 30 ? "platinum" : schools >= 15 ? "gold" : schools >= 5 ? "silver" : "standard";
+    const { error } = await db
+      .from("marketer_profiles")
+      .update({ performance_tier: tier, updated_at: new Date().toISOString() })
+      .eq("id", data.marketerId);
+    if (error) throw new Error("Failed to update performance tier.");
+    return { ok: true, tier };
   });

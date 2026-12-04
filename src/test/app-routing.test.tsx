@@ -18,4 +18,64 @@ describe("App routing", () => {
 
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
+  it("matches the Growth pipeline page", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes("/growth/pipeline").at(-1)?.routeId).toBe("/growth/pipeline");
+  });
+  it("matches the Growth admin acquisitions page", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes("/growth/admin/acquisitions").at(-1)?.routeId).toBe("/growth/admin/acquisitions");
+  });
+  it("matches the Growth commissions page", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes("/growth/commissions").at(-1)?.routeId).toBe("/growth/commissions");
+  });
+  it("matches the Growth admin commissions page", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes("/growth/admin/commissions").at(-1)?.routeId).toBe("/growth/admin/commissions");
+  });
+  it("matches the Growth tasks page", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes("/growth/tasks").at(-1)?.routeId).toBe("/growth/tasks");
+  });
+  it("matches the Growth admin tasks page", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes("/growth/admin/tasks").at(-1)?.routeId).toBe("/growth/admin/tasks");
+  });
+  it("matches the Growth notifications page", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes("/growth/notifications").at(-1)?.routeId).toBe("/growth/notifications");
+  });
+  it("matches the Growth admin notifications page", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes("/growth/admin/notifications").at(-1)?.routeId).toBe("/growth/admin/notifications");
+  });
+  it("matches the Growth admin territories page", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes("/growth/admin/territories").at(-1)?.routeId).toBe("/growth/admin/territories");
+  });
+  it("matches the Growth rewards page", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes("/growth/rewards").at(-1)?.routeId).toBe("/growth/rewards");
+  });
+  it("matches the Growth admin rewards page", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes("/growth/admin/rewards").at(-1)?.routeId).toBe("/growth/admin/rewards");
+  });
+  it("matches the Growth admin fraud page", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes("/growth/admin/fraud").at(-1)?.routeId).toBe("/growth/admin/fraud");
+  });
+  it("matches the Growth wallet page", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes("/growth/wallet").at(-1)?.routeId).toBe("/growth/wallet");
+  });
+  it("matches the Growth admin wallet page", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes("/growth/admin/wallet").at(-1)?.routeId).toBe("/growth/admin/wallet");
+  });
+  it("matches the Growth admin referrals page", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes("/growth/admin/referrals").at(-1)?.routeId).toBe("/growth/admin/referrals");
+  });
 });

@@ -43,10 +43,16 @@ import { Route as AdminCommissionRouteImport } from './routes/admin.commission'
 import { Route as AdminPayoutsRouteImport } from './routes/admin.payouts'
 import { Route as BusTokenRouteImport } from './routes/bus.$token'
 import { Route as GrowthAdminRouteImport } from './routes/growth.admin'
+import { Route as GrowthCommissionsRouteImport } from './routes/growth.commissions'
 import { Route as GrowthDashboardRouteImport } from './routes/growth.dashboard'
 import { Route as GrowthLoginRouteImport } from './routes/growth.login'
+import { Route as GrowthNotificationsRouteImport } from './routes/growth.notifications'
+import { Route as GrowthPipelineRouteImport } from './routes/growth.pipeline'
 import { Route as GrowthProfileRouteImport } from './routes/growth.profile'
 import { Route as GrowthRegisterRouteImport } from './routes/growth.register'
+import { Route as GrowthRewardsRouteImport } from './routes/growth.rewards'
+import { Route as GrowthTasksRouteImport } from './routes/growth.tasks'
+import { Route as GrowthWalletRouteImport } from './routes/growth.wallet'
 import { Route as GuardianInviteRouteImport } from './routes/guardian.$invite'
 import { Route as OnboardGuardRouteImport } from './routes/onboard/guard'
 import { Route as ParentTokenRouteImport } from './routes/parent/$token'
@@ -60,8 +66,17 @@ import { Route as ApiIntelligenceStreamRouteImport } from './routes/api/intellig
 import { Route as ApiParentManifestTokenRouteImport } from './routes/api/parent-manifest.$token'
 import { Route as ApiPublicPaystackWebhookRouteImport } from './routes/api/public/paystack-webhook'
 import { Route as ApiQrHashRouteImport } from './routes/api/qr.$hash'
+import { Route as GrowthAdminAcquisitionsRouteImport } from './routes/growth.admin.acquisitions'
 import { Route as GrowthAdminCommissionRouteImport } from './routes/growth.admin.commission'
+import { Route as GrowthAdminCommissionsRouteImport } from './routes/growth.admin.commissions'
+import { Route as GrowthAdminFraudRouteImport } from './routes/growth.admin.fraud'
+import { Route as GrowthAdminNotificationsRouteImport } from './routes/growth.admin.notifications'
 import { Route as GrowthAdminPayoutsRouteImport } from './routes/growth.admin.payouts'
+import { Route as GrowthAdminReferralsRouteImport } from './routes/growth.admin.referrals'
+import { Route as GrowthAdminRewardsRouteImport } from './routes/growth.admin.rewards'
+import { Route as GrowthAdminTasksRouteImport } from './routes/growth.admin.tasks'
+import { Route as GrowthAdminTerritoriesRouteImport } from './routes/growth.admin.territories'
+import { Route as GrowthAdminWalletRouteImport } from './routes/growth.admin.wallet'
 import { Route as ParentAppTokenRouteImport } from './routes/parent/app/$token'
 
 const IndexRoute = IndexRouteImport.update({
@@ -235,6 +250,11 @@ const GrowthAdminRoute = GrowthAdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => GrowthRoute,
 } as any)
+const GrowthCommissionsRoute = GrowthCommissionsRouteImport.update({
+  id: '/commissions',
+  path: '/commissions',
+  getParentRoute: () => GrowthRoute,
+} as any)
 const GrowthDashboardRoute = GrowthDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
@@ -245,6 +265,16 @@ const GrowthLoginRoute = GrowthLoginRouteImport.update({
   path: '/login',
   getParentRoute: () => GrowthRoute,
 } as any)
+const GrowthNotificationsRoute = GrowthNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
+  getParentRoute: () => GrowthRoute,
+} as any)
+const GrowthPipelineRoute = GrowthPipelineRouteImport.update({
+  id: '/pipeline',
+  path: '/pipeline',
+  getParentRoute: () => GrowthRoute,
+} as any)
 const GrowthProfileRoute = GrowthProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -253,6 +283,21 @@ const GrowthProfileRoute = GrowthProfileRouteImport.update({
 const GrowthRegisterRoute = GrowthRegisterRouteImport.update({
   id: '/register',
   path: '/register',
+  getParentRoute: () => GrowthRoute,
+} as any)
+const GrowthRewardsRoute = GrowthRewardsRouteImport.update({
+  id: '/rewards',
+  path: '/rewards',
+  getParentRoute: () => GrowthRoute,
+} as any)
+const GrowthTasksRoute = GrowthTasksRouteImport.update({
+  id: '/tasks',
+  path: '/tasks',
+  getParentRoute: () => GrowthRoute,
+} as any)
+const GrowthWalletRoute = GrowthWalletRouteImport.update({
+  id: '/wallet',
+  path: '/wallet',
   getParentRoute: () => GrowthRoute,
 } as any)
 const GuardianInviteRoute = GuardianInviteRouteImport.update({
@@ -321,14 +366,60 @@ const ApiQrHashRoute = ApiQrHashRouteImport.update({
   path: '/api/qr/$hash',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GrowthAdminAcquisitionsRoute = GrowthAdminAcquisitionsRouteImport.update({
+  id: '/acquisitions',
+  path: '/acquisitions',
+  getParentRoute: () => GrowthAdminRoute,
+} as any)
 const GrowthAdminCommissionRoute = GrowthAdminCommissionRouteImport.update({
   id: '/commission',
   path: '/commission',
   getParentRoute: () => GrowthAdminRoute,
 } as any)
+const GrowthAdminCommissionsRoute = GrowthAdminCommissionsRouteImport.update({
+  id: '/commissions',
+  path: '/commissions',
+  getParentRoute: () => GrowthAdminRoute,
+} as any)
+const GrowthAdminFraudRoute = GrowthAdminFraudRouteImport.update({
+  id: '/fraud',
+  path: '/fraud',
+  getParentRoute: () => GrowthAdminRoute,
+} as any)
+const GrowthAdminNotificationsRoute =
+  GrowthAdminNotificationsRouteImport.update({
+    id: '/notifications',
+    path: '/notifications',
+    getParentRoute: () => GrowthAdminRoute,
+  } as any)
 const GrowthAdminPayoutsRoute = GrowthAdminPayoutsRouteImport.update({
   id: '/payouts',
   path: '/payouts',
+  getParentRoute: () => GrowthAdminRoute,
+} as any)
+const GrowthAdminReferralsRoute = GrowthAdminReferralsRouteImport.update({
+  id: '/referrals',
+  path: '/referrals',
+  getParentRoute: () => GrowthAdminRoute,
+} as any)
+const GrowthAdminRewardsRoute = GrowthAdminRewardsRouteImport.update({
+  id: '/rewards',
+  path: '/rewards',
+  getParentRoute: () => GrowthAdminRoute,
+} as any)
+const GrowthAdminTasksRoute = GrowthAdminTasksRouteImport.update({
+  id: '/tasks',
+  path: '/tasks',
+  getParentRoute: () => GrowthAdminRoute,
+} as any)
+const GrowthAdminTerritoriesRoute = GrowthAdminTerritoriesRouteImport.update({
+  id: '/territories',
+  path: '/territories',
+  getParentRoute: () => GrowthAdminRoute,
+} as any)
+const GrowthAdminWalletRoute = GrowthAdminWalletRouteImport.update({
+  id: '/wallet',
+  path: '/wallet',
   getParentRoute: () => GrowthAdminRoute,
 } as any)
 const ParentAppTokenRoute = ParentAppTokenRouteImport.update({
@@ -371,10 +462,16 @@ export interface FileRoutesByFullPath {
   '/admin/payouts': typeof AdminPayoutsRoute
   '/bus/$token': typeof BusTokenRoute
   '/growth/admin': typeof GrowthAdminRouteWithChildren
+  '/growth/commissions': typeof GrowthCommissionsRoute
   '/growth/dashboard': typeof GrowthDashboardRoute
   '/growth/login': typeof GrowthLoginRoute
+  '/growth/notifications': typeof GrowthNotificationsRoute
+  '/growth/pipeline': typeof GrowthPipelineRoute
   '/growth/profile': typeof GrowthProfileRoute
   '/growth/register': typeof GrowthRegisterRoute
+  '/growth/rewards': typeof GrowthRewardsRoute
+  '/growth/tasks': typeof GrowthTasksRoute
+  '/growth/wallet': typeof GrowthWalletRoute
   '/guardian/$invite': typeof GuardianInviteRoute
   '/onboard/guard': typeof OnboardGuardRoute
   '/parent/$token': typeof ParentTokenRoute
@@ -388,8 +485,17 @@ export interface FileRoutesByFullPath {
   '/api/parent-manifest/$token': typeof ApiParentManifestTokenRoute
   '/api/public/paystack-webhook': typeof ApiPublicPaystackWebhookRoute
   '/api/qr/$hash': typeof ApiQrHashRoute
+  '/growth/admin/acquisitions': typeof GrowthAdminAcquisitionsRoute
   '/growth/admin/commission': typeof GrowthAdminCommissionRoute
+  '/growth/admin/commissions': typeof GrowthAdminCommissionsRoute
+  '/growth/admin/fraud': typeof GrowthAdminFraudRoute
+  '/growth/admin/notifications': typeof GrowthAdminNotificationsRoute
   '/growth/admin/payouts': typeof GrowthAdminPayoutsRoute
+  '/growth/admin/referrals': typeof GrowthAdminReferralsRoute
+  '/growth/admin/rewards': typeof GrowthAdminRewardsRoute
+  '/growth/admin/tasks': typeof GrowthAdminTasksRoute
+  '/growth/admin/territories': typeof GrowthAdminTerritoriesRoute
+  '/growth/admin/wallet': typeof GrowthAdminWalletRoute
   '/parent/app/$token': typeof ParentAppTokenRoute
 }
 export interface FileRoutesByTo {
@@ -426,10 +532,16 @@ export interface FileRoutesByTo {
   '/admin/payouts': typeof AdminPayoutsRoute
   '/bus/$token': typeof BusTokenRoute
   '/growth/admin': typeof GrowthAdminRouteWithChildren
+  '/growth/commissions': typeof GrowthCommissionsRoute
   '/growth/dashboard': typeof GrowthDashboardRoute
   '/growth/login': typeof GrowthLoginRoute
+  '/growth/notifications': typeof GrowthNotificationsRoute
+  '/growth/pipeline': typeof GrowthPipelineRoute
   '/growth/profile': typeof GrowthProfileRoute
   '/growth/register': typeof GrowthRegisterRoute
+  '/growth/rewards': typeof GrowthRewardsRoute
+  '/growth/tasks': typeof GrowthTasksRoute
+  '/growth/wallet': typeof GrowthWalletRoute
   '/guardian/$invite': typeof GuardianInviteRoute
   '/onboard/guard': typeof OnboardGuardRoute
   '/parent/$token': typeof ParentTokenRoute
@@ -443,8 +555,17 @@ export interface FileRoutesByTo {
   '/api/parent-manifest/$token': typeof ApiParentManifestTokenRoute
   '/api/public/paystack-webhook': typeof ApiPublicPaystackWebhookRoute
   '/api/qr/$hash': typeof ApiQrHashRoute
+  '/growth/admin/acquisitions': typeof GrowthAdminAcquisitionsRoute
   '/growth/admin/commission': typeof GrowthAdminCommissionRoute
+  '/growth/admin/commissions': typeof GrowthAdminCommissionsRoute
+  '/growth/admin/fraud': typeof GrowthAdminFraudRoute
+  '/growth/admin/notifications': typeof GrowthAdminNotificationsRoute
   '/growth/admin/payouts': typeof GrowthAdminPayoutsRoute
+  '/growth/admin/referrals': typeof GrowthAdminReferralsRoute
+  '/growth/admin/rewards': typeof GrowthAdminRewardsRoute
+  '/growth/admin/tasks': typeof GrowthAdminTasksRoute
+  '/growth/admin/territories': typeof GrowthAdminTerritoriesRoute
+  '/growth/admin/wallet': typeof GrowthAdminWalletRoute
   '/parent/app/$token': typeof ParentAppTokenRoute
 }
 export interface FileRoutesById {
@@ -483,10 +604,16 @@ export interface FileRoutesById {
   '/admin/payouts': typeof AdminPayoutsRoute
   '/bus/$token': typeof BusTokenRoute
   '/growth/admin': typeof GrowthAdminRouteWithChildren
+  '/growth/commissions': typeof GrowthCommissionsRoute
   '/growth/dashboard': typeof GrowthDashboardRoute
   '/growth/login': typeof GrowthLoginRoute
+  '/growth/notifications': typeof GrowthNotificationsRoute
+  '/growth/pipeline': typeof GrowthPipelineRoute
   '/growth/profile': typeof GrowthProfileRoute
   '/growth/register': typeof GrowthRegisterRoute
+  '/growth/rewards': typeof GrowthRewardsRoute
+  '/growth/tasks': typeof GrowthTasksRoute
+  '/growth/wallet': typeof GrowthWalletRoute
   '/guardian/$invite': typeof GuardianInviteRoute
   '/onboard/guard': typeof OnboardGuardRoute
   '/parent/$token': typeof ParentTokenRoute
@@ -500,8 +627,17 @@ export interface FileRoutesById {
   '/api/parent-manifest/$token': typeof ApiParentManifestTokenRoute
   '/api/public/paystack-webhook': typeof ApiPublicPaystackWebhookRoute
   '/api/qr/$hash': typeof ApiQrHashRoute
+  '/growth/admin/acquisitions': typeof GrowthAdminAcquisitionsRoute
   '/growth/admin/commission': typeof GrowthAdminCommissionRoute
+  '/growth/admin/commissions': typeof GrowthAdminCommissionsRoute
+  '/growth/admin/fraud': typeof GrowthAdminFraudRoute
+  '/growth/admin/notifications': typeof GrowthAdminNotificationsRoute
   '/growth/admin/payouts': typeof GrowthAdminPayoutsRoute
+  '/growth/admin/referrals': typeof GrowthAdminReferralsRoute
+  '/growth/admin/rewards': typeof GrowthAdminRewardsRoute
+  '/growth/admin/tasks': typeof GrowthAdminTasksRoute
+  '/growth/admin/territories': typeof GrowthAdminTerritoriesRoute
+  '/growth/admin/wallet': typeof GrowthAdminWalletRoute
   '/parent/app/$token': typeof ParentAppTokenRoute
 }
 export interface FileRouteTypes {
@@ -540,10 +676,16 @@ export interface FileRouteTypes {
     | '/admin/payouts'
     | '/bus/$token'
     | '/growth/admin'
+    | '/growth/commissions'
     | '/growth/dashboard'
     | '/growth/login'
+    | '/growth/notifications'
+    | '/growth/pipeline'
     | '/growth/profile'
     | '/growth/register'
+    | '/growth/rewards'
+    | '/growth/tasks'
+    | '/growth/wallet'
     | '/guardian/$invite'
     | '/onboard/guard'
     | '/parent/$token'
@@ -557,8 +699,17 @@ export interface FileRouteTypes {
     | '/api/parent-manifest/$token'
     | '/api/public/paystack-webhook'
     | '/api/qr/$hash'
+    | '/growth/admin/acquisitions'
     | '/growth/admin/commission'
+    | '/growth/admin/commissions'
+    | '/growth/admin/fraud'
+    | '/growth/admin/notifications'
     | '/growth/admin/payouts'
+    | '/growth/admin/referrals'
+    | '/growth/admin/rewards'
+    | '/growth/admin/tasks'
+    | '/growth/admin/territories'
+    | '/growth/admin/wallet'
     | '/parent/app/$token'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -595,10 +746,16 @@ export interface FileRouteTypes {
     | '/admin/payouts'
     | '/bus/$token'
     | '/growth/admin'
+    | '/growth/commissions'
     | '/growth/dashboard'
     | '/growth/login'
+    | '/growth/notifications'
+    | '/growth/pipeline'
     | '/growth/profile'
     | '/growth/register'
+    | '/growth/rewards'
+    | '/growth/tasks'
+    | '/growth/wallet'
     | '/guardian/$invite'
     | '/onboard/guard'
     | '/parent/$token'
@@ -612,8 +769,17 @@ export interface FileRouteTypes {
     | '/api/parent-manifest/$token'
     | '/api/public/paystack-webhook'
     | '/api/qr/$hash'
+    | '/growth/admin/acquisitions'
     | '/growth/admin/commission'
+    | '/growth/admin/commissions'
+    | '/growth/admin/fraud'
+    | '/growth/admin/notifications'
     | '/growth/admin/payouts'
+    | '/growth/admin/referrals'
+    | '/growth/admin/rewards'
+    | '/growth/admin/tasks'
+    | '/growth/admin/territories'
+    | '/growth/admin/wallet'
     | '/parent/app/$token'
   id:
     | '__root__'
@@ -651,10 +817,16 @@ export interface FileRouteTypes {
     | '/admin/payouts'
     | '/bus/$token'
     | '/growth/admin'
+    | '/growth/commissions'
     | '/growth/dashboard'
     | '/growth/login'
+    | '/growth/notifications'
+    | '/growth/pipeline'
     | '/growth/profile'
     | '/growth/register'
+    | '/growth/rewards'
+    | '/growth/tasks'
+    | '/growth/wallet'
     | '/guardian/$invite'
     | '/onboard/guard'
     | '/parent/$token'
@@ -668,8 +840,17 @@ export interface FileRouteTypes {
     | '/api/parent-manifest/$token'
     | '/api/public/paystack-webhook'
     | '/api/qr/$hash'
+    | '/growth/admin/acquisitions'
     | '/growth/admin/commission'
+    | '/growth/admin/commissions'
+    | '/growth/admin/fraud'
+    | '/growth/admin/notifications'
     | '/growth/admin/payouts'
+    | '/growth/admin/referrals'
+    | '/growth/admin/rewards'
+    | '/growth/admin/tasks'
+    | '/growth/admin/territories'
+    | '/growth/admin/wallet'
     | '/parent/app/$token'
   fileRoutesById: FileRoutesById
 }
@@ -946,6 +1127,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GrowthAdminRouteImport
       parentRoute: typeof GrowthRoute
     }
+    '/growth/commissions': {
+      id: '/growth/commissions'
+      path: '/commissions'
+      fullPath: '/growth/commissions'
+      preLoaderRoute: typeof GrowthCommissionsRouteImport
+      parentRoute: typeof GrowthRoute
+    }
     '/growth/dashboard': {
       id: '/growth/dashboard'
       path: '/dashboard'
@@ -960,6 +1148,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GrowthLoginRouteImport
       parentRoute: typeof GrowthRoute
     }
+    '/growth/notifications': {
+      id: '/growth/notifications'
+      path: '/notifications'
+      fullPath: '/growth/notifications'
+      preLoaderRoute: typeof GrowthNotificationsRouteImport
+      parentRoute: typeof GrowthRoute
+    }
+    '/growth/pipeline': {
+      id: '/growth/pipeline'
+      path: '/pipeline'
+      fullPath: '/growth/pipeline'
+      preLoaderRoute: typeof GrowthPipelineRouteImport
+      parentRoute: typeof GrowthRoute
+    }
     '/growth/profile': {
       id: '/growth/profile'
       path: '/profile'
@@ -972,6 +1174,27 @@ declare module '@tanstack/react-router' {
       path: '/register'
       fullPath: '/growth/register'
       preLoaderRoute: typeof GrowthRegisterRouteImport
+      parentRoute: typeof GrowthRoute
+    }
+    '/growth/rewards': {
+      id: '/growth/rewards'
+      path: '/rewards'
+      fullPath: '/growth/rewards'
+      preLoaderRoute: typeof GrowthRewardsRouteImport
+      parentRoute: typeof GrowthRoute
+    }
+    '/growth/tasks': {
+      id: '/growth/tasks'
+      path: '/tasks'
+      fullPath: '/growth/tasks'
+      preLoaderRoute: typeof GrowthTasksRouteImport
+      parentRoute: typeof GrowthRoute
+    }
+    '/growth/wallet': {
+      id: '/growth/wallet'
+      path: '/wallet'
+      fullPath: '/growth/wallet'
+      preLoaderRoute: typeof GrowthWalletRouteImport
       parentRoute: typeof GrowthRoute
     }
     '/guardian/$invite': {
@@ -1065,6 +1288,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiQrHashRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/growth/admin/acquisitions': {
+      id: '/growth/admin/acquisitions'
+      path: '/acquisitions'
+      fullPath: '/growth/admin/acquisitions'
+      preLoaderRoute: typeof GrowthAdminAcquisitionsRouteImport
+      parentRoute: typeof GrowthAdminRoute
+    }
     '/growth/admin/commission': {
       id: '/growth/admin/commission'
       path: '/commission'
@@ -1072,11 +1302,67 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GrowthAdminCommissionRouteImport
       parentRoute: typeof GrowthAdminRoute
     }
+    '/growth/admin/commissions': {
+      id: '/growth/admin/commissions'
+      path: '/commissions'
+      fullPath: '/growth/admin/commissions'
+      preLoaderRoute: typeof GrowthAdminCommissionsRouteImport
+      parentRoute: typeof GrowthAdminRoute
+    }
+    '/growth/admin/fraud': {
+      id: '/growth/admin/fraud'
+      path: '/fraud'
+      fullPath: '/growth/admin/fraud'
+      preLoaderRoute: typeof GrowthAdminFraudRouteImport
+      parentRoute: typeof GrowthAdminRoute
+    }
+    '/growth/admin/notifications': {
+      id: '/growth/admin/notifications'
+      path: '/notifications'
+      fullPath: '/growth/admin/notifications'
+      preLoaderRoute: typeof GrowthAdminNotificationsRouteImport
+      parentRoute: typeof GrowthAdminRoute
+    }
     '/growth/admin/payouts': {
       id: '/growth/admin/payouts'
       path: '/payouts'
       fullPath: '/growth/admin/payouts'
       preLoaderRoute: typeof GrowthAdminPayoutsRouteImport
+      parentRoute: typeof GrowthAdminRoute
+    }
+    '/growth/admin/referrals': {
+      id: '/growth/admin/referrals'
+      path: '/referrals'
+      fullPath: '/growth/admin/referrals'
+      preLoaderRoute: typeof GrowthAdminReferralsRouteImport
+      parentRoute: typeof GrowthAdminRoute
+    }
+    '/growth/admin/rewards': {
+      id: '/growth/admin/rewards'
+      path: '/rewards'
+      fullPath: '/growth/admin/rewards'
+      preLoaderRoute: typeof GrowthAdminRewardsRouteImport
+      parentRoute: typeof GrowthAdminRoute
+    }
+    '/growth/admin/tasks': {
+      id: '/growth/admin/tasks'
+      path: '/tasks'
+      fullPath: '/growth/admin/tasks'
+      preLoaderRoute: typeof GrowthAdminTasksRouteImport
+      parentRoute: typeof GrowthAdminRoute
+    }
+    '/growth/admin/territories': {
+      id: '/growth/admin/territories'
+      path: '/territories'
+      fullPath: '/growth/admin/territories'
+      preLoaderRoute: typeof GrowthAdminTerritoriesRouteImport
+      parentRoute: typeof GrowthAdminRoute
+    }
+    '/growth/admin/wallet': {
+      id: '/growth/admin/wallet'
+      path: '/wallet'
+      fullPath: '/growth/admin/wallet'
+      preLoaderRoute: typeof GrowthAdminWalletRouteImport
       parentRoute: typeof GrowthAdminRoute
     }
     '/parent/app/$token': {
@@ -1137,13 +1423,31 @@ const AdminRouteChildren: AdminRouteChildren = {
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
 interface GrowthAdminRouteChildren {
+  GrowthAdminAcquisitionsRoute: typeof GrowthAdminAcquisitionsRoute
   GrowthAdminCommissionRoute: typeof GrowthAdminCommissionRoute
+  GrowthAdminCommissionsRoute: typeof GrowthAdminCommissionsRoute
+  GrowthAdminFraudRoute: typeof GrowthAdminFraudRoute
+  GrowthAdminNotificationsRoute: typeof GrowthAdminNotificationsRoute
   GrowthAdminPayoutsRoute: typeof GrowthAdminPayoutsRoute
+  GrowthAdminReferralsRoute: typeof GrowthAdminReferralsRoute
+  GrowthAdminRewardsRoute: typeof GrowthAdminRewardsRoute
+  GrowthAdminTasksRoute: typeof GrowthAdminTasksRoute
+  GrowthAdminTerritoriesRoute: typeof GrowthAdminTerritoriesRoute
+  GrowthAdminWalletRoute: typeof GrowthAdminWalletRoute
 }
 
 const GrowthAdminRouteChildren: GrowthAdminRouteChildren = {
+  GrowthAdminAcquisitionsRoute: GrowthAdminAcquisitionsRoute,
   GrowthAdminCommissionRoute: GrowthAdminCommissionRoute,
+  GrowthAdminCommissionsRoute: GrowthAdminCommissionsRoute,
+  GrowthAdminFraudRoute: GrowthAdminFraudRoute,
+  GrowthAdminNotificationsRoute: GrowthAdminNotificationsRoute,
   GrowthAdminPayoutsRoute: GrowthAdminPayoutsRoute,
+  GrowthAdminReferralsRoute: GrowthAdminReferralsRoute,
+  GrowthAdminRewardsRoute: GrowthAdminRewardsRoute,
+  GrowthAdminTasksRoute: GrowthAdminTasksRoute,
+  GrowthAdminTerritoriesRoute: GrowthAdminTerritoriesRoute,
+  GrowthAdminWalletRoute: GrowthAdminWalletRoute,
 }
 
 const GrowthAdminRouteWithChildren = GrowthAdminRoute._addFileChildren(
@@ -1152,18 +1456,30 @@ const GrowthAdminRouteWithChildren = GrowthAdminRoute._addFileChildren(
 
 interface GrowthRouteChildren {
   GrowthAdminRoute: typeof GrowthAdminRouteWithChildren
+  GrowthCommissionsRoute: typeof GrowthCommissionsRoute
   GrowthDashboardRoute: typeof GrowthDashboardRoute
   GrowthLoginRoute: typeof GrowthLoginRoute
+  GrowthNotificationsRoute: typeof GrowthNotificationsRoute
+  GrowthPipelineRoute: typeof GrowthPipelineRoute
   GrowthProfileRoute: typeof GrowthProfileRoute
   GrowthRegisterRoute: typeof GrowthRegisterRoute
+  GrowthRewardsRoute: typeof GrowthRewardsRoute
+  GrowthTasksRoute: typeof GrowthTasksRoute
+  GrowthWalletRoute: typeof GrowthWalletRoute
 }
 
 const GrowthRouteChildren: GrowthRouteChildren = {
   GrowthAdminRoute: GrowthAdminRouteWithChildren,
+  GrowthCommissionsRoute: GrowthCommissionsRoute,
   GrowthDashboardRoute: GrowthDashboardRoute,
   GrowthLoginRoute: GrowthLoginRoute,
+  GrowthNotificationsRoute: GrowthNotificationsRoute,
+  GrowthPipelineRoute: GrowthPipelineRoute,
   GrowthProfileRoute: GrowthProfileRoute,
   GrowthRegisterRoute: GrowthRegisterRoute,
+  GrowthRewardsRoute: GrowthRewardsRoute,
+  GrowthTasksRoute: GrowthTasksRoute,
+  GrowthWalletRoute: GrowthWalletRoute,
 }
 
 const GrowthRouteWithChildren =

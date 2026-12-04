@@ -10,6 +10,8 @@ import { friendlyError, passwordProblem } from "@/lib/form-errors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { LocationPicker } from "@/components/location-picker";
+import { LAGOS_LOCATIONS } from "@/lib/lagos-locations";
 import { pageSeo } from "@/lib/seo";
 
 export const Route = createFileRoute("/register")({
@@ -162,13 +164,13 @@ function GrowthRegister() {
                 <Input id="state" value={stateVal} onChange={(e) => setStateVal(e.target.value)} />
               </div>
               <div>
-                <Label htmlFor="lga">LGA</Label>
-                <Input id="lga" value={lga} onChange={(e) => setLga(e.target.value)} />
+                <Label htmlFor="lga">LGA / area</Label>
+                <LocationPicker id="lga" value={lga} onChange={setLga} options={LAGOS_LOCATIONS} placeholder="Select or type an LGA / area" />
               </div>
             </div>
             <div>
               <Label htmlFor="territory">Preferred territory</Label>
-              <Input id="territory" value={territory} onChange={(e) => setTerritory(e.target.value)} />
+              <LocationPicker id="territory" value={territory} onChange={setTerritory} options={LAGOS_LOCATIONS} placeholder="Select or type a territory" />
             </div>
             <div>
               <Label htmlFor="password">Password</Label>

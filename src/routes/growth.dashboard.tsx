@@ -156,9 +156,27 @@ function GrowthDashboard() {
             <p className="mt-2 text-muted-foreground">
               Welcome to your Growth Partner dashboard.
             </p>
-            <div className="mt-4">
+            <div className="mt-4 flex gap-4">
               <a href="/growth/profile" className="text-sm text-primary underline">
                 Edit your profile →
+              </a>
+              <a href="/growth/pipeline" className="text-sm text-primary underline">
+                School pipeline →
+              </a>
+              <a href="/growth/commissions" className="text-sm text-primary underline">
+                Commissions →
+              </a>
+              <a href="/growth/tasks" className="text-sm text-primary underline">
+                Tasks →
+              </a>
+              <a href="/growth/notifications" className="text-sm text-primary underline">
+                Notifications →
+              </a>
+              <a href="/growth/rewards" className="text-sm text-primary underline">
+                School rewards →
+              </a>
+              <a href="/growth/wallet" className="text-sm text-primary underline">
+                Wallet →
               </a>
             </div>
           </div>
@@ -197,6 +215,18 @@ function GrowthDashboard() {
             <p className="text-sm text-muted-foreground">Pending commission</p>
             <p className="mt-1 text-2xl font-bold">
               ₦{(referralInfo?.pendingCommissionNaira ?? 0).toLocaleString("en-NG")}
+            </p>
+          </div>
+          <div className="rounded-xl border bg-card p-6">
+            <p className="text-sm text-muted-foreground">Total paid</p>
+            <p className="mt-1 text-2xl font-bold">
+              ₦{((profile as { total_paid_naira?: number })?.total_paid_naira ?? 0).toLocaleString("en-NG")}
+            </p>
+          </div>
+          <div className="rounded-xl border bg-card p-6">
+            <p className="text-sm text-muted-foreground">Performance tier</p>
+            <p className="mt-1 text-2xl font-bold capitalize">
+              {(profile as { performance_tier?: string })?.performance_tier ?? "standard"}
             </p>
           </div>
         </div>

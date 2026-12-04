@@ -12,6 +12,7 @@ import {
 import { pageSeo } from "@/lib/seo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 
 // Untyped client for marketer_profiles (not in generated types).
 function marketerDb() {
@@ -69,6 +70,15 @@ function GrowthAdmin() {
     enabled: !!session,
   });
 
+  const { data: allMarketers } = useQuery({
+    queryKey: ["admin-marketers-all-lb"],
+    queryFn: async (): Promise<MarketerRow[]> => {
+      const result = await listFn({ data: { status: "all" } });
+      return (result ?? []) as MarketerRow[];
+    },
+    enabled: !!session,
+  });
+
   useEffect(() => {
     if (!session) navigate({ to: "/growth/login" });
   }, [session, navigate]);
@@ -120,6 +130,33 @@ function GrowthAdmin() {
           </a>
           <a href="/growth/admin/payouts" className="text-sm text-primary underline">
             Payout requests →
+          </a>
+          <a href="/growth/admin/acquisitions" className="text-sm text-primary underline">
+            School acquisitions →
+          </a>
+          <a href="/growth/admin/commissions" className="text-sm text-primary underline">
+            Commission ledger →
+          </a>
+          <a href="/growth/admin/tasks" className="text-sm text-primary underline">
+            Task management →
+          </a>
+          <a href="/growth/admin/notifications" className="text-sm text-primary underline">
+            Send notification →
+          </a>
+          <a href="/growth/admin/territories" className="text-sm text-primary underline">
+            Territories map →
+          </a>
+          <a href="/growth/admin/rewards" className="text-sm text-primary underline">
+            School size rewards →
+          </a>
+          <a href="/growth/admin/fraud" className="text-sm text-primary underline">
+            Fraud review →
+          </a>
+          <a href="/growth/admin/wallet" className="text-sm text-primary underline">
+            Wallet ledger →
+          </a>
+          <a href="/growth/admin/referrals" className="text-sm text-primary underline">
+            Referral codes →
           </a>
         </div>
 
@@ -222,6 +259,63 @@ function GrowthAdmin() {
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Leaderboard */}
+        <div className="mt-10">
+          <h2 className="text-2xl font-bold">Leaderboard</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Top partners by schools acquired.</p>
+          <div className="mt-4 h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={(allMarketers ?? [])
+                  .slice()
+                  .sort((a, b) => (b.schools_acquired ?? 0) - (a.schools_acquired ?? 0))
+                  .slice(0, 8)
+                  .map((m) => ({ name: m.full_name, schools: m.schools_acquired ?? 0 }))}
+              >
+                <XAxis dataKey="name" tick={{ fontSize: 10 }} />
+                <YAxis allowDecimals={false} />
+                <Tooltip />
+                <Bar dataKey="schools" fill="#1F3B2D" />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="mt-4 overflow-x-auto rounded-xl border">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/50">
+                <tr>
+                  <th className="py-3 px-4 text-left font-medium">Rank</th>
+                  <th className="py-3 px-4 text-left font-medium">Marketer</th>
+                  <th className="py-3 px-4 text-left font-medium">Code</th>
+                  <th className="py-3 px-4 text-left font-medium">Schools</th>
+                  <th className="py-3 px-4 text-left font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(allMarketers ?? [])
+                  .slice()
+                  .sort((a, b) => (b.schools_acquired ?? 0) - (a.schools_acquired ?? 0))
+                  .slice(0, 10)
+                  .map((m, i) => (
+                    <tr key={m.id} className="border-t">
+                      <td className="py-3 px-4 font-bold">{i + 1}</td>
+                      <td className="py-3 px-4 font-medium">{m.full_name}</td>
+                      <td className="py-3 px-4 font-mono text-xs">{m.marketer_id}</td>
+                      <td className="py-3 px-4">{m.schools_acquired}</td>
+                      <td className="py-3 px-4 capitalize">{m.status}</td>
+                    </tr>
+                  ))}
+                {(allMarketers ?? []).length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-muted-foreground">
+                      No partners yet.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>
