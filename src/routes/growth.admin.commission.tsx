@@ -91,17 +91,17 @@ function CommissionConfigPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className="relative flex items-center justify-center">
         <p className="text-muted-foreground">Loading…</p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="relative">
       <div className="mx-auto max-w-2xl px-6 py-12">
         <div className="flex items-center justify-between">
-          <h1 className="text-3xl font-bold">Commission configuration</h1>
+          <h1 className="font-display text-3xl font-bold">Commission configuration</h1>
           <Button variant="outline" onClick={() => navigate({ to: "/growth/admin" })}>
             Back to admin
           </Button>

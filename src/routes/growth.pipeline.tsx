@@ -184,18 +184,18 @@ function GrowthPipeline() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className="relative flex items-center justify-center">
         <p className="text-muted-foreground">Loading…</p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="relative">
       <div className="mx-auto max-w-6xl px-6 py-12">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold">School pipeline</h1>
+            <h1 className="font-display text-3xl font-bold">School pipeline</h1>
             <p className="mt-2 text-muted-foreground">
               Track schools you're acquiring through the 11-stage pipeline.
             </p>
@@ -206,8 +206,8 @@ function GrowthPipeline() {
         </div>
 
         {/* Create lead form */}
-        <div className="mt-8 rounded-xl border bg-card p-6">
-          <h2 className="text-xl font-bold">Add a school lead</h2>
+        <div className="mt-8 glass rounded-3xl p-6">
+          <h2 className="font-display text-xl font-bold">Add a school lead</h2>
           <form className="mt-4 grid gap-4 sm:grid-cols-2" onSubmit={handleCreate}>
             <div className="sm:col-span-2">
               <Label htmlFor="schoolName">School name</Label>
@@ -282,7 +282,7 @@ function GrowthPipeline() {
             <p className="text-muted-foreground">No school leads yet.</p>
           )}
           {(acquisitions ?? []).map((a) => (
-            <div key={a.id} className="rounded-xl border bg-card p-4">
+            <div key={a.id} className="glass rounded-3xl p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="font-semibold">{a.school_name}</p>

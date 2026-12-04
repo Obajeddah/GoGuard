@@ -46,9 +46,9 @@ function GrowthWallet() {
   }, [session, navigate]);
   // placeholder for useEffect import
   return (
-    <div className="min-h-screen bg-background">
+    <div className="relative">
       <div className="mx-auto max-w-5xl px-6 py-12">
-        <h1 className="text-3xl font-bold">Wallet</h1>
+        <h1 className="font-display text-3xl font-bold">Wallet</h1>
         <p className="mt-2 text-muted-foreground">Your credit/debit transaction history.</p>
         <div className="mt-6 overflow-x-auto rounded-xl border">
           <table className="w-full text-sm">

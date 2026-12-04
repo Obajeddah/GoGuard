@@ -42,6 +42,7 @@ import { Route as AuthenticatedTeamRouteImport } from './routes/_authenticated/t
 import { Route as AdminCommissionRouteImport } from './routes/admin.commission'
 import { Route as AdminPayoutsRouteImport } from './routes/admin.payouts'
 import { Route as BusTokenRouteImport } from './routes/bus.$token'
+import { Route as GrowthIndexRouteImport } from './routes/growth.index'
 import { Route as GrowthAdminRouteImport } from './routes/growth.admin'
 import { Route as GrowthCommissionsRouteImport } from './routes/growth.commissions'
 import { Route as GrowthDashboardRouteImport } from './routes/growth.dashboard'
@@ -244,6 +245,11 @@ const BusTokenRoute = BusTokenRouteImport.update({
   id: '/bus/$token',
   path: '/bus/$token',
   getParentRoute: () => rootRouteImport,
+} as any)
+const GrowthIndexRoute = GrowthIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => GrowthRoute,
 } as any)
 const GrowthAdminRoute = GrowthAdminRouteImport.update({
   id: '/admin',
@@ -479,6 +485,7 @@ export interface FileRoutesByFullPath {
   '/pass/$hash': typeof PassHashRoute
   '/pickup-selfie/$passId': typeof PickupSelfiePassIdRoute
   '/register/$token': typeof RegisterTokenRoute
+  '/growth/': typeof GrowthIndexRoute
   '/api/cron/instant-emails': typeof ApiCronInstantEmailsRoute
   '/api/cron/send-emails': typeof ApiCronSendEmailsRoute
   '/api/intelligence/stream': typeof ApiIntelligenceStreamRoute
@@ -503,7 +510,6 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminRouteWithChildren
   '/auth': typeof AuthRoute
   '/compare-plans': typeof ComparePlansRoute
-  '/growth': typeof GrowthRouteWithChildren
   '/how-it-works': typeof HowItWorksRoute
   '/login': typeof LoginRoute
   '/our-team': typeof OurTeamRoute
@@ -549,6 +555,7 @@ export interface FileRoutesByTo {
   '/pass/$hash': typeof PassHashRoute
   '/pickup-selfie/$passId': typeof PickupSelfiePassIdRoute
   '/register/$token': typeof RegisterTokenRoute
+  '/growth': typeof GrowthIndexRoute
   '/api/cron/instant-emails': typeof ApiCronInstantEmailsRoute
   '/api/cron/send-emails': typeof ApiCronSendEmailsRoute
   '/api/intelligence/stream': typeof ApiIntelligenceStreamRoute
@@ -621,6 +628,7 @@ export interface FileRoutesById {
   '/pass/$hash': typeof PassHashRoute
   '/pickup-selfie/$passId': typeof PickupSelfiePassIdRoute
   '/register/$token': typeof RegisterTokenRoute
+  '/growth/': typeof GrowthIndexRoute
   '/api/cron/instant-emails': typeof ApiCronInstantEmailsRoute
   '/api/cron/send-emails': typeof ApiCronSendEmailsRoute
   '/api/intelligence/stream': typeof ApiIntelligenceStreamRoute
@@ -693,6 +701,7 @@ export interface FileRouteTypes {
     | '/pass/$hash'
     | '/pickup-selfie/$passId'
     | '/register/$token'
+    | '/growth/'
     | '/api/cron/instant-emails'
     | '/api/cron/send-emails'
     | '/api/intelligence/stream'
@@ -717,7 +726,6 @@ export interface FileRouteTypes {
     | '/admin'
     | '/auth'
     | '/compare-plans'
-    | '/growth'
     | '/how-it-works'
     | '/login'
     | '/our-team'
@@ -763,6 +771,7 @@ export interface FileRouteTypes {
     | '/pass/$hash'
     | '/pickup-selfie/$passId'
     | '/register/$token'
+    | '/growth'
     | '/api/cron/instant-emails'
     | '/api/cron/send-emails'
     | '/api/intelligence/stream'
@@ -834,6 +843,7 @@ export interface FileRouteTypes {
     | '/pass/$hash'
     | '/pickup-selfie/$passId'
     | '/register/$token'
+    | '/growth/'
     | '/api/cron/instant-emails'
     | '/api/cron/send-emails'
     | '/api/intelligence/stream'
@@ -1119,6 +1129,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/bus/$token'
       preLoaderRoute: typeof BusTokenRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/growth/': {
+      id: '/growth/'
+      path: '/'
+      fullPath: '/growth/'
+      preLoaderRoute: typeof GrowthIndexRouteImport
+      parentRoute: typeof GrowthRoute
     }
     '/growth/admin': {
       id: '/growth/admin'
@@ -1466,6 +1483,7 @@ interface GrowthRouteChildren {
   GrowthRewardsRoute: typeof GrowthRewardsRoute
   GrowthTasksRoute: typeof GrowthTasksRoute
   GrowthWalletRoute: typeof GrowthWalletRoute
+  GrowthIndexRoute: typeof GrowthIndexRoute
 }
 
 const GrowthRouteChildren: GrowthRouteChildren = {
@@ -1480,6 +1498,7 @@ const GrowthRouteChildren: GrowthRouteChildren = {
   GrowthRewardsRoute: GrowthRewardsRoute,
   GrowthTasksRoute: GrowthTasksRoute,
   GrowthWalletRoute: GrowthWalletRoute,
+  GrowthIndexRoute: GrowthIndexRoute,
 }
 
 const GrowthRouteWithChildren =

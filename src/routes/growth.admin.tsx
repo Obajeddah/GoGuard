@@ -14,11 +14,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 
-// Untyped client for marketer_profiles (not in generated types).
-function marketerDb() {
-  return (supabase as any);
-}
-
 export const Route = createFileRoute("/growth/admin")({
   head: () =>
     pageSeo({
@@ -111,16 +106,16 @@ function GrowthAdmin() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className="relative flex items-center justify-center">
         <p className="text-muted-foreground">Loading…</p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="relative">
       <div className="mx-auto max-w-6xl px-6 py-12">
-        <h1 className="text-3xl font-bold">Manage Growth Partners</h1>
+        <h1 className="font-display text-3xl font-bold">Manage Growth Partners</h1>
         <p className="mt-2 text-muted-foreground">
           Review and approve marketer registrations.
         </p>
@@ -263,7 +258,7 @@ function GrowthAdmin() {
 
         {/* Leaderboard */}
         <div className="mt-10">
-          <h2 className="text-2xl font-bold">Leaderboard</h2>
+          <h2 className="font-display text-2xl font-bold">Leaderboard</h2>
           <p className="mt-1 text-sm text-muted-foreground">Top partners by schools acquired.</p>
           <div className="mt-4 h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">

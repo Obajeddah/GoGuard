@@ -141,11 +141,11 @@ function AdminTerritories() {
   }, [session, territories, acquisitions]);
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="relative">
       <div className="mx-auto max-w-7xl px-6 py-12">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold">Territories</h1>
+            <h1 className="font-display text-3xl font-bold">Territories</h1>
             <p className="mt-2 text-muted-foreground">
               Map of seeded territories (blue) and school acquisition pins (red).
             </p>
@@ -161,7 +161,7 @@ function AdminTerritories() {
 
         <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {(territories ?? []).map((t) => (
-            <div key={t.id} className="rounded-xl border bg-card p-4">
+            <div key={t.id} className="glass rounded-3xl p-4">
               <p className="font-semibold">{t.name}</p>
               <p className="text-sm text-muted-foreground">
                 {t.lga}, {t.state}

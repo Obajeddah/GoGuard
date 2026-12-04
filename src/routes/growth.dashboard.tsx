@@ -12,6 +12,9 @@ import {
   getMarketerSchools,
   requestPayout,
   listMyPayouts,
+  listMySchoolAcquisitions,
+  listMyCommissions,
+  listMarketerLeaderboard,
 } from "@/lib/marketer.functions";
 import { pageSeo } from "@/lib/seo";
 import { Button } from "@/components/ui/button";
@@ -87,6 +90,42 @@ function GrowthDashboard() {
     enabled: !!session && !!profile,
   });
 
+  const { data: acquisitions } = useQuery({
+    queryKey: ["my-acquisitions"],
+    queryFn: async () => {
+      try {
+        return await listMySchoolAcquisitions();
+      } catch {
+        return [];
+      }
+    },
+    enabled: !!session && !!profile,
+  });
+
+  const { data: commissions } = useQuery({
+    queryKey: ["my-commissions"],
+    queryFn: async () => {
+      try {
+        return await listMyCommissions();
+      } catch {
+        return [];
+      }
+    },
+    enabled: !!session && !!profile,
+  });
+
+  const { data: leaderboard } = useQuery({
+    queryKey: ["marketer-leaderboard"],
+    queryFn: async () => {
+      try {
+        return await listMarketerLeaderboard();
+      } catch {
+        return [];
+      }
+    },
+    enabled: !!session && !!profile,
+  });
+
   const { data: payouts, isLoading: payoutsLoading } = useQuery({
     queryKey: ["marketer-payouts"],
     queryFn: async () => {
@@ -133,7 +172,7 @@ function GrowthDashboard() {
 
   if (sessionLoading || profileLoading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className="relative flex items-center justify-center">
         <p className="text-muted-foreground">Loading…</p>
       </div>
     );
@@ -148,11 +187,11 @@ function GrowthDashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="relative">
       <div className="mx-auto max-w-6xl px-6 py-12">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold">Partner dashboard</h1>
+            <h1 className="font-display text-3xl font-bold">Partner dashboard</h1>
             <p className="mt-2 text-muted-foreground">
               Welcome to your Growth Partner dashboard.
             </p>
@@ -193,37 +232,37 @@ function GrowthDashboard() {
 
         {/* Stats cards */}
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border bg-card p-6">
+          <div className="glass rounded-3xl p-6">
             <p className="text-sm text-muted-foreground">Marketer ID</p>
             <p className="mt-1 text-2xl font-bold">
               {(profile as { marketer_id?: string })?.marketer_id ?? "—"}
             </p>
           </div>
-          <div className="rounded-xl border bg-card p-6">
+          <div className="glass rounded-3xl p-6">
             <p className="text-sm text-muted-foreground">Status</p>
             <p className="mt-1 text-2xl font-bold capitalize">
               {(profile as { status?: string })?.status ?? "Pending"}
             </p>
           </div>
-          <div className="rounded-xl border bg-card p-6">
+          <div className="glass rounded-3xl p-6">
             <p className="text-sm text-muted-foreground">Schools acquired</p>
             <p className="mt-1 text-2xl font-bold">
               {referralInfo?.schoolsAcquired ?? 0}
             </p>
           </div>
-          <div className="rounded-xl border bg-card p-6">
+          <div className="glass rounded-3xl p-6">
             <p className="text-sm text-muted-foreground">Pending commission</p>
             <p className="mt-1 text-2xl font-bold">
               ₦{(referralInfo?.pendingCommissionNaira ?? 0).toLocaleString("en-NG")}
             </p>
           </div>
-          <div className="rounded-xl border bg-card p-6">
+          <div className="glass rounded-3xl p-6">
             <p className="text-sm text-muted-foreground">Total paid</p>
             <p className="mt-1 text-2xl font-bold">
               ₦{((profile as { total_paid_naira?: number })?.total_paid_naira ?? 0).toLocaleString("en-NG")}
             </p>
           </div>
-          <div className="rounded-xl border bg-card p-6">
+          <div className="glass rounded-3xl p-6">
             <p className="text-sm text-muted-foreground">Performance tier</p>
             <p className="mt-1 text-2xl font-bold capitalize">
               {(profile as { performance_tier?: string })?.performance_tier ?? "standard"}
@@ -243,8 +282,8 @@ function GrowthDashboard() {
 
         {/* Referral section */}
         {referralInfo && (
-          <div className="mt-8 rounded-xl border bg-card p-6">
-            <h2 className="text-xl font-bold">Your referral link & QR code</h2>
+          <div className="mt-8 glass rounded-3xl p-6">
+            <h2 className="font-display text-xl font-bold">Your referral link & QR code</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               Share this link or QR code with schools. When they register using it, they'll be
               attributed to you and you'll earn commission.
@@ -291,8 +330,8 @@ function GrowthDashboard() {
 
         {/* Schools acquired list */}
         {schools && schools.length > 0 && (
-          <div className="mt-8 rounded-xl border bg-card p-6">
-            <h2 className="text-xl font-bold">Schools acquired</h2>
+          <div className="mt-8 glass rounded-3xl p-6">
+            <h2 className="font-display text-xl font-bold">Schools acquired</h2>
             <div className="mt-4 overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -322,9 +361,117 @@ function GrowthDashboard() {
           <div className="mt-8 text-center text-muted-foreground">Loading schools…</div>
         )}
 
+        {/* School acquisitions (pipeline) */}
+        {acquisitions && acquisitions.length > 0 && (
+          <div className="mt-8 glass rounded-3xl p-6">
+            <h2 className="font-display text-xl font-bold">School acquisition pipeline</h2>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b text-left text-muted-foreground">
+                    <th className="py-2 pr-4 font-medium">School</th>
+                    <th className="py-2 pr-4 font-medium">Stage</th>
+                    <th className="py-2 pr-4 font-medium">Status</th>
+                    <th className="py-2 pr-4 font-medium">Territory</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {acquisitions.slice(0, 8).map((a: any) => (
+                    <tr key={a.id} className="border-b last:border-0">
+                      <td className="py-2 pr-4 font-medium">{a.school_name}</td>
+                      <td className="py-2 pr-4 capitalize">{String(a.pipeline_stage).replace(/_/g, " ")}</td>
+                      <td className="py-2 pr-4 capitalize">{a.status}</td>
+                      <td className="py-2 pr-4 text-muted-foreground">{a.territory_name ?? "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="mt-3">
+              <a href="/growth/pipeline" className="text-sm text-primary underline">View full pipeline →</a>
+            </div>
+          </div>
+        )}
+
+        {/* Commissions summary */}
+        {commissions && commissions.length > 0 && (
+          <div className="mt-8 glass rounded-3xl p-6">
+            <h2 className="font-display text-xl font-bold">Recent commissions</h2>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b text-left text-muted-foreground">
+                    <th className="py-2 pr-4 font-medium">Type</th>
+                    <th className="py-2 pr-4 font-medium">Amount</th>
+                    <th className="py-2 pr-4 font-medium">Status</th>
+                    <th className="py-2 pr-4 font-medium">Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {commissions.slice(0, 5).map((c: any) => (
+                    <tr key={c.id} className="border-b last:border-0">
+                      <td className="py-2 pr-4 capitalize">{String(c.commission_type).replace(/_/g, " ")}</td>
+                      <td className="py-2 pr-4 font-medium">₦{Number(c.amount_naira).toLocaleString()}</td>
+                      <td className="py-2 pr-4 capitalize">{c.status}</td>
+                      <td className="py-2 pr-4 text-muted-foreground">{new Date(c.created_at).toLocaleDateString("en-NG")}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="mt-3">
+              <a href="/growth/commissions" className="text-sm text-primary underline">View all commissions →</a>
+            </div>
+          </div>
+        )}
+
+        {/* Leaderboard */}
+        {leaderboard && leaderboard.length > 0 && (
+          <div className="mt-8 glass rounded-3xl p-6">
+            <h2 className="font-display text-xl font-bold">Top partners (leaderboard)</h2>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b text-left text-muted-foreground">
+                    <th className="py-2 pr-4 font-medium">Rank</th>
+                    <th className="py-2 pr-4 font-medium">Partner</th>
+                    <th className="py-2 pr-4 font-medium">Marketer ID</th>
+                    <th className="py-2 pr-4 font-medium">Schools</th>
+                    <th className="py-2 pr-4 font-medium">Tier</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {leaderboard.map((m: any) => (
+                    <tr key={m.marketer_id} className="border-b last:border-0">
+                      <td className="py-2 pr-4 font-medium">{m.rank}</td>
+                      <td className="py-2 pr-4">{m.full_name}</td>
+                      <td className="py-2 pr-4 font-mono text-xs">{m.marketer_id}</td>
+                      <td className="py-2 pr-4">{m.schools_acquired}</td>
+                      <td className="py-2 pr-4 capitalize">{m.performance_tier}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* Quick links */}
+        <div className="mt-8 glass rounded-3xl p-6">
+          <h2 className="font-display text-xl font-bold">Quick links</h2>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <a href="/growth/pipeline" className="text-sm text-primary underline">Pipeline →</a>
+            <a href="/growth/commissions" className="text-sm text-primary underline">Commissions →</a>
+            <a href="/growth/tasks" className="text-sm text-primary underline">Tasks →</a>
+            <a href="/growth/notifications" className="text-sm text-primary underline">Notifications →</a>
+            <a href="/growth/rewards" className="text-sm text-primary underline">School rewards →</a>
+            <a href="/growth/wallet" className="text-sm text-primary underline">Wallet →</a>
+          </div>
+        </div>
+
         {/* Payout section */}
-        <div className="mt-8 rounded-xl border bg-card p-6">
-          <h2 className="text-xl font-bold">Request payout</h2>
+        <div className="mt-8 glass rounded-3xl p-6">
+          <h2 className="font-display text-xl font-bold">Request payout</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Withdraw your pending commission. Minimum payout: ₦5,000.
           </p>

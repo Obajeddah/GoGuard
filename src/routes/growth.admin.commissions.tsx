@@ -155,7 +155,7 @@ function AdminCommissions() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className="relative flex items-center justify-center">
         <p className="text-muted-foreground">Loading…</p>
       </div>
     );
@@ -164,11 +164,11 @@ function AdminCommissions() {
   const list = rows ?? [];
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="relative">
       <div className="mx-auto max-w-7xl px-6 py-12">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold">Commission ledger</h1>
+            <h1 className="font-display text-3xl font-bold">Commission ledger</h1>
             <p className="mt-2 text-muted-foreground">
               Review and settle Growth Partner commissions.
             </p>

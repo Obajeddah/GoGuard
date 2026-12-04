@@ -5,11 +5,12 @@ import { createHash } from "node:crypto";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { encryptText, decryptText } from "@/lib/crypto.server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 /** Untyped client for the newer marketer tables, which are not in the generated Supabase types yet. */
 export type MarketerDb = typeof supabaseAdmin;
 export function marketerDb() {
-  return supabaseAdmin as unknown as any;
+  return supabaseAdmin as unknown as SupabaseClient;
 }
 
 const MARKETER_SIGNUP_SCHEMA = z.object({
@@ -2533,4 +2534,29 @@ export const recomputePerformanceTier = createServerFn({ method: "POST" })
       .eq("id", data.marketerId);
     if (error) throw new Error("Failed to update performance tier.");
     return { ok: true, tier };
+  });
+
+export const listMarketerLeaderboard = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async () => {
+    const db = marketerDb();
+    const { data, error } = await db
+      .from("marketer_profiles")
+      .select("full_name, marketer_id, schools_acquired, performance_tier")
+      .eq("status", "approved")
+      .order("schools_acquired", { ascending: false })
+      .limit(10);
+    if (error) throw new Error("Failed to load leaderboard.");
+    return ((data ?? []) as Array<{
+      full_name: string;
+      marketer_id: string;
+      schools_acquired: number;
+      performance_tier: string;
+    }>).map((m, i) => ({
+      rank: i + 1,
+      full_name: m.full_name,
+      marketer_id: m.marketer_id,
+      schools_acquired: m.schools_acquired ?? 0,
+      performance_tier: m.performance_tier ?? "standard",
+    }));
   });

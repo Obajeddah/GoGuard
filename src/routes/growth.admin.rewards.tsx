@@ -129,18 +129,18 @@ function AdminRewards() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className="relative flex items-center justify-center">
         <p className="text-muted-foreground">Loading…</p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="relative">
       <div className="mx-auto max-w-7xl px-6 py-12">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold">School size rewards</h1>
+            <h1 className="font-display text-3xl font-bold">School size rewards</h1>
             <p className="mt-2 text-muted-foreground">Manage pupil-count bonus rewards.</p>
           </div>
           <Button variant="outline" onClick={() => navigate({ to: "/growth/admin" })}>
@@ -148,7 +148,7 @@ function AdminRewards() {
           </Button>
         </div>
 
-        <form className="mt-8 rounded-xl border bg-card p-6 grid gap-4 sm:grid-cols-2" onSubmit={handleCreate}>
+        <form className="mt-8 glass rounded-3xl p-6 grid gap-4 sm:grid-cols-2" onSubmit={handleCreate}>
           <div>
             <Label>Marketer</Label>
             <select

@@ -112,7 +112,7 @@ function GrowthTasks() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className="relative flex items-center justify-center">
         <p className="text-muted-foreground">Loading…</p>
       </div>
     );
@@ -121,11 +121,11 @@ function GrowthTasks() {
   const list = tasks ?? [];
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="relative">
       <div className="mx-auto max-w-6xl px-6 py-12">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold">Tasks</h1>
+            <h1 className="font-display text-3xl font-bold">Tasks</h1>
             <p className="mt-2 text-muted-foreground">Tasks assigned to you by the GoGuard team.</p>
           </div>
           <Button variant="outline" onClick={() => navigate({ to: "/growth/dashboard" })}>
@@ -135,7 +135,7 @@ function GrowthTasks() {
 
         <div className="mt-8 space-y-4">
           {list.map((t) => (
-            <div key={t.id} className="rounded-xl border bg-card p-6">
+            <div key={t.id} className="glass rounded-3xl p-6">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="font-semibold">{t.title}</p>
@@ -184,8 +184,8 @@ function GrowthTasks() {
         </div>
 
         {(submissions ?? []).length > 0 && (
-          <div className="mt-8 rounded-xl border bg-card p-6">
-            <h2 className="text-xl font-bold">Your submissions</h2>
+          <div className="mt-8 glass rounded-3xl p-6">
+            <h2 className="font-display text-xl font-bold">Your submissions</h2>
             <div className="mt-4 overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-muted/50">

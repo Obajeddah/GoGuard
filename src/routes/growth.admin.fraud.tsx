@@ -83,7 +83,7 @@ function AdminFraud() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className="relative flex items-center justify-center">
         <p className="text-muted-foreground">Loading…</p>
       </div>
     );
@@ -92,11 +92,11 @@ function AdminFraud() {
   const list = flagged ?? [];
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="relative">
       <div className="mx-auto max-w-7xl px-6 py-12">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold">Fraud review</h1>
+            <h1 className="font-display text-3xl font-bold">Fraud review</h1>
             <p className="mt-2 text-muted-foreground">
               Acquisitions flagged by automated safeguards.
             </p>
@@ -108,7 +108,7 @@ function AdminFraud() {
 
         <div className="mt-8 space-y-4">
           {list.map((f) => (
-            <div key={f.id} className="rounded-xl border bg-card p-6">
+            <div key={f.id} className="glass rounded-3xl p-6">
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="font-semibold">{f.school_name}</p>

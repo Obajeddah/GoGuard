@@ -83,11 +83,11 @@ function AdminNotifications() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="relative">
       <div className="mx-auto max-w-3xl px-6 py-12">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold">Send notification</h1>
+            <h1 className="font-display text-3xl font-bold">Send notification</h1>
             <p className="mt-2 text-muted-foreground">Notify a partner or broadcast to all.</p>
           </div>
           <Button variant="outline" onClick={() => navigate({ to: "/growth/admin" })}>
@@ -95,7 +95,7 @@ function AdminNotifications() {
           </Button>
         </div>
 
-        <form className="mt-8 rounded-xl border bg-card p-6 space-y-4" onSubmit={handleSend}>
+        <form className="mt-8 glass rounded-3xl p-6 space-y-4" onSubmit={handleSend}>
           <div>
             <Label>Recipient</Label>
             <select

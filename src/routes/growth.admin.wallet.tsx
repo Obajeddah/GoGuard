@@ -92,9 +92,9 @@ function GrowthAdminWallet() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="relative">
       <div className="mx-auto max-w-6xl px-6 py-12">
-        <h1 className="text-3xl font-bold">Wallet transactions</h1>
+        <h1 className="font-display text-3xl font-bold">Wallet transactions</h1>
         <p className="mt-2 text-muted-foreground">Credit/debit ledger across all partners.</p>
 
         <div className="mt-6 rounded-xl border p-4">

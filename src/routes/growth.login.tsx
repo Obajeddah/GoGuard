@@ -76,9 +76,9 @@ function GrowthLogin() {
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="relative">
       <div className="mx-auto max-w-md px-6 py-12">
-        <h1 className="text-3xl font-bold">Partner sign in</h1>
+        <h1 className="font-display text-3xl font-bold">Partner sign in</h1>
         <p className="mt-2 text-muted-foreground">Sign in to your Growth Partner account.</p>
         <form className="mt-8 space-y-4" onSubmit={onSubmit}>
           <div>

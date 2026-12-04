@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 
 import { Brand } from "@/components/brand";
-import { GrowthLanding } from "./growth";
+import { GrowthLanding } from "@/components/growth-landing";
 import { BookDemoDialog } from "@/components/book-demo-dialog";
 import { SiteFooter } from "@/components/site-footer";
 import { Testimonials } from "@/components/testimonials";

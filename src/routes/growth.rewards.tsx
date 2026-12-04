@@ -59,7 +59,7 @@ function GrowthRewards() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className="relative flex items-center justify-center">
         <p className="text-muted-foreground">Loading…</p>
       </div>
     );
@@ -69,11 +69,11 @@ function GrowthRewards() {
   const total = list.reduce((s, r) => s + (r.reward_amount_naira ?? 0), 0);
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="relative">
       <div className="mx-auto max-w-6xl px-6 py-12">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold">School size rewards</h1>
+            <h1 className="font-display text-3xl font-bold">School size rewards</h1>
             <p className="mt-2 text-muted-foreground">Pupil-count bonus rewards earned.</p>
           </div>
           <Button variant="outline" onClick={() => navigate({ to: "/growth/dashboard" })}>
@@ -81,7 +81,7 @@ function GrowthRewards() {
           </Button>
         </div>
 
-        <div className="mt-6 rounded-xl border bg-card p-6">
+        <div className="mt-6 glass rounded-3xl p-6">
           <p className="text-sm text-muted-foreground">Total reward value</p>
           <p className="mt-1 text-2xl font-bold">₦{total.toLocaleString("en-NG")}</p>
         </div>

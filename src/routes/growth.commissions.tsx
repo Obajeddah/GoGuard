@@ -58,7 +58,7 @@ function GrowthCommissions() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className="relative flex items-center justify-center">
         <p className="text-muted-foreground">Loading…</p>
       </div>
     );
@@ -70,11 +70,11 @@ function GrowthCommissions() {
   const paid = rows.filter((c) => c.status === "paid").reduce((s, c) => s + c.amount_naira, 0);
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="relative">
       <div className="mx-auto max-w-6xl px-6 py-12">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold">Commission ledger</h1>
+            <h1 className="font-display text-3xl font-bold">Commission ledger</h1>
             <p className="mt-2 text-muted-foreground">
               Track your earned commissions across schools.
             </p>
@@ -85,15 +85,15 @@ function GrowthCommissions() {
         </div>
 
         <div className="mt-8 grid gap-4 sm:grid-cols-3">
-          <div className="rounded-xl border bg-card p-6">
+          <div className="glass rounded-3xl p-6">
             <p className="text-sm text-muted-foreground">Total earned</p>
             <p className="mt-1 text-2xl font-bold">₦{total.toLocaleString("en-NG")}</p>
           </div>
-          <div className="rounded-xl border bg-card p-6">
+          <div className="glass rounded-3xl p-6">
             <p className="text-sm text-muted-foreground">Pending</p>
             <p className="mt-1 text-2xl font-bold">₦{pending.toLocaleString("en-NG")}</p>
           </div>
-          <div className="rounded-xl border bg-card p-6">
+          <div className="glass rounded-3xl p-6">
             <p className="text-sm text-muted-foreground">Paid</p>
             <p className="mt-1 text-2xl font-bold">₦{paid.toLocaleString("en-NG")}</p>
           </div>

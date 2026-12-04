@@ -106,9 +106,9 @@ function GrowthRegister() {
 
   if (sentTo) {
     return (
-      <div className="min-h-screen bg-background">
+      <div className="relative">
         <div className="mx-auto max-w-md px-6 py-12 text-center">
-          <h1 className="text-2xl font-bold">Check your inbox</h1>
+          <h1 className="font-display text-2xl font-bold">Check your inbox</h1>
           <p className="mt-2 text-muted-foreground">
             We've sent a verification link to{" "}
             <span className="font-medium text-foreground">{sentTo}</span>. Open it to activate your
@@ -123,9 +123,9 @@ function GrowthRegister() {
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="relative">
       <div className="mx-auto max-w-2xl px-6 py-12">
-        <h1 className="text-3xl font-bold">Register as a Growth Partner</h1>
+        <h1 className="font-display text-3xl font-bold">Register as a Growth Partner</h1>
         <p className="mt-2 text-muted-foreground">
           Fill in your details. Your account will be reviewed and approved by an admin before
           activation.
