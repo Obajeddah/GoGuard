@@ -10,7 +10,8 @@ export type AppPage =
   | "/attendance"
   | "/fleet"
   | "/team"
-  | "/settings";
+  | "/settings"
+  | "/inbox";
 
 /** Pages in the Growth Partner portal (marketer-facing). */
 export type GrowthPage =
@@ -47,7 +48,7 @@ export interface AccessInput {
 
 const GATE_PAGES: AppPage[] = ["/dashboard", "/members", "/scanner", "/reports", "/attendance"];
 /** The scanner belongs to the guard phone, so it is never offered on an admin dashboard. */
-const ADMIN_PAGES: AppPage[] = ["/dashboard", "/members", "/reports", "/attendance"];
+const ADMIN_PAGES: AppPage[] = ["/dashboard", "/members", "/reports", "/attendance", "/inbox"];
 
 /** Pages in the main app a signed-in user can open. */
 export function pagesFor(a: AccessInput): AppPage[] {

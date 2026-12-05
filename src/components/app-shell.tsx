@@ -8,6 +8,7 @@ import {
   Bus,
   CalendarCheck,
   Clock,
+  Inbox,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -120,6 +121,7 @@ export function AppShell({
     { to: "/reports", label: "Reports", icon: BarChart3 },
     { to: "/attendance", label: "Attendance", icon: CalendarCheck },
     { to: "/fleet", label: "Fleet", icon: Bus },
+    { to: "/inbox", label: "Inbox", icon: Inbox },
     { to: "/settings", label: "Settings", icon: Settings },
   ];
   const access = accessOf(me);

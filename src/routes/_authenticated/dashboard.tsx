@@ -18,7 +18,6 @@ import { can } from "@/lib/access";
 import { ARRIVING_KIND, PASS_CARD_KIND } from "@/lib/pickup-pass";
 import { cn } from "@/lib/utils";
 import { AppShell } from "@/components/app-shell";
-import { FamilyInbox } from "@/components/family-inbox";
 import { PassCardRequests } from "@/components/pass-card-requests";
 import { LogRow, type GateLogRow } from "@/components/log-row";
 import { Button } from "@/components/ui/button";
@@ -246,7 +245,6 @@ function Dashboard() {
         <Stat label="On the way" value={arrivingQuery.data ?? 0} tone="way" />
       </div>
 
-      {isAdmin && <FamilyInbox />}
       {isAdmin && <PassCardRequests />}
 
       <div className="grid gap-6 sm:grid-cols-2">
