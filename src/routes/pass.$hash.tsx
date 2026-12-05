@@ -2,6 +2,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 
 import { getPass } from "@/lib/registration.functions";
 import { isRateLimitResponse } from "@/lib/rate-limit";
+import { isMissingBackendError } from "@/lib/backend-config";
 import { termsFor } from "@/lib/org-terms";
 import { PassCard } from "@/components/pass-card";
 import { EmergencyLine } from "@/components/emergency-line";
@@ -11,6 +12,8 @@ export const Route = createFileRoute("/pass/$hash")({
     const pass = await getPass({ data: { hash: params.hash } }).catch((error) => {
       // A 429 must reach the browser as 429, not as a misleading "pass not found".
       if (isRateLimitResponse(error)) throw error;
+      // Likewise a build with no backend keys: say so instead of "not active".
+      if (isMissingBackendError(error)) throw error;
       return null;
     });
     if (!pass) throw notFound();

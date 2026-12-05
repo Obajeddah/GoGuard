@@ -5,6 +5,7 @@ import { Bus, CheckCircle2, Clock, MapPin, PhoneCall, UserRound } from "lucide-r
 
 import { getBusTracking } from "@/lib/bus-track.functions";
 import { isRateLimitResponse } from "@/lib/rate-limit";
+import { isMissingBackendError } from "@/lib/backend-config";
 import { DIRECTION_LABEL, lastSeenText } from "@/lib/bus";
 import { telHref } from "@/lib/ride-email";
 import { GateMark } from "@/components/brand";
@@ -24,6 +25,7 @@ export const Route = createFileRoute("/bus/$token")({
       .ensureQueryData(trackingQuery(params.token))
       .catch((error) => {
         if (isRateLimitResponse(error)) throw error;
+        if (isMissingBackendError(error)) throw error;
         return null;
       });
     if (!t) throw notFound();

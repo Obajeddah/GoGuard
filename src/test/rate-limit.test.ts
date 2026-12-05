@@ -157,3 +157,80 @@ describe("clientIpFromHeaders", () => {
     expect(clientIpFromHeaders(new Headers({ "x-forwarded-for": "  " }))).toBeNull();
   });
 });
+
+describe("bucketForRequest", () => {
+  const req = (url: string, init?: RequestInit) => new Request(url, init);
+
+  it("maps the anonymous page routes to their budgets", () => {
+    expect(bucketForRequest(req("https://goguard.app/pass/abc"))).toBe("pass-lookup");
+    expect(bucketForRequest(req("https://goguard.app/register/token123"))).toBe("register-read");
+    expect(bucketForRequest(req("https://goguard.app/bus/token123"))).toBe("bus-track");
+  });
+
+  it("leaves ordinary pages and static files alone", () => {
+    expect(bucketForRequest(req("https://goguard.app/"))).toBeNull();
+    expect(bucketForRequest(req("https://goguard.app/pricing"))).toBeNull();
+    expect(bucketForRequest(req("https://goguard.app/assets/hero.svg"))).toBeNull();
+  });
+
+  it("splits anonymous server functions by method", () => {
+    expect(bucketForRequest(req("https://goguard.app/_serverFn/abc", { method: "GET" }))).toBe(
+      "server-fn-read",
+    );
+    expect(bucketForRequest(req("https://goguard.app/_serverFn/abc", { method: "POST" }))).toBe(
+      "server-fn-write",
+    );
+  });
+
+  it("skips signed-in server functions, which RLS already bounds", () => {
+    const request = req("https://goguard.app/_serverFn/abc", {
+      method: "POST",
+      headers: { authorization: "Bearer session-token" },
+    });
+    expect(bucketForRequest(request)).toBeNull();
+  });
+});
+
+describe("guardRequest", () => {
+  const page = (ip: string) =>
+    new Request("https://goguard.app/pass/abc", { headers: { "x-forwarded-for": ip } });
+
+  it("fails open when the request carries no client address", () => {
+    expect(guardRequest(new Request("https://goguard.app/pass/abc"))).toBeNull();
+  });
+
+  it("returns a branded 429 page once the page budget is spent", () => {
+    const ip = "198.51.100.201";
+    for (let i = 0; i < 40; i++) expect(guardRequest(page(ip), "html")).toBeNull();
+
+    const blocked = guardRequest(page(ip), "html");
+    expect(blocked?.status).toBe(429);
+    expect(blocked?.headers.get("content-type")).toContain("text/html");
+    expect(Number(blocked?.headers.get("retry-after"))).toBeGreaterThan(0);
+  });
+
+  it("returns JSON for an exhausted RPC budget", async () => {
+    const ip = "198.51.100.202";
+    const rpc = () =>
+      new Request("https://goguard.app/_serverFn/abc", {
+        method: "POST",
+        headers: { "x-forwarded-for": ip },
+      });
+
+    for (let i = 0; i < 20; i++) expect(guardRequest(rpc(), "json")).toBeNull();
+
+    const blocked = guardRequest(rpc(), "json");
+    expect(blocked?.status).toBe(429);
+    expect(blocked?.headers.get("content-type")).toContain("application/json");
+    expect(await blocked?.json()).toEqual({ error: expect.stringContaining("Too many attempts") });
+  });
+
+  it("keeps budgets independent per address", () => {
+    const first = "203.0.113.31";
+    const second = "203.0.113.32";
+    for (let i = 0; i < 40; i++) guardRequest(page(first), "json");
+
+    expect(guardRequest(page(first), "json")?.status).toBe(429);
+    expect(guardRequest(page(second), "json")).toBeNull();
+  });
+});

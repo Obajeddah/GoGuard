@@ -16,6 +16,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Toaster } from "@/components/ui/sonner";
 import { CookieConsent } from "@/components/cookie-consent";
 import { clearRememberChoice, sessionShouldEnd } from "@/lib/remember-me";
+import { isBackendConfigured } from "@/lib/backend-config";
 import { OG_IMAGE, SITE_NAME, SITE_URL, structuredData } from "@/lib/seo";
 
 function NotFoundComponent() {
@@ -239,6 +240,9 @@ function RootComponent() {
           `/reset-password${window.location.search}${window.location.hash}`,
         );
     }
+    // A build without backend keys still renders the public pages; there is no
+    // session to watch, so skip the auth bootstrap instead of throwing.
+    if (!isBackendConfigured()) return;
     // End sign-ins that weren't kept (browser was closed) or are past 30 days.
     if (sessionShouldEnd()) {
       clearRememberChoice();
