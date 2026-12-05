@@ -201,6 +201,37 @@ async function buildChildStatus(
           }
         : null;
 
+      // How far along this ride is: dropped pupils over all pupils on the bus.
+      // Absent pupils are not part of the driver's task, so they do not count.
+      // The parent app draws this as a moving bus on a line, never as a number.
+      const { data: busMembers } = await supabaseAdmin
+        .from("members")
+        .select("id")
+        .eq("bus_id", member.bus_id);
+      const busMemberIds = (busMembers ?? []).map((m) => m.id);
+      const { data: absenceRows } = busMemberIds.length
+        ? await supabaseAdmin
+            .from("transport_notices")
+            .select("member_id")
+            .eq("kind", "absence_today")
+            .in("member_id", busMemberIds)
+            .gte("created_at", `${new Date().toISOString().slice(0, 10)}T00:00:00+01:00`)
+        : { data: [] };
+      const absentIds = new Set((absenceRows ?? []).map((r) => r.member_id));
+      const totalPupils = busMemberIds.filter((id) => !absentIds.has(id)).length;
+      const { data: droppedLogs } = await supabaseAdmin
+        .from("pupil_bus_logs")
+        .select("member_id")
+        .eq("trip_id", trip.id)
+        .eq("status", "dropped_off");
+      const droppedCount = new Set((droppedLogs ?? []).map((l) => l.member_id)).size;
+      const progressPercent = totalPupils ? Math.round((droppedCount / totalPupils) * 100) : 0;
+      const rideProgress = {
+        total: totalPupils ?? 0,
+        dropped: droppedCount,
+        percent: progressPercent,
+      };
+
       // Use the same logic as getBusTracking for the place name.
       if (trip.current_lat && trip.current_lng) {
         const latKey = Math.round(trip.current_lat * 10000);
@@ -237,7 +268,7 @@ async function buildChildStatus(
               attendantPhone: allowCallAttendant ? bus.attendant_phone : null,
             }
           : null,
-        ride: { direction: trip.direction, startedAt: trip.started_at },
+        ride: { direction: trip.direction, startedAt: trip.started_at, progress: rideProgress },
         journey: {
           direction: trip.direction,
           phase: trip.direction === "to_home" ? "dropping_off" : "picking_up",

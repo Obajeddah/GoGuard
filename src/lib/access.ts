@@ -15,8 +15,8 @@ export type AppPage =
 /** Pages in the Growth Partner portal (marketer-facing). */
 export type GrowthPage =
   | "/"
-  | "/register"
-  | "/login"
+  | "/growth/register"
+  | "/growth/login"
   | "/dashboard"
   | "/profile"
   | "/settings";
@@ -87,7 +87,7 @@ export function isMarketer(roles: string[]): boolean {
 
 /** Pages a marketer may open in the Growth portal. */
 export function growthPagesFor(isMarketer: boolean): GrowthPage[] {
-  if (!isMarketer) return ["/", "/register", "/login"];
+  if (!isMarketer) return ["/", "/growth/register", "/growth/login"];
   return ["/", "/dashboard", "/profile", "/settings"];
 }
 

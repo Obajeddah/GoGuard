@@ -115,7 +115,7 @@ function GrowthRegister() {
             Growth Partner account.
           </p>
           <Button asChild variant="outline" className="mt-6">
-            <Link to="/login">Go to sign in</Link>
+            <Link to="/growth/login">Go to sign in</Link>
           </Button>
         </div>
       </div>
@@ -222,7 +222,7 @@ function GrowthRegister() {
           </Button>
           <p className="text-center text-sm text-muted-foreground">
             Already registered?{" "}
-            <Link to="/login" className="font-medium text-primary underline-offset-4 hover:underline">
+            <Link to="/growth/login" className="font-medium text-primary underline-offset-4 hover:underline">
               Sign in
             </Link>
           </p>

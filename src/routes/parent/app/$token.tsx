@@ -370,6 +370,7 @@ function ParentChildStatus({
       ride: {
         direction: string;
         startedAt: string | null;
+        progress?: { total: number; dropped: number; percent: number } | null;
       } | null;
       lastSeen: {
         place: string;
@@ -1209,6 +1210,24 @@ function ParentChildStatus({
                         <div className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
                           <span className="font-semibold">Drop-off not recorded.</span> This is usually
                           a missed tap on the bus. The school can confirm.
+                        </div>
+                      )}
+                      {child.bus.ride && (
+                        <div className="relative mt-2 h-8" aria-hidden="true">
+                          <div className="absolute left-0 right-0 top-1/2 h-2 -translate-y-1/2 rounded-full bg-blue-200" />
+                          <div
+                            className="absolute left-0 top-1/2 h-2 -translate-y-1/2 rounded-full bg-blue-600 transition-all"
+                            style={{ width: `${child.bus.ride.progress?.percent ?? 0}%` }}
+                          />
+                          <div className="absolute left-0 top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-blue-600" />
+                          <div className="absolute right-0 top-1/2 size-2.5 translate-x-1/2 -translate-y-1/2 rounded-full bg-blue-600" />
+                          <Bus
+                            className="absolute top-1/2 size-5 -translate-y-1/2 text-blue-600 transition-all"
+                            style={{
+                              left: `${child.bus.ride.progress?.percent ?? 0}%`,
+                              transform: "translate(-50%, -50%)",
+                            }}
+                          />
                         </div>
                       )}
                       {child.bus.journey && (

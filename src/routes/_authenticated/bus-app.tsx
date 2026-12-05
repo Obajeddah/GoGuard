@@ -850,7 +850,7 @@ function BusConsole({
 
     void notifyArrival({ data: { tripId: trip.id, memberId: pupil.id } })
       .then((res) => {
-        if (res.sent > 0) toast.success(`${first}'s family knows the bus is here.`);
+        if (res.sent > 0) toast.success(`${first}'s family knows the bus is near.`);
         else if (res.reason === "recent") toast.message(`${first}'s family was told a moment ago.`);
         else if (res.reason === "error" || res.reason === "not_found" || res.reason === "no_ride")
           toast.error("That didn't reach the parent. Try again in a moment.");
@@ -1281,7 +1281,7 @@ function PupilRow({
               onClick={onAnnounce}
             >
               {told ? <Check className="!size-4 text-checkin" /> : <MapPin className="!size-4" />}
-              {told ? "Family told" : "Bus is here"}
+              {told ? "Family told" : "Bus is near"}
             </Button>
           )}
           {action && (

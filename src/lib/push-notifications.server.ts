@@ -339,9 +339,9 @@ export function eventPush(
     dropped_school: `${who} has been dropped off at school.`,
     dropped_home: `${who} has been dropped off at home.`,
     still_waiting: `${who} has not been picked up yet.`,
-    bus_coming: `The school bus is on its way. Get ${who} ready so the bus isn't kept waiting.`,
+    bus_coming: `Morning Pickup has started Onboarding.`,
     // Sent by the attendant from the bus, at the child's own stop.
-    bus_arriving: `The bus is here for ${who}. Please come to the door now.`,
+    bus_arriving: `Bus is Approching for ${who}.`,
   };
   return { title: orgName?.trim() || "School update", body: body[event] };
 }

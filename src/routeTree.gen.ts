@@ -60,6 +60,7 @@ import { Route as ParentTokenRouteImport } from './routes/parent/$token'
 import { Route as ParentAppRouteImport } from './routes/parent.app'
 import { Route as PassHashRouteImport } from './routes/pass.$hash'
 import { Route as PickupSelfiePassIdRouteImport } from './routes/pickup-selfie.$passId'
+import { Route as RegisterIndexRouteImport } from './routes/register.index'
 import { Route as RegisterTokenRouteImport } from './routes/register.$token'
 import { Route as ApiCronInstantEmailsRouteImport } from './routes/api/cron/instant-emails'
 import { Route as ApiCronSendEmailsRouteImport } from './routes/api/cron/send-emails'
@@ -336,6 +337,11 @@ const PickupSelfiePassIdRoute = PickupSelfiePassIdRouteImport.update({
   path: '/pickup-selfie/$passId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RegisterIndexRoute = RegisterIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => RegisterRoute,
+} as any)
 const RegisterTokenRoute = RegisterTokenRouteImport.update({
   id: '/$token',
   path: '/$token',
@@ -486,6 +492,7 @@ export interface FileRoutesByFullPath {
   '/pickup-selfie/$passId': typeof PickupSelfiePassIdRoute
   '/register/$token': typeof RegisterTokenRoute
   '/growth/': typeof GrowthIndexRoute
+  '/register/': typeof RegisterIndexRoute
   '/api/cron/instant-emails': typeof ApiCronInstantEmailsRoute
   '/api/cron/send-emails': typeof ApiCronSendEmailsRoute
   '/api/intelligence/stream': typeof ApiIntelligenceStreamRoute
@@ -517,7 +524,6 @@ export interface FileRoutesByTo {
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
-  '/register': typeof RegisterRouteWithChildren
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/terms': typeof TermsRoute
@@ -556,6 +562,7 @@ export interface FileRoutesByTo {
   '/pickup-selfie/$passId': typeof PickupSelfiePassIdRoute
   '/register/$token': typeof RegisterTokenRoute
   '/growth': typeof GrowthIndexRoute
+  '/register': typeof RegisterIndexRoute
   '/api/cron/instant-emails': typeof ApiCronInstantEmailsRoute
   '/api/cron/send-emails': typeof ApiCronSendEmailsRoute
   '/api/intelligence/stream': typeof ApiIntelligenceStreamRoute
@@ -629,6 +636,7 @@ export interface FileRoutesById {
   '/pickup-selfie/$passId': typeof PickupSelfiePassIdRoute
   '/register/$token': typeof RegisterTokenRoute
   '/growth/': typeof GrowthIndexRoute
+  '/register/': typeof RegisterIndexRoute
   '/api/cron/instant-emails': typeof ApiCronInstantEmailsRoute
   '/api/cron/send-emails': typeof ApiCronSendEmailsRoute
   '/api/intelligence/stream': typeof ApiIntelligenceStreamRoute
@@ -702,6 +710,7 @@ export interface FileRouteTypes {
     | '/pickup-selfie/$passId'
     | '/register/$token'
     | '/growth/'
+    | '/register/'
     | '/api/cron/instant-emails'
     | '/api/cron/send-emails'
     | '/api/intelligence/stream'
@@ -733,7 +742,6 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/privacy'
     | '/profile'
-    | '/register'
     | '/reset-password'
     | '/signup'
     | '/terms'
@@ -772,6 +780,7 @@ export interface FileRouteTypes {
     | '/pickup-selfie/$passId'
     | '/register/$token'
     | '/growth'
+    | '/register'
     | '/api/cron/instant-emails'
     | '/api/cron/send-emails'
     | '/api/intelligence/stream'
@@ -844,6 +853,7 @@ export interface FileRouteTypes {
     | '/pickup-selfie/$passId'
     | '/register/$token'
     | '/growth/'
+    | '/register/'
     | '/api/cron/instant-emails'
     | '/api/cron/send-emails'
     | '/api/intelligence/stream'
@@ -1256,6 +1266,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PickupSelfiePassIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/register/': {
+      id: '/register/'
+      path: '/'
+      fullPath: '/register/'
+      preLoaderRoute: typeof RegisterIndexRouteImport
+      parentRoute: typeof RegisterRoute
+    }
     '/register/$token': {
       id: '/register/$token'
       path: '/$token'
@@ -1506,10 +1523,12 @@ const GrowthRouteWithChildren =
 
 interface RegisterRouteChildren {
   RegisterTokenRoute: typeof RegisterTokenRoute
+  RegisterIndexRoute: typeof RegisterIndexRoute
 }
 
 const RegisterRouteChildren: RegisterRouteChildren = {
   RegisterTokenRoute: RegisterTokenRoute,
+  RegisterIndexRoute: RegisterIndexRoute,
 }
 
 const RegisterRouteWithChildren = RegisterRoute._addFileChildren(

@@ -103,7 +103,7 @@ function GrowthLogin() {
           </Button>
           <p className="text-center text-sm text-muted-foreground">
             Don't have an account?{" "}
-            <Link to="/register" className="font-medium text-primary underline-offset-4 hover:underline">
+            <Link to="/growth/register" className="font-medium text-primary underline-offset-4 hover:underline">
               Register
             </Link>
           </p>
