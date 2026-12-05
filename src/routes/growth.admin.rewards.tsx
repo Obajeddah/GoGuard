@@ -9,6 +9,7 @@ import {
   createSchoolSizeReward,
   updateSchoolSizeRewardStatus,
   listMarketers,
+  listMarketerSchools,
 } from "@/lib/marketer.functions";
 import { pageSeo } from "@/lib/seo";
 import { Button } from "@/components/ui/button";
@@ -47,11 +48,25 @@ function AdminRewards() {
   const statusFn = useServerFn(updateSchoolSizeRewardStatus);
 
   const [marketerId, setMarketerId] = useState("");
+  const [organizationId, setOrganizationId] = useState("");
   const [pupilCount, setPupilCount] = useState("");
   const [tier, setTier] = useState("");
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+
+  const schoolsQuery = useQuery({
+    queryKey: ["admin-reward-schools", marketerId],
+    queryFn: async () => {
+      if (!marketerId) return [];
+      try {
+        return await listMarketerSchools({ data: { marketerId } });
+      } catch {
+        return [];
+      }
+    },
+    enabled: !!marketerId,
+  });
   const [actionBusy, setActionBusy] = useState<string | null>(null);
 
   const { data: session } = useQuery({
@@ -98,6 +113,7 @@ function AdminRewards() {
       await createFn({
         data: {
           marketerId,
+          organizationId: organizationId || undefined,
           pupilCount: Number(pupilCount),
           rewardTier: tier.trim() || undefined,
           rewardAmountNaira: Number(amount),
@@ -107,6 +123,7 @@ function AdminRewards() {
       setPupilCount("");
       setTier("");
       setAmount("");
+      setOrganizationId("");
       queryClient.invalidateQueries({ queryKey: ["admin-rewards"] });
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Failed to create.");
@@ -154,13 +171,37 @@ function AdminRewards() {
             <select
               className="h-9 w-full rounded-md border bg-background px-2 text-sm"
               value={marketerId}
-              onChange={(e) => setMarketerId(e.target.value)}
+              onChange={(e) => {
+                setMarketerId(e.target.value);
+                setOrganizationId("");
+              }}
               required
             >
               <option value="">Select marketer</option>
               {(marketers ?? []).map((m: { id: string; full_name: string }) => (
                 <option key={m.id} value={m.id}>
                   {m.full_name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <Label>School (the partner's acquired school)</Label>
+            <select
+              className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+              value={organizationId}
+              onChange={(e) => setOrganizationId(e.target.value)}
+              required
+              disabled={!marketerId || (schoolsQuery.data ?? []).length === 0}
+            >
+              <option value="">
+                {(schoolsQuery.data ?? []).length === 0
+                  ? "No schools for this partner"
+                  : "Select school"}
+              </option>
+              {(schoolsQuery.data ?? []).map((s: { id: string; name: string }) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
                 </option>
               ))}
             </select>
@@ -178,7 +219,7 @@ function AdminRewards() {
             <Input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} required />
           </div>
           <div className="sm:col-span-2">
-            <Button type="submit" disabled={busy || !marketerId}>
+            <Button type="submit" disabled={busy || !marketerId || !organizationId}>
               {busy ? "Creating…" : "Create reward"}
             </Button>
             {msg && <p className="mt-2 text-sm text-muted-foreground">{msg}</p>}
@@ -207,7 +248,7 @@ function AdminRewards() {
                   </td>
                   <td className="py-3 px-4">{r.school_name}</td>
                   <td className="py-3 px-4">{r.pupil_count}</td>
-                  <td className="py-3 px-4">{r.reward_tier ?? "—"}</td>
+                  <td className="py-3 px-4">{r.reward_tier ?? "-"}</td>
                   <td className="py-3 px-4 font-medium">₦{Number(r.reward_amount_naira).toLocaleString("en-NG")}</td>
                   <td className="py-3 px-4">
                     <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{r.status}</span>

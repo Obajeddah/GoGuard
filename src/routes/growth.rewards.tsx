@@ -84,6 +84,9 @@ function GrowthRewards() {
         <div className="mt-6 glass rounded-3xl p-6">
           <p className="text-sm text-muted-foreground">Total reward value</p>
           <p className="mt-1 text-2xl font-bold">₦{total.toLocaleString("en-NG")}</p>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Approved rewards are credited to your pending commission, so they can be withdrawn from the Wallet once an admin approves them.
+          </p>
         </div>
 
         <div className="mt-8 overflow-x-auto rounded-xl border">
@@ -103,7 +106,7 @@ function GrowthRewards() {
                 <tr key={r.id} className="border-t">
                   <td className="py-3 px-4 font-medium">{r.school_name}</td>
                   <td className="py-3 px-4">{r.pupil_count}</td>
-                  <td className="py-3 px-4">{r.reward_tier ?? "—"}</td>
+                  <td className="py-3 px-4">{r.reward_tier ?? "-"}</td>
                   <td className="py-3 px-4 font-medium">₦{Number(r.reward_amount_naira).toLocaleString("en-NG")}</td>
                   <td className="py-3 px-4">
                     <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{r.status}</span>

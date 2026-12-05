@@ -422,6 +422,36 @@ export const getMarketerSchools = createServerFn({ method: "POST" })
   });
 
 /**
+ * Admin: list the schools a partner has acquired. Used to attribute a reward.
+ */
+export const listMarketerSchools = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z.object({ marketerId: z.string().uuid().optional().or(z.literal("")) }).parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    const isAdmin = roles?.some((r: { role: string }) => r.role === "admin" || r.role === "super_admin");
+    if (!isAdmin) throw new Error("Unauthorized: admin access required.");
+    if (!data.marketerId) return [];
+    const { data: schools, error } = await db
+      .from("organizations")
+      .select("id, name, plan")
+      .eq("referred_by_marketer_id", data.marketerId)
+      .order("name");
+    if (error) throw new Error("Failed to load schools.");
+    return ((schools ?? []) as Array<{ id: string; name: string; plan: string }>).map((s) => ({
+      id: s.id,
+      name: s.name,
+      plan: s.plan,
+    }));
+  });
+
+/**
  * Lists all marketer profiles (admin only).
  */
 export const listMarketers = createServerFn({ method: "POST" })
@@ -1831,7 +1861,7 @@ export const createSchoolSizeReward = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** Admin: update reward status. */
+/** Admin: update reward status. Approved rewards are credited to commission. */
 export const updateSchoolSizeRewardStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) =>
@@ -1850,9 +1880,92 @@ export const updateSchoolSizeRewardStatus = createServerFn({ method: "POST" })
       .eq("user_id", context.userId);
     if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
 
+    const { data: reward } = await db
+      .from("marketer_school_size_rewards")
+      .select("id, marketer_id, organization_id, reward_amount_naira, reward_tier, status")
+      .eq("id", data.rewardId)
+      .maybeSingle();
+    if (!reward) throw new Error("Reward not found.");
+    const previous = reward.status as string;
+    const next = data.status;
+    if (previous === next) return { ok: true };
+    const amount = (reward.reward_amount_naira as number) ?? 0;
+    const now = new Date().toISOString();
+    const ref = `reward:${reward.id}`;
+
+    if (next === "approved" && previous !== "approved") {
+      const { data: existing } = await db
+        .from("marketer_commissions")
+        .select("id")
+        .eq("payment_reference", ref)
+        .maybeSingle();
+      if (!existing) {
+        const { data: marketer } = await db
+          .from("marketer_profiles")
+          .select("pending_commission_naira, total_commission_naira")
+          .eq("id", reward.marketer_id)
+          .single();
+        const curPending = (marketer?.pending_commission_naira as number) ?? 0;
+        const curTotal = (marketer?.total_commission_naira as number) ?? 0;
+        await db
+          .from("marketer_profiles")
+          .update({
+            pending_commission_naira: curPending + amount,
+            total_commission_naira: curTotal + amount,
+            updated_at: now,
+          })
+          .eq("id", reward.marketer_id);
+        await db.from("marketer_commissions").insert({
+          marketer_id: reward.marketer_id,
+          organization_id: reward.organization_id,
+          amount_naira: amount,
+          commission_type: "bonus",
+          status: "pending",
+          payment_reference: ref,
+          notes: `School size reward${reward.reward_tier ? ` (${reward.reward_tier})` : ""}`,
+        });
+      }
+    }
+
+    if (next === "paid" && previous === "approved") {
+      const { data: marketer } = await db
+        .from("marketer_profiles")
+        .select("pending_commission_naira")
+        .eq("id", reward.marketer_id)
+        .single();
+      const cur = (marketer?.pending_commission_naira as number) ?? 0;
+      await db
+        .from("marketer_profiles")
+        .update({ pending_commission_naira: Math.max(0, cur - amount), updated_at: now })
+        .eq("id", reward.marketer_id);
+      await db
+        .from("marketer_commissions")
+        .update({ status: "paid", paid_at: now, updated_at: now })
+        .eq("payment_reference", ref);
+    }
+
+    if (next === "cancelled" && (previous === "approved" || previous === "paid")) {
+      if (previous === "approved") {
+        const { data: marketer } = await db
+          .from("marketer_profiles")
+          .select("pending_commission_naira")
+          .eq("id", reward.marketer_id)
+          .single();
+        const cur = (marketer?.pending_commission_naira as number) ?? 0;
+        await db
+          .from("marketer_profiles")
+          .update({ pending_commission_naira: Math.max(0, cur - amount), updated_at: now })
+          .eq("id", reward.marketer_id);
+      }
+      await db
+        .from("marketer_commissions")
+        .update({ status: "clawed_back", clawed_back_at: now, updated_at: now, notes: "Reward cancelled" })
+        .eq("payment_reference", ref);
+    }
+
     const { error } = await db
       .from("marketer_school_size_rewards")
-      .update({ status: data.status, updated_at: new Date().toISOString() })
+      .update({ status: data.status, updated_at: now })
       .eq("id", data.rewardId);
     if (error) throw new Error("Failed to update reward.");
     return { ok: true };
