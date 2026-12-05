@@ -398,6 +398,7 @@ function LiveTracking({ orgId }: { orgId: string }) {
       const manifest = (riders.data ?? []).filter((m) => m.bus_id === t.bus_id).map((m) => m.id);
       const progress = tripProgress(
         pupilStates(manifest, (live.data?.logs ?? []).filter((l) => l.trip_id === t.id) as never),
+        t.direction as TripDirection,
       );
       const trail = (live.data?.points ?? [])
         .filter((p) => p.trip_id === t.id)

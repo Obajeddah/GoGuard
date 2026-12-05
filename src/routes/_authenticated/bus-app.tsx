@@ -457,7 +457,7 @@ function BusConsole({
       ),
     [pupils, logs, absentIds],
   );
-  const progress = tripProgress(states);
+  const progress = tripProgress(states, trip?.direction ?? "to_home");
 
   /* ------------------------------ syncing ------------------------------ */
 
@@ -735,7 +735,12 @@ function BusConsole({
       data: { tripId: t.id, busId: bus.id, orgId, direction },
     })
       .then((res) => {
-        if (res.sent > 0) toast.success("Parents were told the morning pickup has started.");
+        if (res.sent > 0)
+          toast.success(
+            direction === "to_school"
+              ? "Parents were told the morning pickup has started."
+              : "Parents were told the afternoon drop off has started.",
+          );
       })
       .catch(() => {});
     void flush();

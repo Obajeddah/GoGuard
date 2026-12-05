@@ -441,9 +441,10 @@ export const notifyTripStart = createServerFn({ method: "POST" })
     const mine = await callerOrg(supabaseAdmin, context.userId);
     if (!mine || mine.org_id !== data.orgId) return { sent: 0 };
 
-    // Only the morning pick-up ride warms parents up. An afternoon drop-off
-    // ride must never push a "get ready" notice.
-    if (data.direction !== "to_school") return { sent: 0 };
+    // The start-of-ride notice follows the ride's own task: the morning ride
+    // tells parents boarding has begun, the afternoon ride tells them drop-off
+    // has begun. The wording is chosen per direction, never shared.
+    const event = data.direction === "to_school" ? "bus_coming" : "bus_dropoff";
 
     const { data: org } = await supabaseAdmin
       .from("organizations")
@@ -458,17 +459,19 @@ export const notifyTripStart = createServerFn({ method: "POST" })
       .eq("org_id", data.orgId);
 
     const { sendPushToParent, eventPush } = await import("./push-notifications.server");
+    const { familyAppUrl } = await import("./realtime.server");
     let sent = 0;
     for (const p of pupils ?? []) {
       if (!p.parent_link_token) continue;
       try {
+        const url = await familyAppUrl(p.id);
         await sendPushToParent(
           p.parent_link_token,
           {
-            ...eventPush(org?.name, p.full_name, "bus_coming"),
+            ...eventPush(org?.name, p.full_name, event),
             icon: "/icons/icon-192x192.png",
             tag: `trip-start-${data.tripId}-${p.id}`,
-            data: { type: "bus_coming", url: `/parent/app/` },
+            data: { type: event, url },
           },
           "ride_updates",
         );

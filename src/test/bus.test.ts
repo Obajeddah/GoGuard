@@ -51,7 +51,25 @@ describe("Bus manifest", () => {
       waiting: 2,
       onboard: 1,
       dropped: 1,
+      done: 1,
       percent: 25,
+    });
+  });
+  it("counts a pickup ride by pupils on board, not by drop-offs", () => {
+    const states = pupilStates(
+      ["a", "b", "c", "d"],
+      [
+        { member_id: "b", status: "boarded", timestamp: t(1) },
+        { member_id: "c", status: "boarded", timestamp: t(1) },
+        { member_id: "c", status: "dropped_off", timestamp: t(9) },
+      ],
+    );
+    expect(tripProgress(states, "to_school")).toMatchObject({
+      total: 4,
+      onboard: 1,
+      dropped: 1,
+      done: 2,
+      percent: 50,
     });
   });
   it("offers Board, then Drop off, then nothing", () => {

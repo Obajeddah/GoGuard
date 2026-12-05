@@ -346,6 +346,7 @@ export type PushEvent =
   | "dropped_home"
   | "still_waiting"
   | "bus_coming"
+  | "bus_dropoff"
   | "bus_arriving";
 
 export function eventPush(
@@ -362,6 +363,7 @@ export function eventPush(
     dropped_home: `${who} has been dropped off at home.`,
     still_waiting: `${who} has not been picked up yet.`,
     bus_coming: "Morning pickup has started. Pupils are boarding now.",
+    bus_dropoff: "Afternoon drop off has started. Pupils are being dropped off now.",
     // Sent by the attendant from the bus, at the child's own stop.
     bus_arriving: `Bus is approaching for ${who}.`,
   };

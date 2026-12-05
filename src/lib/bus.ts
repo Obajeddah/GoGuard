@@ -44,11 +44,16 @@ export interface TripProgress {
   waiting: number;
   onboard: number;
   dropped: number;
-  /** Share of pupils already dropped off, 0–100. */
+  /** Pupils the ride has handled so far (picked up in the morning, dropped in the afternoon). */
+  done: number;
+  /** Share of pupils the ride has handled, 0–100. */
   percent: number;
 }
 
-export function tripProgress(states: Map<string, PupilState>): TripProgress {
+export function tripProgress(
+  states: Map<string, PupilState>,
+  direction: TripDirection = "to_home",
+): TripProgress {
   let waiting = 0;
   let onboard = 0;
   let dropped = 0;
@@ -58,12 +63,16 @@ export function tripProgress(states: Map<string, PupilState>): TripProgress {
     else dropped++;
   }
   const total = states.size;
+  // The morning ride's task is pickup, so a pupil counts once they are on the
+  // bus (or already dropped at school). The afternoon ride's task is drop-off.
+  const done = direction === "to_school" ? onboard + dropped : dropped;
   return {
     total,
     waiting,
     onboard,
     dropped,
-    percent: total ? Math.round((dropped / total) * 100) : 0,
+    done,
+    percent: total ? Math.round((done / total) * 100) : 0,
   };
 }
 
