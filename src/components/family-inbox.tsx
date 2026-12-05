@@ -2,15 +2,28 @@ import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { formatDistanceToNow } from "date-fns";
-import { BellRing, MessageSquare, Search, Send, UserX, Users } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  BellRing,
+  Mail,
+  MailOpen,
+  MessageSquare,
+  Search,
+  Send,
+  UserX,
+  Users,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 
 import { getFamilyInbox, replyToFamily, sendSchoolNotice } from "@/lib/parent-app.functions";
+import { useAdminFamilyInboxState } from "@/hooks/use-admin-family-inbox";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 
 type InboxRow = {
@@ -20,6 +33,7 @@ type InboxRow = {
   className: string | null;
   message: string;
   createdAt: string;
+  direction: "received" | "sent";
 };
 
 /**
@@ -54,9 +68,26 @@ export function FamilyInbox() {
     row.childName.toLowerCase().includes(term) ||
     (row.className ?? "").toLowerCase().includes(term);
 
-  const messages = useMemo(
-    () => (query.data?.messages ?? []).filter(matches),
-    [query.data?.messages, term],
+  const allMessages = useMemo<InboxRow[]>(() => {
+    const received = (query.data?.messages ?? []).map((m) => ({
+      ...m,
+      direction: "received" as const,
+    }));
+    const sent = (query.data?.sent ?? []).map((m) => ({
+      ...m,
+      direction: "sent" as const,
+    }));
+    return [...received, ...sent].filter(matches);
+  }, [query.data?.messages, query.data?.sent, term]);
+
+  const inboxState = useAdminFamilyInboxState(allMessages.map((m) => m.id));
+  const receivedMessages = useMemo(
+    () => allMessages.filter((m) => m.direction === "received"),
+    [allMessages],
+  );
+  const sentMessages = useMemo(
+    () => allMessages.filter((m) => m.direction === "sent"),
+    [allMessages],
   );
   const arrivals = useMemo(
     () => (query.data?.arrivals ?? []).filter(matches),
@@ -79,7 +110,7 @@ export function FamilyInbox() {
 
   const searching = !!term;
   const noHits =
-    searching && messages.length === 0 && arrivals.length === 0 && absences.length === 0;
+    searching && receivedMessages.length === 0 && arrivals.length === 0 && absences.length === 0;
 
   async function send(memberId: string) {
     if (text.trim().length < 2) {
@@ -218,9 +249,9 @@ export function FamilyInbox() {
               <span className="flex items-center gap-1.5 text-xs font-semibold">
                 <MessageSquare className="size-3.5" /> Messages
               </span>
-              <span className="mt-1 block font-display text-2xl font-bold">{messages.length}</span>
+              <span className="mt-1 block font-display text-2xl font-bold">{receivedMessages.length}</span>
               <span className="text-[11px] opacity-80">
-                {messages.length === 1 ? "family wrote to the office" : "families wrote to the office"}
+                {receivedMessages.length === 1 ? "family wrote to the office" : "families wrote to the office"}
               </span>
             </button>
           </div>
@@ -286,76 +317,144 @@ export function FamilyInbox() {
 
           {open === "messages" && (
             <div>
-              {messages.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  {searching ? "No match here." : "No new messages from parents."}
-                </p>
-              ) : (
-                <ul className="max-h-96 space-y-2 overflow-y-auto pr-1">
-                  {messages.map((m) => (
-                    <li key={m.id} className="min-w-0 rounded-xl bg-muted/60 px-3 py-2 text-sm">
-                      <p className="text-xs font-semibold">
-                        {m.childName}
-                        {m.className ? (
-                          <span className="font-normal text-muted-foreground"> · {m.className}</span>
-                        ) : null}
-                      </p>
-                      <div className="mt-0.5 flex items-start justify-between gap-2">
-                        <p className="min-w-0 flex-1 break-words">{m.message}</p>
-                        <span className="shrink-0 text-[11px] text-muted-foreground">
-                          {formatDistanceToNow(new Date(m.createdAt), { addSuffix: true })}
-                        </span>
-                      </div>
-                      {m.memberId && (
-                        <div className="mt-1">
-                          {openReply === m.id ? (
-                            <div className="mt-2 space-y-2">
-                              <Textarea
-                                value={text}
-                                onChange={(e) => setText(e.target.value)}
-                                placeholder={`Reply to ${m.childName}'s family`}
-                                rows={2}
-                                maxLength={1000}
-                              />
-                              <div className="flex gap-2">
-                                <Button
-                                  size="sm"
-                                  variant="signal"
-                                  disabled={sending}
-                                  onClick={() => void send(m.memberId!)}
-                                >
-                                  <Send /> Send
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() => {
-                                    setOpenReply(null);
-                                    setText("");
-                                  }}
-                                >
-                                  Cancel
-                                </Button>
-                              </div>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              className="text-xs font-medium underline"
-                              onClick={() => {
-                                setOpenReply(m.id);
-                                setText("");
-                              }}
-                            >
-                              Reply
-                            </button>
-                          )}
-                        </div>
+              <Tabs defaultValue="received" className="w-full">
+                <TabsList className="grid w-full grid-cols-3">
+                  <TabsTrigger value="received">
+                    Received ({receivedMessages.filter((m) => !inboxState.isArchived(m.id)).length})
+                  </TabsTrigger>
+                  <TabsTrigger value="sent">
+                    Sent ({sentMessages.filter((m) => !inboxState.isArchived(m.id)).length})
+                  </TabsTrigger>
+                  <TabsTrigger value="archive">
+                    Archive ({allMessages.filter((m) => inboxState.isArchived(m.id)).length})
+                  </TabsTrigger>
+                </TabsList>
+
+                {(["received", "sent", "archive"] as const).map((tab) => {
+                  const list =
+                    tab === "received"
+                      ? receivedMessages.filter((m) => !inboxState.isArchived(m.id))
+                      : tab === "sent"
+                        ? sentMessages.filter((m) => !inboxState.isArchived(m.id))
+                        : allMessages.filter((m) => inboxState.isArchived(m.id));
+                  return (
+                    <TabsContent key={tab} value={tab} className="mt-3">
+                      {list.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">
+                          {searching ? "No match here." : "Nothing here yet."}
+                        </p>
+                      ) : (
+                        <ul className="max-h-96 space-y-2 overflow-y-auto pr-1">
+                          {list.map((m) => {
+                            const read = inboxState.isRead(m.id);
+                            const archived = inboxState.isArchived(m.id);
+                            return (
+                              <li
+                                key={m.id}
+                                className={cn(
+                                  "min-w-0 rounded-xl px-3 py-2 text-sm",
+                                  !read && !archived ? "bg-primary/5 ring-1 ring-primary/20" : "bg-muted/60",
+                                )}
+                              >
+                                <p className="text-xs font-semibold">
+                                  {m.childName}
+                                  {m.className ? (
+                                    <span className="font-normal text-muted-foreground"> · {m.className}</span>
+                                  ) : null}
+                                  <span className="ml-2 font-normal text-muted-foreground">
+                                    {m.direction === "sent" ? "(sent)" : ""}
+                                  </span>
+                                </p>
+                                <div className="mt-0.5 flex items-start justify-between gap-2">
+                                  <p className="min-w-0 flex-1 break-words">{m.message}</p>
+                                  <span className="shrink-0 text-[11px] text-muted-foreground">
+                                    {formatDistanceToNow(new Date(m.createdAt), { addSuffix: true })}
+                                  </span>
+                                </div>
+                                <div className="mt-1 flex items-center gap-3">
+                                  <button
+                                    type="button"
+                                    onClick={() => (read ? inboxState.markUnread(m.id) : inboxState.markRead(m.id))}
+                                    className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                                  >
+                                    {read ? (
+                                      <>
+                                        <Mail className="size-3" /> Mark as unread
+                                      </>
+                                    ) : (
+                                      <>
+                                        <MailOpen className="size-3" /> Mark as read
+                                      </>
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => (archived ? inboxState.unarchive(m.id) : inboxState.archive(m.id))}
+                                    className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                                  >
+                                    {archived ? (
+                                      <>
+                                        <ArchiveRestore className="size-3" /> Put back
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Archive className="size-3" /> Archive
+                                      </>
+                                    )}
+                                  </button>
+                                  {m.direction === "received" && m.memberId && (
+                                    <button
+                                      type="button"
+                                      className="text-xs font-medium underline"
+                                      onClick={() => {
+                                        setOpenReply(m.id);
+                                        setText("");
+                                      }}
+                                    >
+                                      Reply
+                                    </button>
+                                  )}
+                                </div>
+                                {openReply === m.id && (
+                                  <div className="mt-2 space-y-2">
+                                    <Textarea
+                                      value={text}
+                                      onChange={(e) => setText(e.target.value)}
+                                      placeholder={`Reply to ${m.childName}'s family`}
+                                      rows={2}
+                                      maxLength={1000}
+                                    />
+                                    <div className="flex gap-2">
+                                      <Button
+                                        size="sm"
+                                        variant="signal"
+                                        disabled={sending}
+                                        onClick={() => void send(m.memberId!)}
+                                      >
+                                        <Send /> Send
+                                      </Button>
+                                      <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        onClick={() => {
+                                          setOpenReply(null);
+                                          setText("");
+                                        }}
+                                      >
+                                        Cancel
+                                      </Button>
+                                    </div>
+                                  </div>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
                       )}
-                    </li>
-                  ))}
-                </ul>
-              )}
+                    </TabsContent>
+                  );
+                })}
+              </Tabs>
             </div>
           )}
 

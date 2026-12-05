@@ -1343,12 +1343,20 @@ export const getFamilyInbox = createServerFn({ method: "GET" })
     const orgId = await requireSchoolAdmin(context.userId);
     const todayIso = lagosTodayStart();
     const twoWeeksAgo = new Date(Date.now() - 14 * 24 * 3_600_000).toISOString();
-    const [{ data: messages }, { data: arrivals }, { data: absences }] = await Promise.all([
+    const [{ data: messages }, { data: sent }, { data: arrivals }, { data: absences }] = await Promise.all([
       supabaseAdmin
         .from("transport_notices")
         .select("id, member_id, message, created_at, member:members(full_name, identifier_code)")
         .eq("org_id", orgId)
         .eq("kind", PARENT_MESSAGE_KIND)
+        .gte("created_at", twoWeeksAgo)
+        .order("created_at", { ascending: false })
+        .limit(30),
+      supabaseAdmin
+        .from("transport_notices")
+        .select("id, member_id, message, created_at, member:members(full_name, identifier_code)")
+        .eq("org_id", orgId)
+        .eq("kind", SCHOOL_NOTE_KIND)
         .gte("created_at", twoWeeksAgo)
         .order("created_at", { ascending: false })
         .limit(30),
@@ -1369,7 +1377,7 @@ export const getFamilyInbox = createServerFn({ method: "GET" })
         .order("created_at", { ascending: false })
         .limit(50),
     ]);
-    const shape = (rows: typeof messages) =>
+    const shape = (rows: typeof messages, direction: "received" | "sent") =>
       (rows ?? []).map((row) => ({
         id: row.id,
         memberId: row.member_id,
@@ -1378,6 +1386,7 @@ export const getFamilyInbox = createServerFn({ method: "GET" })
           (row.member as { identifier_code: string | null } | null)?.identifier_code ?? null,
         message: row.message,
         createdAt: row.created_at,
+        direction,
       }));
     const { data: familyRows } = await supabaseAdmin
       .from("members")
@@ -1387,9 +1396,10 @@ export const getFamilyInbox = createServerFn({ method: "GET" })
       .order("full_name")
       .limit(1000);
     return {
-      messages: shape(messages),
-      arrivals: shape(arrivals),
-      absences: shape(absences),
+      messages: shape(messages, "received"),
+      sent: shape(sent, "sent"),
+      arrivals: shape(arrivals, "received"),
+      absences: shape(absences, "received"),
       families: (familyRows ?? []).map((row) => ({
         id: row.id,
         name: row.full_name,
