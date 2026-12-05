@@ -3,6 +3,13 @@ import { z } from "zod";
 
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { billingState } from "./billing";
+import {
+  alertAllowed,
+  DEFAULT_ALERT_PREFS,
+  normalizeAlertPrefs,
+  type AlertCategory,
+  type AlertPrefs,
+} from "./alert-prefs";
 
 /**
  * The keys are read at the moment a push is sent, never at build time.
@@ -264,12 +271,27 @@ export const unsubscribePush = createServerFn({ method: "POST" })
   });
 
 /**
- * Send push notification to all subscriptions for a parent_link_token
+ * The family's alert choices. A family that never opened Settings, or whose
+ * row was not written yet, keeps every alert on.
  */
+export async function parentAlertPrefs(parentLinkToken: string): Promise<AlertPrefs> {
+  if (!parentLinkToken) return { ...DEFAULT_ALERT_PREFS };
+  const { data } = await supabaseAdmin
+    .from("parent_alert_prefs")
+    .select("bus_approaching, ride_updates, gate_scans")
+    .eq("parent_link_token", parentLinkToken)
+    .maybeSingle();
+  return normalizeAlertPrefs(data);
+}
+
 export async function sendPushToParent(
   parentLinkToken: string,
   payload: PushPayload,
+  category: AlertCategory = "always",
 ): Promise<number> {
+  if (category !== "always" && !alertAllowed(await parentAlertPrefs(parentLinkToken), category))
+    return 0;
+
   const { data: subs, error } = await supabaseAdmin
     .from("push_subscriptions")
     .select("endpoint, p256dh, auth")
@@ -339,9 +361,9 @@ export function eventPush(
     dropped_school: `${who} has been dropped off at school.`,
     dropped_home: `${who} has been dropped off at home.`,
     still_waiting: `${who} has not been picked up yet.`,
-    bus_coming: `Morning Pickup has started Onboarding.`,
+    bus_coming: "Morning pickup has started. Pupils are boarding now.",
     // Sent by the attendant from the bus, at the child's own stop.
-    bus_arriving: `Bus is Approching for ${who}.`,
+    bus_arriving: `Bus is approaching for ${who}.`,
   };
   return { title: orgName?.trim() || "School update", body: body[event] };
 }
@@ -364,18 +386,22 @@ export const sendGatePush = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const { parentLinkToken, childName, action, orgName, timestamp, pwaToken } = data;
-    const sent = await sendPushToParent(parentLinkToken, {
-      ...eventPush(orgName, childName, action === "check_in" ? "arrived" : "picked_up"),
-      icon: "/icons/icon-192x192.png",
-      badge: "/icons/icon-72x72.png",
-      tag: `gate-${action}-${timestamp}`,
-      data: {
-        type: "gate",
-        url: pwaToken ? `/parent/app/${pwaToken}?tab=home` : "/parent",
-        childName,
-        action,
+    const sent = await sendPushToParent(
+      parentLinkToken,
+      {
+        ...eventPush(orgName, childName, action === "check_in" ? "arrived" : "picked_up"),
+        icon: "/icons/icon-192x192.png",
+        badge: "/icons/icon-72x72.png",
+        tag: `gate-${action}-${timestamp}`,
+        data: {
+          type: "gate",
+          url: pwaToken ? `/parent/app/${pwaToken}?tab=home` : "/parent",
+          childName,
+          action,
+        },
       },
-    });
+      "gate_scans",
+    );
     return { sent };
   });
 
@@ -400,17 +426,21 @@ export const sendBusPush = createServerFn({ method: "POST" })
     const { parentLinkToken, childName, kind, busNumber, location, pwaToken, orgName } = data;
     void busNumber;
     void location;
-    const sent = await sendPushToParent(parentLinkToken, {
-      ...eventPush(orgName, childName, kind === "pupil_boarded" ? "boarded" : "dropped_school"),
-      icon: "/icons/icon-192x192.png",
-      badge: "/icons/icon-72x72.png",
-      tag: `bus-${kind}-${Date.now()}`,
-      data: {
-        type: "bus",
-        url: pwaToken ? `/parent/app/${pwaToken}` : "/parent",
-        childName,
-        kind,
+    const sent = await sendPushToParent(
+      parentLinkToken,
+      {
+        ...eventPush(orgName, childName, kind === "pupil_boarded" ? "boarded" : "dropped_school"),
+        icon: "/icons/icon-192x192.png",
+        badge: "/icons/icon-72x72.png",
+        tag: `bus-${kind}-${Date.now()}`,
+        data: {
+          type: "bus",
+          url: pwaToken ? `/parent/app/${pwaToken}` : "/parent",
+          childName,
+          kind,
+        },
       },
-    });
+      "ride_updates",
+    );
     return { sent };
   });

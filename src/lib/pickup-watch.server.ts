@@ -149,19 +149,23 @@ export async function runPickupWatch(
     try {
       if (member.parent_link_token) {
         const { sendPushToParent, eventPush } = await import("./push-notifications.server");
-        pushed = await sendPushToParent(member.parent_link_token, {
-          ...eventPush(org.name, member.full_name, "still_waiting"),
-          // A lock screen has room for one friendly sentence, so say it plainly.
-          body: `${short} is still with us. School closed at ${clock(closing)}. Please come for ${short} or call the school.`,
-          icon: "/icons/icon-192x192.png",
-          tag: `pickup-${kind}-${member.id}`,
-          data: {
-            type: "pickup",
-            url: pwaByLink.get(member.parent_link_token ?? "")
-              ? `/parent/app/${pwaByLink.get(member.parent_link_token ?? "")}`
-              : "/parent/app/",
+        pushed = await sendPushToParent(
+          member.parent_link_token,
+          {
+            ...eventPush(org.name, member.full_name, "still_waiting"),
+            // A lock screen has room for one friendly sentence, so say it plainly.
+            body: `${short} is still with us. School closed at ${clock(closing)}. Please come for ${short} or call the school.`,
+            icon: "/icons/icon-192x192.png",
+            tag: `pickup-${kind}-${member.id}`,
+            data: {
+              type: "pickup",
+              url: pwaByLink.get(member.parent_link_token ?? "")
+                ? `/parent/app/${pwaByLink.get(member.parent_link_token ?? "")}`
+                : "/parent/app/",
+            },
           },
-        });
+          "gate_scans",
+        );
       }
     } catch (error) {
       console.error("[pickup] reminder push failed", redactValue(error));

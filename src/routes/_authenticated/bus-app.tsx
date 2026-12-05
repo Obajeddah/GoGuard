@@ -733,7 +733,11 @@ function BusConsole({
     toast.success("Ride started");
     void notifyStart({
       data: { tripId: t.id, busId: bus.id, orgId, direction },
-    }).catch(() => {});
+    })
+      .then((res) => {
+        if (res.sent > 0) toast.success("Parents were told the morning pickup has started.");
+      })
+      .catch(() => {});
     void flush();
   }
 
@@ -852,6 +856,8 @@ function BusConsole({
       .then((res) => {
         if (res.sent > 0) toast.success(`${first}'s family knows the bus is near.`);
         else if (res.reason === "recent") toast.message(`${first}'s family was told a moment ago.`);
+        else if (res.reason === "muted")
+          toast.message(`${first}'s family turned off bus-near alerts.`);
         else if (res.reason === "error" || res.reason === "not_found" || res.reason === "no_ride")
           toast.error("That didn't reach the parent. Try again in a moment.");
         else toast.message("Saved, but the family couldn't be reached just now.");

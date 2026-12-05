@@ -123,21 +123,25 @@ export async function deliverRideNotice(notice: RideNoticeRow): Promise<number> 
       const { familyAppUrl } = await import("./realtime.server");
       // Tapping a ride alert opens the child's own screen, on that child.
       const url = await familyAppUrl(member.id, `?tab=home&child=${member.id}`);
-      await sendPushToParent(member.parent_link_token, {
-        // The school's name, then what happened: nothing else on the lock screen.
-        ...eventPush(
-          org.name,
-          member.full_name,
-          notice.kind === "pupil_boarded"
-            ? "boarded"
-            : notice.guardian_id
-              ? "dropped_home"
-              : "dropped_school",
-        ),
-        icon: "/icons/icon-192x192.png",
-        tag: `bus-${notice.kind}-${notice.id}`,
-        data: { type: "bus", url },
-      });
+      await sendPushToParent(
+        member.parent_link_token,
+        {
+          // The school's name, then what happened: nothing else on the lock screen.
+          ...eventPush(
+            org.name,
+            member.full_name,
+            notice.kind === "pupil_boarded"
+              ? "boarded"
+              : notice.guardian_id
+                ? "dropped_home"
+                : "dropped_school",
+          ),
+          icon: "/icons/icon-192x192.png",
+          tag: `bus-${notice.kind}-${notice.id}`,
+          data: { type: "bus", url },
+        },
+        "ride_updates",
+      );
     }
   } catch (error) {
     console.error("[bus] ride push failed", redactValue(error));
@@ -260,12 +264,16 @@ export async function deliverArrivalNotice(notice: ArrivalNoticeRow): Promise<nu
       const { sendPushToParent, eventPush } = await import("./push-notifications.server");
       const { familyAppUrl } = await import("./realtime.server");
       const url = await familyAppUrl(member.id, `?tab=home&child=${member.id}`);
-      sent = await sendPushToParent(member.parent_link_token, {
-        ...eventPush(org.name, member.full_name, "bus_arriving"),
-        icon: "/icons/icon-192x192.png",
-        tag: `bus-arriving-${notice.id}`,
-        data: { type: "bus", url },
-      });
+      sent = await sendPushToParent(
+        member.parent_link_token,
+        {
+          ...eventPush(org.name, member.full_name, "bus_arriving"),
+          icon: "/icons/icon-192x192.png",
+          tag: `bus-arriving-${notice.id}`,
+          data: { type: "bus", url },
+        },
+        "bus_approaching",
+      );
     }
   } catch (error) {
     console.error("[bus] arrival push failed", redactValue(error));

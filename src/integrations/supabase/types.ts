@@ -762,6 +762,30 @@ export type Database = {
           },
         ];
       };
+      parent_alert_prefs: {
+        Row: {
+          bus_approaching: boolean;
+          gate_scans: boolean;
+          parent_link_token: string;
+          ride_updates: boolean;
+          updated_at: string;
+        };
+        Insert: {
+          bus_approaching?: boolean;
+          gate_scans?: boolean;
+          parent_link_token: string;
+          ride_updates?: boolean;
+          updated_at?: string;
+        };
+        Update: {
+          bus_approaching?: boolean;
+          gate_scans?: boolean;
+          parent_link_token?: string;
+          ride_updates?: boolean;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       instant_email_queue: {
         Row: {
           attempts: number;

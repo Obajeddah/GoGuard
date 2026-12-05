@@ -370,7 +370,12 @@ function ParentChildStatus({
       ride: {
         direction: string;
         startedAt: string | null;
-        progress?: { total: number; dropped: number; percent: number } | null;
+        progress?: {
+          total: number;
+          done: number;
+          percent: number;
+          updatedAt?: string | null;
+        } | null;
       } | null;
       lastSeen: {
         place: string;
@@ -386,6 +391,8 @@ function ParentChildStatus({
         direction: string;
         startedAt: string | null;
         endedAt: string | null;
+        outcome?: "dropped_home" | "dropped_school" | "not_recorded" | "not_on_bus";
+        outcomeAt?: string | null;
       } | null;
       } | null;
     recentLogs: { type: string; at: string; label: string }[];
@@ -1189,45 +1196,65 @@ function ParentChildStatus({
                               : "Not Started"}
                         </Badge>
                       </div>
-                      {/* The ride is over: say when, so "Picking up / To school"
-                          can never look like it is still happening. */}
+                      {/* The ride is over: say when and what it meant for this
+                          child, so "Picking up / To school" can never look
+                          like it is still happening. */}
                       {!child.bus.ride && child.bus.lastRide && (
-                        <div className="mb-3 flex items-center gap-2 rounded-xl bg-background/70 px-3 py-2 text-sm">
-                          <Bus className="size-4 shrink-0 text-muted-foreground" />
-                          <span className="font-semibold">
-                            {child.bus.lastRide.direction === "to_home"
-                              ? "Afternoon ride finished"
-                              : "Morning ride finished"}
-                          </span>
-                          {child.bus.lastRide.endedAt && (
-                            <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                              {eventTime(child.bus.lastRide.endedAt)}
+                        <div className="mb-3 rounded-xl bg-background/70 px-3 py-2 text-sm">
+                          <div className="flex items-center gap-2">
+                            <Bus className="size-4 shrink-0 text-muted-foreground" />
+                            <span className="font-semibold">
+                              {child.bus.lastRide.direction === "to_home"
+                                ? "Afternoon ride finished"
+                                : "Morning ride finished"}
                             </span>
-                          )}
-                        </div>
-                      )}
-                      {child.gateStatus === "ride_ended" && (
-                        <div className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                          <span className="font-semibold">Drop-off not recorded.</span> This is usually
-                          a missed tap on the bus. The school can confirm.
+                            {child.bus.lastRide.endedAt && (
+                              <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                                {eventTime(child.bus.lastRide.endedAt)}
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-1 pl-6 text-xs text-muted-foreground">
+                            {busOutcomeText(child.bus.lastRide)}
+                          </p>
                         </div>
                       )}
                       {child.bus.ride && (
-                        <div className="relative mt-2 h-8" aria-hidden="true">
-                          <div className="absolute left-0 right-0 top-1/2 h-2 -translate-y-1/2 rounded-full bg-blue-200" />
-                          <div
-                            className="absolute left-0 top-1/2 h-2 -translate-y-1/2 rounded-full bg-blue-600 transition-all"
-                            style={{ width: `${child.bus.ride.progress?.percent ?? 0}%` }}
-                          />
-                          <div className="absolute left-0 top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-blue-600" />
-                          <div className="absolute right-0 top-1/2 size-2.5 translate-x-1/2 -translate-y-1/2 rounded-full bg-blue-600" />
-                          <Bus
-                            className="absolute top-1/2 size-5 -translate-y-1/2 text-blue-600 transition-all"
-                            style={{
-                              left: `${child.bus.ride.progress?.percent ?? 0}%`,
-                              transform: "translate(-50%, -50%)",
-                            }}
-                          />
+                        <div className="mt-2">
+                          <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                            <span>
+                              {child.bus.ride.direction === "to_home" ? "School" : "Home"}
+                            </span>
+                            <span>
+                              {child.bus.ride.direction === "to_home" ? "Home" : "School"}
+                            </span>
+                          </div>
+                          <div className="relative mt-1 h-9" aria-hidden="true">
+                            <div className="absolute inset-x-3 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-blue-100">
+                              <div
+                                className="h-full rounded-full bg-blue-600 transition-[width] duration-700 ease-out"
+                                style={{ width: `${child.bus.ride.progress?.percent ?? 0}%` }}
+                              />
+                            </div>
+                            <span className="absolute left-2 top-1/2 size-2 -translate-y-1/2 rounded-full bg-blue-600" />
+                            <span className="absolute right-2 top-1/2 size-2 -translate-y-1/2 rounded-full bg-blue-600" />
+                            <div className="absolute inset-x-3 top-1/2">
+                              <div className="relative">
+                                <div
+                                  className="absolute -translate-x-1/2 -translate-y-1/2 transition-[left] duration-700 ease-out"
+                                  style={{ left: `${child.bus.ride.progress?.percent ?? 0}%` }}
+                                >
+                                  <Bus className="size-5 text-blue-600" />
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                          <p className="mt-1 text-right text-[11px] text-muted-foreground">
+                            Updated{" "}
+                            <RelativeTime
+                              iso={child.bus.ride.progress?.updatedAt ?? child.bus.lastSeen?.at ?? null}
+                            />
+                          </p>
                         </div>
                       )}
                       {child.bus.journey && (
@@ -1410,6 +1437,41 @@ function eventTime(iso: string): string {
     at.getMonth() === now.getMonth() &&
     at.getDate() === now.getDate();
   return format(at, sameDay ? "h:mm a" : "EEE d MMM, h:mm a");
+}
+
+/** A calm sentence for a finished ride: where the child ended up, or a missed tap. */
+function busOutcomeText(ride: {
+  direction: string;
+  outcome?: "dropped_home" | "dropped_school" | "not_recorded" | "not_on_bus";
+  outcomeAt?: string | null;
+}): string {
+  switch (ride.outcome) {
+    case "dropped_home":
+      return ride.outcomeAt
+        ? `Dropped off at home at ${eventTime(ride.outcomeAt)}.`
+        : "Dropped off at home.";
+    case "dropped_school":
+      return ride.outcomeAt
+        ? `Dropped off at school at ${eventTime(ride.outcomeAt)}.`
+        : "Dropped off at school.";
+    case "not_recorded":
+      return "Ride ended before drop-off was recorded. The school can confirm.";
+    case "not_on_bus":
+      return "Your child wasn't on this ride.";
+    default:
+      return "Ride ended.";
+  }
+}
+
+/** "just now" / "3 minutes ago", refreshed while the screen stays open. */
+function RelativeTime({ iso }: { iso: string | null }) {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setTick((n) => n + 1), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  if (!iso) return <>just now</>;
+  return <>{formatDistanceToNow(new Date(iso), { addSuffix: true })}</>;
 }
 
 function getStatusColor(gateStatus: string, usesBus: boolean): string {

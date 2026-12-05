@@ -33,6 +33,7 @@ import {
   type PickupPassMeta,
   type PickupPassState,
 } from "./pickup-pass";
+import { normalizeAlertPrefs, type AlertPrefs } from "./alert-prefs";
 
 const pwaTokenSchema = z.string().regex(/^[a-f0-9]{64}$/i, "Invalid token");
 const photoDataUrl = z
@@ -206,6 +207,14 @@ export const getParentHub = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const token = await requireParent(data.pwaToken);
     const ids = await familyIds(token);
+    const { data: alertRow } = token.parent_link_token
+      ? await supabaseAdmin
+          .from("parent_alert_prefs")
+          .select("bus_approaching, ride_updates, gate_scans")
+          .eq("parent_link_token", token.parent_link_token)
+          .maybeSingle()
+      : { data: null };
+    const alerts = normalizeAlertPrefs(alertRow);
     const todayIso = lagosTodayStart();
     const twoWeeksAgo = new Date(Date.now() - 14 * 24 * 3_600_000).toISOString();
 
@@ -465,6 +474,63 @@ export const getParentHub = createServerFn({ method: "GET" })
       inbox,
       devices,
       invites,
+      alerts,
+    };
+  });
+
+/**
+ * Turn one kind of parent alert on or off for the whole family.
+ *
+ * A family can have more than one parent_link_token (one per child row), so
+ * the choice is written to every token the family uses. The push sender then
+ * checks the row for the token it is about to notify.
+ */
+export const setParentAlertPreferences = createServerFn({ method: "POST" })
+  .validator((input: unknown) =>
+    z
+      .object({
+        pwaToken: pwaTokenSchema,
+        busApproaching: z.boolean(),
+        rideUpdates: z.boolean(),
+        gateScans: z.boolean(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data }): Promise<{ alerts: AlertPrefs }> => {
+    const token = await requireParent(data.pwaToken);
+    const ids = await familyIds(token);
+    const { data: rows } = await supabaseAdmin
+      .from("members")
+      .select("parent_link_token")
+      .in("id", ids)
+      .not("parent_link_token", "is", null);
+
+    const tokens = new Set<string>();
+    for (const row of rows ?? []) if (row.parent_link_token) tokens.add(row.parent_link_token);
+    if (token.parent_link_token) tokens.add(token.parent_link_token);
+
+    const values = {
+      bus_approaching: data.busApproaching,
+      ride_updates: data.rideUpdates,
+      gate_scans: data.gateScans,
+      updated_at: new Date().toISOString(),
+    };
+    for (const parentLinkToken of tokens) {
+      const { error } = await supabaseAdmin
+        .from("parent_alert_prefs")
+        .upsert(
+          { parent_link_token: parentLinkToken, ...values },
+          { onConflict: "parent_link_token" },
+        );
+      if (error) throw new Error("Could not save your alert choice. Please try again.");
+    }
+
+    return {
+      alerts: {
+        busApproaching: data.busApproaching,
+        rideUpdates: data.rideUpdates,
+        gateScans: data.gateScans,
+      },
     };
   });
 

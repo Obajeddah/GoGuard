@@ -79,6 +79,18 @@ export function needsGuardianCheck(direction: TripDirection, action: BusLogStatu
   return direction === "to_home" && action === "dropped_off";
 }
 
+/** What a finished ride means for one child, for the calm "ride ended" card. */
+export type RideOutcome = "dropped_home" | "dropped_school" | "not_recorded" | "not_on_bus";
+
+export function rideOutcome(
+  direction: TripDirection,
+  status: BusLogStatus | string | null,
+): RideOutcome {
+  if (status === "dropped_off") return direction === "to_home" ? "dropped_home" : "dropped_school";
+  if (status === "boarded") return "not_recorded";
+  return "not_on_bus";
+}
+
 /** Whether to send a location point now. Pupil changes always send one. */
 export function shouldSendPoint(
   lastSentAt: number | null,

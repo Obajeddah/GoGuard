@@ -5,6 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { QRCodeSVG } from "qrcode.react";
 import { format } from "date-fns";
 import {
+  Bell,
   Check,
   Copy,
   Fingerprint,
@@ -24,6 +25,7 @@ import {
   removeParentWebAuthn,
   revokeParentDevice,
   revokePickupPass,
+  setParentAlertPreferences,
   verifyPickupSelfie,
 } from "@/lib/parent-app.functions";
 import { registerParentWebAuthn } from "@/lib/parent-pwa.functions";
@@ -41,6 +43,8 @@ import { resizeImageToDataUrl } from "@/lib/image";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { DEFAULT_ALERT_PREFS, type AlertPrefs } from "@/lib/alert-prefs";
 import { cn } from "@/lib/utils";
 
 const stateLabel: Record<string, string> = {
@@ -74,6 +78,7 @@ export function ParentSettingsView({ pwaToken }: { pwaToken: string }) {
   const verifySelfie = useServerFn(verifyPickupSelfie);
   const revokePass = useServerFn(revokePickupPass);
   const revokeDevice = useServerFn(revokeParentDevice);
+  const saveAlerts = useServerFn(setParentAlertPreferences);
 
   const [pinSet, setPinSet] = useState(false);
   const [pinForm, setPinForm] = useState(false);
@@ -93,8 +98,13 @@ export function ParentSettingsView({ pwaToken }: { pwaToken: string }) {
   const [busyPass, setBusyPass] = useState<string | null>(null);
   const [myDeviceId] = useState(() => parentDeviceId());
   const [now, setNow] = useState(() => new Date());
+  const [alerts, setAlerts] = useState<AlertPrefs>(DEFAULT_ALERT_PREFS);
+  const [savingAlert, setSavingAlert] = useState<keyof AlertPrefs | null>(null);
 
   useEffect(() => setPinSet(hasParentPin()), []);
+  useEffect(() => {
+    if (hub.data?.alerts) setAlerts(hub.data.alerts);
+  }, [hub.data?.alerts]);
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 30_000);
     return () => clearInterval(t);
@@ -109,6 +119,31 @@ export function ParentSettingsView({ pwaToken }: { pwaToken: string }) {
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ["parent-hub", pwaToken] });
+  }
+
+  async function toggleAlert(key: keyof AlertPrefs) {
+    if (savingAlert) return;
+    const previous = alerts;
+    const next = { ...alerts, [key]: !alerts[key] };
+    setAlerts(next);
+    setSavingAlert(key);
+    try {
+      const res = await saveAlerts({
+        data: {
+          pwaToken,
+          busApproaching: next.busApproaching,
+          rideUpdates: next.rideUpdates,
+          gateScans: next.gateScans,
+        },
+      });
+      setAlerts(res.alerts);
+      void refresh();
+    } catch {
+      setAlerts(previous);
+      toast.error("Could not save that alert choice. Try again.");
+    } finally {
+      setSavingAlert(null);
+    }
   }
 
   async function enableBiometric() {
@@ -689,6 +724,49 @@ export function ParentSettingsView({ pwaToken }: { pwaToken: string }) {
               </p>
             </>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="space-y-3 pt-4">
+          <h2 className="flex items-center gap-2 font-semibold">
+            <Bell className="size-4" /> Alerts
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Choose what this account hears about. The choice applies to every phone on the account.
+          </p>
+          {(
+            [
+              {
+                key: "busApproaching",
+                title: "Bus is approaching",
+                hint: "A heads-up when the bus is near your stop, before pickup or drop-off.",
+              },
+              {
+                key: "rideUpdates",
+                title: "Boarding and drop-off",
+                hint: "When your child boards, is dropped off, or the ride starts.",
+              },
+              {
+                key: "gateScans",
+                title: "Gate check-in and pick-up",
+                hint: "When your child is scanned in or collected at the gate.",
+              },
+            ] as const
+          ).map((row) => (
+            <div key={row.key} className="flex items-start gap-3 rounded-xl bg-muted/60 p-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium">{row.title}</p>
+                <p className="text-xs text-muted-foreground">{row.hint}</p>
+              </div>
+              <Switch
+                checked={alerts[row.key]}
+                disabled={savingAlert !== null}
+                onCheckedChange={() => void toggleAlert(row.key)}
+                aria-label={row.title}
+              />
+            </div>
+          ))}
         </CardContent>
       </Card>
 

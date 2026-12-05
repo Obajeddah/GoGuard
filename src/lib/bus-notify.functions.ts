@@ -190,7 +190,7 @@ export const notifyBusArrival = createServerFn({ method: "POST" })
         .maybeSingle(),
       supabaseAdmin
         .from("members")
-        .select("id, org_id, full_name, bus_id")
+        .select("id, org_id, full_name, bus_id, parent_link_token")
         .eq("id", data.memberId)
         .maybeSingle(),
     ]);
@@ -244,7 +244,20 @@ export const notifyBusArrival = createServerFn({ method: "POST" })
       member_id: member.id,
       message,
     });
-    return { sent, reason: "sent" as const, message };
+    if (sent > 0) return { sent, reason: "sent" as const, message };
+
+    // A family can switch these heads-ups off on their own, separately from
+    // boarding and drop-off alerts. Say so, so the crew does not keep tapping.
+    if (member.parent_link_token) {
+      const [{ parentAlertPrefs }, { alertAllowed }] = await Promise.all([
+        import("./push-notifications.server"),
+        import("./alert-prefs"),
+      ]);
+      const prefs = await parentAlertPrefs(member.parent_link_token);
+      if (!alertAllowed(prefs, "bus_approaching"))
+        return { sent: 0, reason: "muted" as const, message };
+    }
+    return { sent: 0, reason: "unreachable" as const, message };
   });
 
 /* -------------------------------------------------------------------------- */
@@ -449,12 +462,16 @@ export const notifyTripStart = createServerFn({ method: "POST" })
     for (const p of pupils ?? []) {
       if (!p.parent_link_token) continue;
       try {
-        await sendPushToParent(p.parent_link_token, {
-          ...eventPush(org?.name, p.full_name, "bus_coming"),
-          icon: "/icons/icon-192x192.png",
-          tag: `trip-start-${data.tripId}-${p.id}`,
-          data: { type: "bus_coming", url: `/parent/app/` },
-        });
+        await sendPushToParent(
+          p.parent_link_token,
+          {
+            ...eventPush(org?.name, p.full_name, "bus_coming"),
+            icon: "/icons/icon-192x192.png",
+            tag: `trip-start-${data.tripId}-${p.id}`,
+            data: { type: "bus_coming", url: `/parent/app/` },
+          },
+          "ride_updates",
+        );
         sent++;
       } catch {
         // push is optional

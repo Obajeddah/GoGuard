@@ -5,6 +5,7 @@ import {
   needsGuardianCheck,
   nextAction,
   pupilStates,
+  rideOutcome,
   shouldSendPoint,
   tripProgress,
 } from "@/lib/bus";
@@ -261,5 +262,20 @@ describe("Drop all at school", () => {
       guardians,
     });
     expect(dropped.map((r) => r.email)).toEqual(["mum@x.com", "aunt@x.com", "uncle@x.com"]);
+  });
+});
+
+describe("rideOutcome", () => {
+  it("says where a dropped child ended up, by ride direction", () => {
+    expect(rideOutcome("to_home", "dropped_off")).toBe("dropped_home");
+    expect(rideOutcome("to_school", "dropped_off")).toBe("dropped_school");
+  });
+
+  it("treats a boarded child with no drop-off as a missed tap", () => {
+    expect(rideOutcome("to_home", "boarded")).toBe("not_recorded");
+  });
+
+  it("knows when the child was never on the ride", () => {
+    expect(rideOutcome("to_school", null)).toBe("not_on_bus");
   });
 });

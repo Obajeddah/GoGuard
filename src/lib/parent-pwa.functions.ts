@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { PASS_CARD_SCAN_KIND } from "./pickup-pass";
+import { rideOutcome, type TripDirection } from "./bus";
 import { emailConfigured, sendEmail } from "./email.server";
 import { EMAIL, escapeHtml } from "./email-template";
 
@@ -127,6 +128,8 @@ async function buildChildStatus(
     direction: string;
     startedAt: string | null;
     endedAt: string | null;
+    outcome?: ReturnType<typeof rideOutcome>;
+    outcomeAt?: string | null;
   } | null = null;
   let tripLog: {
     status: string;
@@ -219,17 +222,35 @@ async function buildChildStatus(
         : { data: [] };
       const absentIds = new Set((absenceRows ?? []).map((r) => r.member_id));
       const totalPupils = busMemberIds.filter((id) => !absentIds.has(id)).length;
-      const { data: droppedLogs } = await supabaseAdmin
+      // The driver's task: pick everyone up in the morning, drop everyone off
+      // in the afternoon. The line follows that task, not a fixed rule.
+      const doneStatus = trip.direction === "to_school" ? "boarded" : "dropped_off";
+      const { data: doneLogs } = await supabaseAdmin
         .from("pupil_bus_logs")
         .select("member_id")
         .eq("trip_id", trip.id)
-        .eq("status", "dropped_off");
-      const droppedCount = new Set((droppedLogs ?? []).map((l) => l.member_id)).size;
-      const progressPercent = totalPupils ? Math.round((droppedCount / totalPupils) * 100) : 0;
+        .eq("status", doneStatus);
+      const doneCount = new Set((doneLogs ?? []).map((l) => l.member_id)).size;
+      const progressPercent = totalPupils ? Math.round((doneCount / totalPupils) * 100) : 0;
+      // When the line last moved: the bus phone's latest ping or the latest
+      // boarding/drop-off on this ride, whichever is newer. ISO strings sort.
+      const { data: latestRideLog } = await supabaseAdmin
+        .from("pupil_bus_logs")
+        .select("timestamp")
+        .eq("trip_id", trip.id)
+        .order("timestamp", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      const progressAt =
+        [trip.last_ping_at, latestRideLog?.timestamp, trip.started_at]
+          .filter((value): value is string => !!value)
+          .sort()
+          .at(-1) ?? null;
       const rideProgress = {
         total: totalPupils ?? 0,
-        dropped: droppedCount,
+        done: doneCount,
         percent: progressPercent,
+        updatedAt: progressAt,
       };
 
       // Use the same logic as getBusTracking for the place name.
@@ -324,6 +345,17 @@ async function buildChildStatus(
       }
     | null;
   const busDirection = busTripDirection(latestBusLog);
+
+  // The finished ride's meaning for this child: dropped at school/home, or a
+  // missed tap the school can confirm. Shown calmly, never as a push.
+  if (lastRide) {
+    const logOnRide = latestBusLog?.trip_id === lastRide.id ? latestBusLog : null;
+    lastRide.outcome = rideOutcome(
+      lastRide.direction as TripDirection,
+      logOnRide?.status ?? null,
+    );
+    lastRide.outcomeAt = logOnRide?.timestamp ?? null;
+  }
 
   // Who was involved in a bus scan: the guardian the child was handed to, or
   // the crew member holding the phone. A boarding is always crew.

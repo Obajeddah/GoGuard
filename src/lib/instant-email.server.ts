@@ -396,22 +396,26 @@ export const processInstantEmailQueue = createServerFn({ method: "POST" })
                     .eq("id", item.source_id)
                     .maybeSingle();
                   if (log) {
-                    await sendPushToParent(pwaTokenRow.parent_link_token, {
-                      ...eventPush(
-                        org.name,
-                        log.member_name,
-                        log.action_type === "check_in" ? "arrived" : "picked_up",
-                      ),
-                      icon: "/icons/icon-192x192.png",
-                      badge: "/icons/icon-72x72.png",
-                      tag: `gate-${log.action_type}-${log.timestamp}`,
-                      data: {
-                        type: "gate",
-                        url: pwaTokenRow.pwa_token
-                          ? `/parent/app/${pwaTokenRow.pwa_token}`
-                          : "/parent",
+                    await sendPushToParent(
+                      pwaTokenRow.parent_link_token,
+                      {
+                        ...eventPush(
+                          org.name,
+                          log.member_name,
+                          log.action_type === "check_in" ? "arrived" : "picked_up",
+                        ),
+                        icon: "/icons/icon-192x192.png",
+                        badge: "/icons/icon-72x72.png",
+                        tag: `gate-${log.action_type}-${log.timestamp}`,
+                        data: {
+                          type: "gate",
+                          url: pwaTokenRow.pwa_token
+                            ? `/parent/app/${pwaTokenRow.pwa_token}`
+                            : "/parent",
+                        },
                       },
-                    });
+                      "gate_scans",
+                    );
                   }
                 } else if (item.source_table === "transport_notices") {
                   const { data: notice } = await supabaseAdmin
@@ -425,26 +429,30 @@ export const processInstantEmailQueue = createServerFn({ method: "POST" })
                       .select("full_name")
                       .eq("id", memberId)
                       .maybeSingle();
-                    await sendPushToParent(pwaTokenRow.parent_link_token, {
-                      ...eventPush(
-                        org.name,
-                        child?.full_name,
-                        notice.kind === "pupil_boarded"
-                          ? "boarded"
-                          : notice.guardian_id
-                            ? "dropped_home"
-                            : "dropped_school",
-                      ),
-                      icon: "/icons/icon-192x192.png",
-                      badge: "/icons/icon-72x72.png",
-                      tag: `bus-${notice.kind}-${Date.now()}`,
-                      data: {
-                        type: "bus",
-                        url: pwaTokenRow.pwa_token
-                          ? `/parent/app/${pwaTokenRow.pwa_token}`
-                          : "/parent",
+                    await sendPushToParent(
+                      pwaTokenRow.parent_link_token,
+                      {
+                        ...eventPush(
+                          org.name,
+                          child?.full_name,
+                          notice.kind === "pupil_boarded"
+                            ? "boarded"
+                            : notice.guardian_id
+                              ? "dropped_home"
+                              : "dropped_school",
+                        ),
+                        icon: "/icons/icon-192x192.png",
+                        badge: "/icons/icon-72x72.png",
+                        tag: `bus-${notice.kind}-${Date.now()}`,
+                        data: {
+                          type: "bus",
+                          url: pwaTokenRow.pwa_token
+                            ? `/parent/app/${pwaTokenRow.pwa_token}`
+                            : "/parent",
+                        },
                       },
-                    });
+                      "ride_updates",
+                    );
                   }
                 }
               }
@@ -557,7 +565,7 @@ export async function sendGateEmailNow(logId: string, siteUrl: string) {
             type: "gate",
             url: pwa.pwa_token ? `/parent/app/${pwa.pwa_token}` : "/parent/app",
           },
-        });
+        }, "gate_scans");
       }
     } catch (pushError) {
       console.error("[gate] push failed", redactValue(pushError));
