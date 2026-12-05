@@ -32,6 +32,7 @@ import { Route as AuthenticatedDashboardRouteImport } from './routes/_authentica
 import { Route as AuthenticatedFinanceRouteImport } from './routes/_authenticated/finance'
 import { Route as AuthenticatedFleetRouteImport } from './routes/_authenticated/fleet'
 import { Route as AuthenticatedGateScannerRouteImport } from './routes/_authenticated/gate-scanner'
+import { Route as AuthenticatedInboxRouteImport } from './routes/_authenticated/inbox'
 import { Route as AuthenticatedIntelligenceRouteImport } from './routes/_authenticated/intelligence'
 import { Route as AuthenticatedMembersRouteImport } from './routes/_authenticated/members'
 import { Route as AuthenticatedPaymentRouteImport } from './routes/_authenticated/payment'
@@ -196,6 +197,11 @@ const AuthenticatedGateScannerRoute =
     path: '/gate-scanner',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedInboxRoute = AuthenticatedInboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedIntelligenceRoute =
   AuthenticatedIntelligenceRouteImport.update({
     id: '/intelligence',
@@ -463,6 +469,7 @@ export interface FileRoutesByFullPath {
   '/finance': typeof AuthenticatedFinanceRoute
   '/fleet': typeof AuthenticatedFleetRoute
   '/gate-scanner': typeof AuthenticatedGateScannerRoute
+  '/inbox': typeof AuthenticatedInboxRoute
   '/intelligence': typeof AuthenticatedIntelligenceRoute
   '/members': typeof AuthenticatedMembersRoute
   '/payment': typeof AuthenticatedPaymentRoute
@@ -533,6 +540,7 @@ export interface FileRoutesByTo {
   '/finance': typeof AuthenticatedFinanceRoute
   '/fleet': typeof AuthenticatedFleetRoute
   '/gate-scanner': typeof AuthenticatedGateScannerRoute
+  '/inbox': typeof AuthenticatedInboxRoute
   '/intelligence': typeof AuthenticatedIntelligenceRoute
   '/members': typeof AuthenticatedMembersRoute
   '/payment': typeof AuthenticatedPaymentRoute
@@ -607,6 +615,7 @@ export interface FileRoutesById {
   '/_authenticated/finance': typeof AuthenticatedFinanceRoute
   '/_authenticated/fleet': typeof AuthenticatedFleetRoute
   '/_authenticated/gate-scanner': typeof AuthenticatedGateScannerRoute
+  '/_authenticated/inbox': typeof AuthenticatedInboxRoute
   '/_authenticated/intelligence': typeof AuthenticatedIntelligenceRoute
   '/_authenticated/members': typeof AuthenticatedMembersRoute
   '/_authenticated/payment': typeof AuthenticatedPaymentRoute
@@ -681,6 +690,7 @@ export interface FileRouteTypes {
     | '/finance'
     | '/fleet'
     | '/gate-scanner'
+    | '/inbox'
     | '/intelligence'
     | '/members'
     | '/payment'
@@ -751,6 +761,7 @@ export interface FileRouteTypes {
     | '/finance'
     | '/fleet'
     | '/gate-scanner'
+    | '/inbox'
     | '/intelligence'
     | '/members'
     | '/payment'
@@ -824,6 +835,7 @@ export interface FileRouteTypes {
     | '/_authenticated/finance'
     | '/_authenticated/fleet'
     | '/_authenticated/gate-scanner'
+    | '/_authenticated/inbox'
     | '/_authenticated/intelligence'
     | '/_authenticated/members'
     | '/_authenticated/payment'
@@ -1068,6 +1080,13 @@ declare module '@tanstack/react-router' {
       path: '/gate-scanner'
       fullPath: '/gate-scanner'
       preLoaderRoute: typeof AuthenticatedGateScannerRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/inbox': {
+      id: '/_authenticated/inbox'
+      path: '/inbox'
+      fullPath: '/inbox'
+      preLoaderRoute: typeof AuthenticatedInboxRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/intelligence': {
@@ -1416,6 +1435,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedFinanceRoute: typeof AuthenticatedFinanceRoute
   AuthenticatedFleetRoute: typeof AuthenticatedFleetRoute
   AuthenticatedGateScannerRoute: typeof AuthenticatedGateScannerRoute
+  AuthenticatedInboxRoute: typeof AuthenticatedInboxRoute
   AuthenticatedIntelligenceRoute: typeof AuthenticatedIntelligenceRoute
   AuthenticatedMembersRoute: typeof AuthenticatedMembersRoute
   AuthenticatedPaymentRoute: typeof AuthenticatedPaymentRoute
@@ -1432,6 +1452,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedFinanceRoute: AuthenticatedFinanceRoute,
   AuthenticatedFleetRoute: AuthenticatedFleetRoute,
   AuthenticatedGateScannerRoute: AuthenticatedGateScannerRoute,
+  AuthenticatedInboxRoute: AuthenticatedInboxRoute,
   AuthenticatedIntelligenceRoute: AuthenticatedIntelligenceRoute,
   AuthenticatedMembersRoute: AuthenticatedMembersRoute,
   AuthenticatedPaymentRoute: AuthenticatedPaymentRoute,
