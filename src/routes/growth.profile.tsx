@@ -1,15 +1,21 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 
 import { supabase } from "@/integrations/supabase/client";
-import { getMarketerProfile, updateMarketerProfile, uploadMarketerPhoto } from "@/lib/marketer.functions";
+import {
+  getMarketerProfile,
+  getMarketerPhotoUrl,
+  updateMarketerProfile,
+  uploadMarketerPhoto,
+} from "@/lib/marketer.functions";
 import { pageSeo } from "@/lib/seo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LocationPicker } from "@/components/location-picker";
+import { PhotoPicker } from "@/components/photo-picker";
 import { LAGOS_LOCATIONS } from "@/lib/lagos-locations";
 
 export const Route = createFileRoute("/growth/profile")({
@@ -27,6 +33,7 @@ function GrowthProfile() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const getProfile = useServerFn(getMarketerProfile);
+  const getPhotoUrl = useServerFn(getMarketerPhotoUrl);
   const updateProfile = useServerFn(updateMarketerProfile);
   const uploadPhoto = useServerFn(uploadMarketerPhoto);
 
@@ -37,22 +44,52 @@ function GrowthProfile() {
   const [stateVal, setStateVal] = useState("");
   const [lga, setLga] = useState("");
   const [territory, setTerritory] = useState("");
-  const [bankName, setBankName] = useState("");
-  const [bankAccountNumber, setBankAccountNumber] = useState("");
-  const [bankAccountName, setBankAccountName] = useState("");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
 
-  const { data: session } = useQuery({
+  const { data: session, isLoading: sessionLoading } = useQuery({
     queryKey: ["supabase-session"],
     queryFn: async () => {
       const { data } = await supabase.auth.getSession();
       return data.session;
     },
   });
+
+  const { data: photo } = useQuery({
+    queryKey: ["marketer-photo"],
+    queryFn: async () => {
+      try {
+        return await getPhotoUrl();
+      } catch {
+        return { url: null as string | null };
+      }
+    },
+    enabled: !!session,
+  });
+
+  useEffect(() => {
+    if (photo?.url) setPhotoPreview(photo.url);
+  }, [photo?.url]);
+
+  const handlePhotoChange = async (dataUrl: string | null) => {
+    if (!dataUrl) return;
+    setPhotoPreview(dataUrl);
+    setPhotoBusy(true);
+    setPhotoError(null);
+    try {
+      await uploadPhoto({ data: { photo: dataUrl } });
+      queryClient.invalidateQueries({ queryKey: ["marketer-photo"] });
+      queryClient.invalidateQueries({ queryKey: ["marketer-profile"] });
+    } catch (err) {
+      setPhotoError(err instanceof Error ? err.message : "Upload failed.");
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
 
   const { data: profile, isLoading } = useQuery({
     queryKey: ["marketer-profile"],
@@ -67,8 +104,8 @@ function GrowthProfile() {
   });
 
   useEffect(() => {
-    if (!session) navigate({ to: "/growth/login" });
-  }, [session, navigate]);
+    if (!sessionLoading && !session) navigate({ to: "/growth/login" });
+  }, [sessionLoading, session, navigate]);
 
   useEffect(() => {
     if (profile) {
@@ -80,9 +117,6 @@ function GrowthProfile() {
       setStateVal((p["state"] as string) ?? "");
       setLga((p["lga"] as string) ?? "");
       setTerritory((p["preferred_territory"] as string) ?? "");
-      setBankName((p["bank_name"] as string) ?? "");
-      setBankAccountNumber((p["bank_account_number"] as string) ?? "");
-      setBankAccountName((p["bank_account_name"] as string) ?? "");
     }
   }, [profile]);
 
@@ -101,9 +135,6 @@ function GrowthProfile() {
           state: stateVal,
           lga,
           preferredTerritory: territory,
-          bankName,
-          bankAccountNumber,
-          bankAccountName,
         },
       });
       setSaved(true);
@@ -128,7 +159,7 @@ function GrowthProfile() {
       <div className="mx-auto max-w-2xl px-6 py-12">
         <div className="flex items-center justify-between">
           <h1 className="font-display text-3xl font-bold">Edit profile</h1>
-          <Button variant="outline" onClick={() => navigate({ to: "/partner" })}>
+          <Button variant="outline" onClick={() => navigate({ to: "/growth/dashboard" })}>
             Back to dashboard
           </Button>
         </div>
@@ -139,35 +170,19 @@ function GrowthProfile() {
         <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
           <div className="space-y-4">
             <div>
-              <Label htmlFor="photo">Profile photo</Label>
-              <input
-                id="photo"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  setPhotoBusy(true);
-                  setPhotoError(null);
-                  try {
-                    const reader = new FileReader();
-                    const dataUrl = await new Promise<string>((resolve, reject) => {
-                      reader.onload = () => resolve(reader.result as string);
-                      reader.onerror = reject;
-                      reader.readAsDataURL(file);
-                    });
-                    await uploadPhoto({ data: { photo: dataUrl } });
-                    queryClient.invalidateQueries({ queryKey: ["marketer-profile"] });
-                  } catch (err) {
-                    setPhotoError(err instanceof Error ? err.message : "Upload failed.");
-                  } finally {
-                    setPhotoBusy(false);
-                  }
-                }}
-                disabled={photoBusy}
-                className="mt-1 block w-full text-sm"
-              />
-              {photoBusy && <p className="mt-1 text-sm text-muted-foreground">Uploading…</p>}
+              <Label>Profile photo</Label>
+              <div className="mt-2 flex items-center gap-4">
+                <PhotoPicker
+                  value={photoPreview}
+                  onChange={handlePhotoChange}
+                  label="Add photo"
+                  className="size-24 rounded-full"
+                />
+                <p className="text-sm text-muted-foreground">
+                  A clear photo of your face. This is the picture shown on your partner dashboard.
+                </p>
+              </div>
+              {photoBusy && <p className="mt-1 text-sm text-muted-foreground">Uploading...</p>}
               {photoError && (
                 <p className="mt-1 text-sm text-destructive">{photoError}</p>
               )}
@@ -204,31 +219,15 @@ function GrowthProfile() {
             </div>
           </div>
 
-          <div className="space-y-4 border-t pt-6">
+          <div className="space-y-2 border-t pt-6">
             <h2 className="text-lg font-semibold">Bank details</h2>
             <p className="text-sm text-muted-foreground">
-              Used for commission payouts. Only you and authorized finance admins can see these.
+              Your payout bank account is added and verified in Wallet, where the account name is
+              checked against your profile name. Use the full name above so the check passes.
             </p>
-            <div>
-              <Label htmlFor="bankName">Bank name</Label>
-              <Input id="bankName" value={bankName} onChange={(e) => setBankName(e.target.value)} />
-            </div>
-            <div>
-              <Label htmlFor="bankAccountNumber">Account number</Label>
-              <Input
-                id="bankAccountNumber"
-                value={bankAccountNumber}
-                onChange={(e) => setBankAccountNumber(e.target.value)}
-              />
-            </div>
-            <div>
-              <Label htmlFor="bankAccountName">Account name</Label>
-              <Input
-                id="bankAccountName"
-                value={bankAccountName}
-                onChange={(e) => setBankAccountName(e.target.value)}
-              />
-            </div>
+            <Button asChild variant="outline">
+              <Link to="/growth/wallet">Manage bank account in Wallet</Link>
+            </Button>
           </div>
 
           {error && (

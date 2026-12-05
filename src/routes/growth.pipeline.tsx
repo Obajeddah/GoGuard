@@ -287,7 +287,7 @@ function GrowthPipeline() {
                 <div>
                   <p className="font-semibold">{a.school_name}</p>
                   <p className="text-xs text-muted-foreground">
-                    {a.contact_name ?? "—"} · {a.contact_email ?? "—"} · {a.contact_phone ?? "—"}
+                    {a.contact_name ?? "-"} · {a.contact_email ?? "-"} · {a.contact_phone ?? "-"}
                   </p>
                   {a.territory_name && (
                     <p className="text-xs text-muted-foreground">Territory: {a.territory_name}</p>

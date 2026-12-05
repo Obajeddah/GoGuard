@@ -1,6 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
 import { getMarketerProfile } from "@/lib/marketer.functions";
@@ -23,7 +22,6 @@ export const Route = createFileRoute("/growth/login")({
 
 function GrowthLogin() {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const getProfile = useServerFn(getMarketerProfile);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -72,7 +70,7 @@ function GrowthLogin() {
       // Profile lookup failed; allow navigation anyway
     }
     setBusy(false);
-    navigate({ to: "/partner" });
+    navigate({ to: "/growth/dashboard" });
   }
 
   return (

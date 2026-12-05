@@ -121,7 +121,7 @@ function GrowthCommissions() {
                   <td className="py-3 px-4">
                     <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{c.status}</span>
                   </td>
-                  <td className="py-3 px-4 text-muted-foreground">{c.notes ?? "—"}</td>
+                  <td className="py-3 px-4 text-muted-foreground">{c.notes ?? "-"}</td>
                 </tr>
               ))}
               {rows.length === 0 && (

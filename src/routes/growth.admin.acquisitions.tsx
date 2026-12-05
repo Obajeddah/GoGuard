@@ -367,11 +367,11 @@ function AcquisitionsPage() {
                   </td>
                   <td className="py-3 px-4 font-medium">{r.school_name}</td>
                   <td className="py-3 px-4 text-xs">
-                    <div>{r.contact_name ?? "—"}</div>
-                    <div>{r.contact_email ?? "—"}</div>
-                    <div>{r.contact_phone ?? "—"}</div>
+                    <div>{r.contact_name ?? "-"}</div>
+                    <div>{r.contact_email ?? "-"}</div>
+                    <div>{r.contact_phone ?? "-"}</div>
                   </td>
-                  <td className="py-3 px-4">{r.territory_name ?? "—"}</td>
+                  <td className="py-3 px-4">{r.territory_name ?? "-"}</td>
                   <td className="py-3 px-4">
                     <Select
                       value={r.pipeline_stage}

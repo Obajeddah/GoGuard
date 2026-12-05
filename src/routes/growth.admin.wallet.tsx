@@ -168,7 +168,7 @@ function GrowthAdminWallet() {
                   <td className="py-3 px-4">{t.marketer_name} <span className="text-xs text-muted-foreground">({t.marketer_code})</span></td>
                   <td className="py-3 px-4">{t.transaction_type}</td>
                   <td className="py-3 px-4 font-medium">{t.amount_naira.toLocaleString()}</td>
-                  <td className="py-3 px-4">{t.description ?? "—"}</td>
+                  <td className="py-3 px-4">{t.description ?? "-"}</td>
                 </tr>
               ))}
               {!isLoading && (txs ?? []).length === 0 && (

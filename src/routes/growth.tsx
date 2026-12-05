@@ -1,4 +1,4 @@
-import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
+import { createFileRoute, Outlet } from "@tanstack/react-router";
 
 import { Brand } from "@/components/brand";
 import { pageSeo } from "@/lib/seo";
@@ -21,34 +21,12 @@ function GrowthLayout() {
       <div className="grid-lines pointer-events-none absolute inset-0 -z-10 opacity-40 [mask-image:radial-gradient(ellipse_at_top,black,transparent_70%)]" aria-hidden />
 
       <header className="sticky top-3 z-30 mx-auto mt-3 w-[calc(100%-1.5rem)] max-w-6xl">
-        <div className="glass flex h-14 items-center justify-between rounded-full pl-5 pr-2">
+        <div className="glass flex h-14 items-center gap-3 rounded-full pl-5 pr-4">
           <Brand />
-          <nav className="flex items-center gap-1">
-            <Link
-              to="/growth"
-              className="inline-flex h-8 items-center justify-center rounded-full px-3 text-xs font-medium hover:bg-accent hover:text-accent-foreground"
-            >
-              Home
-            </Link>
-            <Link
-              to="/growth/dashboard"
-              className="inline-flex h-8 items-center justify-center rounded-full px-3 text-xs font-medium hover:bg-accent hover:text-accent-foreground"
-            >
-              Dashboard
-            </Link>
-            <Link
-              to="/growth/login"
-              className="inline-flex h-8 items-center justify-center rounded-full px-3 text-xs font-medium hover:bg-accent hover:text-accent-foreground"
-            >
-              Sign in
-            </Link>
-            <Link
-              to="/growth/register"
-              className="inline-flex h-8 items-center justify-center rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-            >
-              Register
-            </Link>
-          </nav>
+          <span className="inline-flex shrink-0 items-center gap-1 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700">
+            <span className="size-1.5 rounded-full bg-blue-600" aria-hidden />
+            Partner
+          </span>
         </div>
       </header>
 

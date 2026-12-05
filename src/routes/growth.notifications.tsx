@@ -24,8 +24,8 @@ interface Notification {
   title: string;
   body: string | null;
   notification_type: string;
-  is_read: boolean;
-  link_url: string | null;
+  read_at: string | null;
+  link: string | null;
   created_at: string;
 }
 
@@ -88,7 +88,7 @@ function GrowthNotifications() {
   }
 
   const list = notifications ?? [];
-  const unread = list.filter((n) => !n.is_read).length;
+  const unread = list.filter((n) => !n.read_at).length;
 
   return (
     <div className="relative">
@@ -116,7 +116,7 @@ function GrowthNotifications() {
           {list.map((n) => (
             <div
               key={n.id}
-              className={`rounded-xl border p-4 ${n.is_read ? "bg-card" : "bg-card border-primary/40"}`}
+              className={`rounded-xl border p-4 ${n.read_at ? "bg-card" : "bg-card border-primary/40"}`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -126,14 +126,14 @@ function GrowthNotifications() {
                     {new Date(n.created_at).toLocaleString("en-NG")}
                   </p>
                 </div>
-                {!n.is_read && (
+                {!n.read_at && (
                   <Button size="sm" variant="outline" onClick={() => handleMarkRead(n.id)}>
                     Mark read
                   </Button>
                 )}
               </div>
-              {n.link_url && (
-                <a href={n.link_url} className="mt-2 block text-xs text-primary underline">
+              {n.link && (
+                <a href={n.link} className="mt-2 block text-xs text-primary underline">
                   Open →
                 </a>
               )}

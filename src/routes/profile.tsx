@@ -128,7 +128,7 @@ function GrowthProfile() {
       <div className="mx-auto max-w-2xl px-6 py-12">
         <div className="flex items-center justify-between">
           <h1 className="text-3xl font-bold">Edit profile</h1>
-          <Button variant="outline" onClick={() => navigate({ to: "/partner" })}>
+          <Button variant="outline" onClick={() => navigate({ to: "/growth/dashboard" })}>
             Back to dashboard
           </Button>
         </div>

@@ -145,7 +145,7 @@ function GrowthAdminReferrals() {
                   <td className="py-3 px-4">{c.marketer_name} <span className="text-xs text-muted-foreground">({c.marketer_code})</span></td>
                   <td className="py-3 px-4 font-mono text-xs">{c.code}</td>
                   <td className="py-3 px-4">{c.is_primary ? "Yes" : "No"}</td>
-                  <td className="py-3 px-4">{c.revoked_at ? new Date(c.revoked_at).toLocaleDateString("en-NG") : "—"}</td>
+                  <td className="py-3 px-4">{c.revoked_at ? new Date(c.revoked_at).toLocaleDateString("en-NG") : "-"}</td>
                   <td className="py-3 px-4 text-muted-foreground">{new Date(c.created_at).toLocaleDateString("en-NG")}</td>
                   <td className="py-3 px-4">
                     {!c.is_primary && !c.revoked_at && (

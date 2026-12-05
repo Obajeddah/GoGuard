@@ -7,6 +7,8 @@ export interface OutgoingEmail {
   html: string;
   /** The school name shown as the sender, e.g. "Greenfield Academy - via GoGuard". */
   fromName?: string;
+  /** Where a reply should go, so the recipient can answer the sender directly. */
+  replyTo?: string;
 }
 
 /** Pull the bare address out of EMAIL_FROM, keeping its domain for replies. */
@@ -50,8 +52,22 @@ export async function sendEmail(mail: OutgoingEmail): Promise<void> {
     headers,
     body: JSON.stringify(
       resend
-        ? { from, to: [mail.to], subject: mail.subject, text: mail.text, html: mail.html }
-        : { from, to: mail.to, subject: mail.subject, text: mail.text, html: mail.html },
+        ? {
+            from,
+            to: [mail.to],
+            subject: mail.subject,
+            text: mail.text,
+            html: mail.html,
+            ...(mail.replyTo ? { reply_to: mail.replyTo } : {}),
+          }
+        : {
+            from,
+            to: mail.to,
+            subject: mail.subject,
+            text: mail.text,
+            html: mail.html,
+            ...(mail.replyTo ? { reply_to: mail.replyTo } : {}),
+          },
     ),
   });
   if (!response.ok) {

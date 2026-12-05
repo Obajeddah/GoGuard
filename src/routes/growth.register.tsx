@@ -69,7 +69,7 @@ function GrowthRegister() {
       setSignupTicket(ticket);
 
       const authLink = new URL("/auth", window.location.origin);
-      authLink.searchParams.set("redirect", "/partner");
+      authLink.searchParams.set("redirect", "/growth/dashboard");
 
       const { error } = await supabase.auth.signUp({
         email: email.trim(),

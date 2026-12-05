@@ -95,7 +95,7 @@ function AuthPage() {
         const { data } = await supabase.auth.getSession();
         if (data.session) {
           const me = await queryClient.fetchQuery({ ...meQueryOptions, staleTime: 0 });
-          navigate({ to: "/partner" });
+          navigate({ to: "/growth/dashboard" });
         }
       })();
       return;
@@ -151,9 +151,9 @@ function AuthPage() {
       if (cancelled) return;
       setConfirming(false);
       const target = safeRedirect ?? storedRedirect();
-      if (growthMode && isMarketer) navigate({ to: "/partner" });
+      if (growthMode && isMarketer) navigate({ to: "/growth/dashboard" });
       else if (target) window.location.assign(target);
-      else if (isMarketer) window.location.assign("https://growth.goguard.ng/partner");
+      else if (isMarketer) window.location.assign("https://growth.goguard.ng/growth/dashboard");
       else navigate({ to: homeFor(accessOf(me)) });
     })();
 
@@ -180,7 +180,7 @@ function AuthPage() {
     const me = await queryClient.fetchQuery({ ...meQueryOptions, staleTime: 0 });
     setBusy(false);
     const target = safeRedirect ?? storedRedirect();
-    if (growthMode) navigate({ to: "/partner" });
+    if (growthMode) navigate({ to: "/growth/dashboard" });
     else if (target) window.location.assign(target);
     else navigate({ to: homeFor(accessOf(me)) });
   }

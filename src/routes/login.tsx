@@ -72,7 +72,7 @@ function GrowthLogin() {
       // Profile lookup failed; allow navigation anyway
     }
     setBusy(false);
-    navigate({ to: "/partner" });
+    navigate({ to: "/growth/dashboard" });
   }
 
   return (

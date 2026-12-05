@@ -116,15 +116,15 @@ function AdminFraud() {
                     {f.marketer_name} ({f.marketer_code})
                   </p>
                   <p className="mt-2 text-sm text-destructive">
-                    Reason: {f.fraud_reason ?? "—"}
+                    Reason: {f.fraud_reason ?? "-"}
                   </p>
                   <div className="mt-2 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
                     <span>Stage: {f.pipeline_stage}</span>
                     <span>Status: {f.status}</span>
-                    <span>IP: {f.ip_address ?? "—"}</span>
-                    <span>Device: {f.device_fingerprint ?? "—"}</span>
+                    <span>IP: {f.ip_address ?? "-"}</span>
+                    <span>Device: {f.device_fingerprint ?? "-"}</span>
                     <span>
-                      GPS: {f.gps_lat != null && f.gps_lng != null ? `${f.gps_lat}, ${f.gps_lng}` : "— (not conclusive proof)"}
+                      GPS: {f.gps_lat != null && f.gps_lng != null ? `${f.gps_lat}, ${f.gps_lng}` : "not captured"}
                     </span>
                     <span>Created: {new Date(f.created_at).toLocaleString("en-NG")}</span>
                   </div>
