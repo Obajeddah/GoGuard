@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 
 import { supabase } from "@/integrations/supabase/client";
-import { listAllPayouts, approvePayout, markPayoutPaid, rejectPayout } from "@/lib/marketer.functions";
+import { listAllPayouts, approvePayout, markPayoutPaid, rejectPayout, retryPayoutTransfer } from "@/lib/marketer.functions";
 import { pageSeo } from "@/lib/seo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,6 +36,9 @@ interface PayoutRow {
   requested_at: string;
   reviewed_at: string | null;
   paid_at: string | null;
+  transfer_status: string | null;
+  transfer_error: string | null;
+  transfer_reference: string | null;
 }
 
 function PayoutsPage() {
@@ -45,10 +48,12 @@ function PayoutsPage() {
   const approveFn = useServerFn(approvePayout);
   const paidFn = useServerFn(markPayoutPaid);
   const rejectFn = useServerFn(rejectPayout);
+  const retryFn = useServerFn(retryPayoutTransfer);
 
   const [filter, setFilter] = useState<"all" | "pending" | "approved" | "paid" | "rejected">("pending");
   const [busy, setBusy] = useState<string | null>(null);
   const [rejectNotes, setRejectNotes] = useState<Record<string, string>>({});
+  const [transferMsg, setTransferMsg] = useState<Record<string, string>>({});
 
   const { data: session } = useQuery({
     queryKey: ["supabase-session"],
@@ -73,11 +78,31 @@ function PayoutsPage() {
 
   const handleApprove = async (id: string) => {
     setBusy(id);
+    setTransferMsg((prev) => ({ ...prev, [id]: "" }));
     try {
-      await approveFn({ data: { payoutId: id } });
+      const result = (await approveFn({ data: { payoutId: id } })) as {
+        transferStatus?: string;
+        message?: string;
+      };
+      setTransferMsg((prev) => ({ ...prev, [id]: result?.message ?? "Approved." }));
       queryClient.invalidateQueries({ queryKey: ["admin-payouts"] });
     } catch (e) {
       console.error("Approve failed", e);
+      setTransferMsg((prev) => ({ ...prev, [id]: e instanceof Error ? e.message : "Approve failed." }));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleRetry = async (id: string) => {
+    setBusy(id);
+    try {
+      const result = (await retryFn({ data: { payoutId: id } })) as { message?: string };
+      setTransferMsg((prev) => ({ ...prev, [id]: result?.message ?? "Refreshed." }));
+      queryClient.invalidateQueries({ queryKey: ["admin-payouts"] });
+    } catch (e) {
+      console.error("Retry failed", e);
+      setTransferMsg((prev) => ({ ...prev, [id]: e instanceof Error ? e.message : "Retry failed." }));
     } finally {
       setBusy(null);
     }
@@ -160,9 +185,18 @@ function PayoutsPage() {
                   </td>
                   <td className="py-3 px-4 font-semibold">{p.amount_naira.toLocaleString()}</td>
                   <td className="py-3 px-4 text-xs">
-                    <div>{p.bank_name ?? "—"}</div>
-                    <div>{p.bank_account_number ?? "—"}</div>
-                    <div>{p.bank_account_name ?? "—"}</div>
+                    <div>{p.bank_name ?? "-"}</div>
+                    <div>{p.bank_account_number ?? "-"}</div>
+                    <div>{p.bank_account_name ?? "-"}</div>
+                    {p.transfer_status && (
+                      <div className="mt-1 font-medium">Transfer: {p.transfer_status}</div>
+                    )}
+                    {p.transfer_error && (
+                      <div className="mt-1 text-red-600">{p.transfer_error}</div>
+                    )}
+                    {transferMsg[p.id] && (
+                      <div className="mt-1 text-muted-foreground">{transferMsg[p.id]}</div>
+                    )}
                   </td>
                   <td className="py-3 px-4">
                     <span
@@ -187,7 +221,7 @@ function PayoutsPage() {
                       {p.status === "pending" && (
                         <>
                           <Button size="sm" onClick={() => handleApprove(p.id)} disabled={busy === p.id}>
-                            {busy === p.id ? "…" : "Approve"}
+                            {busy === p.id ? "…" : "Approve and pay"}
                           </Button>
                           <Input
                             placeholder="Reject reason"
@@ -208,9 +242,19 @@ function PayoutsPage() {
                         </>
                       )}
                       {p.status === "approved" && (
-                        <Button size="sm" onClick={() => handleMarkPaid(p.id)} disabled={busy === p.id}>
-                          {busy === p.id ? "…" : "Mark paid"}
-                        </Button>
+                        <div className="flex flex-col gap-2">
+                          {(p.transfer_status === "failed" ||
+                            p.transfer_status === "pending" ||
+                            p.transfer_status === "otp" ||
+                            !p.transfer_status) && (
+                            <Button size="sm" variant="outline" onClick={() => handleRetry(p.id)} disabled={busy === p.id}>
+                              {busy === p.id ? "…" : "Retry transfer"}
+                            </Button>
+                          )}
+                          <Button size="sm" onClick={() => handleMarkPaid(p.id)} disabled={busy === p.id}>
+                            {busy === p.id ? "…" : "Mark paid"}
+                          </Button>
+                        </div>
                       )}
                     </div>
                   </td>
