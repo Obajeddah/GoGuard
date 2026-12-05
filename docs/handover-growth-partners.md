@@ -1,7 +1,7 @@
 # Growth Partner handover: payout, rewards and tasks
 
 This note continues the four phase build agreed after the verification pass.
-Phase 1 is finished and checked. Phases 2, 3 and 4 are not started.
+Phase 1 is finished and checked. Phases 2, 3 and 4 are now implemented and checked locally; they have not been pushed.
 
 ## What the verification found
 
