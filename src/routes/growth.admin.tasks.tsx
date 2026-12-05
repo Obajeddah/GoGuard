@@ -37,6 +37,8 @@ interface Task {
   due_at: string | null;
   created_at: string;
   marketer_name: string;
+  pending_submissions?: number;
+  approved_submissions?: number;
 }
 
 interface Submission {
@@ -237,6 +239,7 @@ function AdminTasks() {
                 <th className="py-3 px-4 text-left font-medium">Assigned to</th>
                 <th className="py-3 px-4 text-left font-medium">Priority</th>
                 <th className="py-3 px-4 text-left font-medium">Status</th>
+                <th className="py-3 px-4 text-left font-medium">Submissions</th>
                 <th className="py-3 px-4 text-left font-medium">Due</th>
               </tr>
             </thead>
@@ -249,14 +252,17 @@ function AdminTasks() {
                   <td className="py-3 px-4">
                     <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{t.status}</span>
                   </td>
+                  <td className="py-3 px-4 text-xs text-muted-foreground">
+                    {t.pending_submissions ?? 0} pending, {t.approved_submissions ?? 0} approved
+                  </td>
                   <td className="py-3 px-4 text-muted-foreground">
-                    {t.due_at ? new Date(t.due_at).toLocaleDateString("en-NG") : "—"}
+                    {t.due_at ? new Date(t.due_at).toLocaleDateString("en-NG") : "-"}
                   </td>
                 </tr>
               ))}
               {(tasks ?? []).length === 0 && (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-muted-foreground">
+                  <td colSpan={6} className="py-8 text-center text-muted-foreground">
                     No tasks yet.
                   </td>
                 </tr>

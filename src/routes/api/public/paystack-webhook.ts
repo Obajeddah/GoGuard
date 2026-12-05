@@ -20,6 +20,17 @@ export const Route = createFileRoute("/api/public/paystack-webhook")({
         if (parsed.kind === "bad") return new Response("Bad request", { status: 400 });
         if (parsed.kind === "ignore") return new Response("ok");
 
+        if (parsed.kind === "transfer") {
+          if (parsed.event === "transfer.success" || parsed.transfer.status === "success") {
+            const { settlePayoutTransferByReference } = await import("@/lib/marketer.functions");
+            await settlePayoutTransferByReference(parsed.transfer.reference);
+          } else if (parsed.event === "transfer.failed") {
+            const { markPayoutTransferFailed } = await import("@/lib/marketer.functions");
+            await markPayoutTransferFailed(parsed.transfer.reference, "Paystack reported a failed transfer.");
+          }
+          return new Response("ok");
+        }
+
         try {
           // A bus-slot payment adds buses to the school, not plan time, so it is
           // settled by its own function. Both are safe to call twice.

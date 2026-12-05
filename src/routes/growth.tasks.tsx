@@ -30,6 +30,9 @@ interface Task {
   status: string;
   due_at: string | null;
   created_at: string;
+  my_submission_status: string | null;
+  my_submission_at: string | null;
+  my_review_notes: string | null;
 }
 
 interface Submission {
@@ -151,7 +154,20 @@ function GrowthTasks() {
                   Due: {new Date(t.due_at).toLocaleDateString("en-NG")}
                 </p>
               )}
-              {selected !== t.id ? (
+              {t.my_submission_status === "pending" ? (
+                <p className="mt-3 text-sm text-muted-foreground">Submitted, waiting for review.</p>
+              ) : t.my_submission_status === "approved" ? (
+                <p className="mt-3 text-sm text-green-700">Approved. Thank you.</p>
+              ) : t.my_submission_status === "rejected" ? (
+                <>
+                  {t.my_review_notes && (
+                    <p className="mt-3 text-sm text-red-600">Review notes: {t.my_review_notes}</p>
+                  )}
+                  <Button className="mt-3" size="sm" onClick={() => setSelected(t.id)}>
+                    Resubmit
+                  </Button>
+                </>
+              ) : selected !== t.id ? (
                 <Button className="mt-3" size="sm" onClick={() => setSelected(t.id)}>
                   Submit completion
                 </Button>
@@ -206,7 +222,7 @@ function GrowthTasks() {
                       <td className="py-2 px-4 text-muted-foreground">
                         {new Date(s.created_at).toLocaleDateString("en-NG")}
                       </td>
-                      <td className="py-2 px-4 text-muted-foreground">{s.review_notes ?? "—"}</td>
+                      <td className="py-2 px-4 text-muted-foreground">{s.review_notes ?? "-"}</td>
                     </tr>
                   ))}
                 </tbody>

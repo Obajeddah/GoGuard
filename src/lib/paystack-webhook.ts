@@ -16,10 +16,20 @@ const chargeSchema = z.object({
   status: z.string(),
 });
 
+const transferSchema = z.object({
+  reference: z.string().regex(/^po_[0-9a-f-]{36}$/),
+  status: z.string(),
+  amount: z.number().int().positive().optional(),
+});
+
 export type ChargeSuccess = z.infer<typeof chargeSchema>;
+export type TransferSuccess = z.infer<typeof transferSchema>;
 
 export type ParsedWebhook =
-  { kind: "bad" } | { kind: "ignore" } | { kind: "charge"; charge: ChargeSuccess };
+  | { kind: "bad" }
+  | { kind: "ignore" }
+  | { kind: "charge"; charge: ChargeSuccess }
+  | { kind: "transfer"; event: string; transfer: TransferSuccess };
 
 /** Parses a verified Paystack body without ever settling a payment. */
 export function parsePaystackEvent(raw: string): ParsedWebhook {
@@ -31,11 +41,20 @@ export function parsePaystackEvent(raw: string): ParsedWebhook {
   }
   const envelope = envelopeSchema.safeParse(json);
   if (!envelope.success) return { kind: "bad" };
-  if (envelope.data.event !== "charge.success") return { kind: "ignore" };
 
-  const charge = chargeSchema.safeParse(envelope.data.data);
-  if (!charge.success) return { kind: "bad" };
-  // Failed, abandoned or pending charges must never extend an entitlement.
-  if (charge.data.status !== "success") return { kind: "ignore" };
-  return { kind: "charge", charge: charge.data };
+  if (envelope.data.event === "charge.success") {
+    const charge = chargeSchema.safeParse(envelope.data.data);
+    if (!charge.success) return { kind: "bad" };
+    // Failed, abandoned or pending charges must never extend an entitlement.
+    if (charge.data.status !== "success") return { kind: "ignore" };
+    return { kind: "charge", charge: charge.data };
+  }
+
+  if (envelope.data.event.startsWith("transfer.")) {
+    const transfer = transferSchema.safeParse(envelope.data.data);
+    if (!transfer.success) return { kind: "bad" };
+    return { kind: "transfer", event: envelope.data.event, transfer: transfer.data };
+  }
+
+  return { kind: "ignore" };
 }

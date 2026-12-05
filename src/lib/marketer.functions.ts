@@ -4,6 +4,12 @@ import { createHash } from "node:crypto";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { encryptText, decryptText } from "@/lib/crypto.server";
+import {
+  resolveBankCode,
+  createTransferRecipient,
+  initiateTransfer,
+  verifyTransfer,
+} from "@/lib/paystack.server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { PARTNER_SUPPORT_EMAIL } from "@/lib/partner-support";
 import { payoutRequestEmail } from "@/lib/payout-email";
@@ -881,7 +887,173 @@ export const listAllPayouts = createServerFn({ method: "POST" })
   });
 
 /**
- * Admin: approve a payout request.
+ * Finalises a payout as paid and deducts it from pending commission.
+ * Safe to call more than once.
+ */
+async function finalizePayoutPaid(
+  db: ReturnType<typeof marketerDb>,
+  payoutId: string,
+  marketerId: string,
+  amount: number,
+): Promise<void> {
+  const { data: payout } = await db
+    .from("payout_requests")
+    .select("status")
+    .eq("id", payoutId)
+    .maybeSingle();
+  if (payout?.status === "paid") return;
+  const { data: marketer } = await db
+    .from("marketer_profiles")
+    .select("pending_commission_naira")
+    .eq("id", marketerId)
+    .single();
+  const currentPending = (marketer?.pending_commission_naira as number) ?? 0;
+  await db
+    .from("marketer_profiles")
+    .update({ pending_commission_naira: Math.max(0, currentPending - amount), updated_at: new Date().toISOString() })
+    .eq("id", marketerId);
+  await db
+    .from("payout_requests")
+    .update({ status: "paid", paid_at: new Date().toISOString(), transfer_status: "success", updated_at: new Date().toISOString() })
+    .eq("id", payoutId);
+}
+
+/**
+ * Runs the Paystack transfer for an approved payout. Returns the outcome so
+ * the admin page can show it. Never throws: failures are stored on the row.
+ */
+async function runPayoutTransfer(payoutId: string): Promise<{ transferStatus: string; message: string }> {
+  const db = marketerDb();
+  const { data: payout } = await db
+    .from("payout_requests")
+    .select("*")
+    .eq("id", payoutId)
+    .maybeSingle();
+  if (!payout) return { transferStatus: "failed", message: "Payout not found." };
+  const amount = (payout.amount_naira as number) ?? 0;
+  const bankName = (payout.bank_name as string) ?? "";
+  const accountNumber = (payout.bank_account_number as string) ?? "";
+  const accountName = (payout.bank_account_name as string) ?? "";
+  const marketerId = (payout.marketer_id as string) ?? "";
+  const reference = (payout.transfer_reference as string) || `po_${payoutId}`;
+  const now = new Date().toISOString();
+
+  // If a reference already exists, check Paystack first.
+  if (payout.transfer_reference) {
+    try {
+      const verified = await verifyTransfer(payout.transfer_reference as string);
+      if (verified.status === "success") {
+        await finalizePayoutPaid(db, payoutId, marketerId, amount);
+        return { transferStatus: "success", message: "Transfer confirmed by Paystack." };
+      }
+      if (verified.status === "pending" || verified.status === "otp") {
+        await db
+          .from("payout_requests")
+          .update({ transfer_status: verified.status, transfer_attempted_at: now })
+          .eq("id", payoutId);
+        return {
+          transferStatus: verified.status,
+          message: "Transfer is still processing in Paystack.",
+        };
+      }
+    } catch (error) {
+      console.error("[payout] verify failed", error);
+    }
+  }
+
+  let recipientCode = (payout.transfer_recipient_code as string) || null;
+  if (!recipientCode) {
+    const bank = await resolveBankCode(bankName).catch((error) => {
+      console.error("[payout] bank lookup failed", error);
+      return null;
+    });
+    if (!bank) {
+      const message = `Bank "${bankName}" was not found on Paystack. Ask the partner to re-enter the bank name exactly as Paystack lists it.`;
+      await db
+        .from("payout_requests")
+        .update({ transfer_status: "failed", transfer_error: message, transfer_attempted_at: now })
+        .eq("id", payoutId);
+      return { transferStatus: "failed", message };
+    }
+    try {
+      const recipient = await createTransferRecipient({
+        name: accountName,
+        accountNumber,
+        bankCode: bank.code,
+      });
+      recipientCode = recipient.recipient_code;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not create the Paystack recipient.";
+      await db
+        .from("payout_requests")
+        .update({ transfer_status: "failed", transfer_error: message, transfer_attempted_at: now })
+        .eq("id", payoutId);
+      return { transferStatus: "failed", message };
+    }
+  }
+
+  try {
+    const transfer = await initiateTransfer({
+      amountKobo: amount * 100,
+      recipientCode: recipientCode!,
+      reason: "GoGuard partner payout",
+      reference,
+    });
+    const status =
+      transfer.status === "success"
+        ? "success"
+        : transfer.status === "otp"
+          ? "otp"
+          : "pending";
+    await db
+      .from("payout_requests")
+      .update({
+        transfer_recipient_code: recipientCode,
+        transfer_code: transfer.transfer_code,
+        transfer_reference: reference,
+        transfer_status: status,
+        transfer_error: null,
+        transfer_attempted_at: now,
+      })
+      .eq("id", payoutId);
+    if (status === "success") {
+      await finalizePayoutPaid(db, payoutId, marketerId, amount);
+      return { transferStatus: "success", message: "Transfer sent by Paystack." };
+    }
+    if (status === "otp") {
+      return {
+        transferStatus: "otp",
+        message: "Paystack requires an OTP to complete this transfer. Finish it in the Paystack dashboard, then refresh here.",
+      };
+    }
+    return { transferStatus: "pending", message: "Transfer started and is processing in Paystack." };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Transfer failed.";
+    if (/duplicate|already exists/i.test(message) && reference) {
+      try {
+        const verified = await verifyTransfer(reference);
+        if (verified.status === "success") {
+          await db
+            .from("payout_requests")
+            .update({ transfer_status: "success", transfer_attempted_at: now })
+            .eq("id", payoutId);
+          await finalizePayoutPaid(db, payoutId, marketerId, amount);
+          return { transferStatus: "success", message: "Transfer confirmed by Paystack." };
+        }
+      } catch (verifyError) {
+        console.error("[payout] verify after duplicate failed", verifyError);
+      }
+    }
+    await db
+      .from("payout_requests")
+      .update({ transfer_status: "failed", transfer_error: message, transfer_attempted_at: now })
+      .eq("id", payoutId);
+    return { transferStatus: "failed", message };
+  }
+}
+
+/**
+ * Admin: approve a payout request and start the Paystack transfer.
  */
 export const approvePayout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -897,10 +1069,9 @@ export const approvePayout = createServerFn({ method: "POST" })
     const isAdmin = roles?.some((r: { role: string }) => r.role === "admin" || r.role === "super_admin");
     if (!isAdmin) throw new Error("Unauthorized: admin access required.");
 
-    // Get the payout to find marketer and amount.
     const { data: payout } = await db
       .from("payout_requests")
-      .select("marketer_id, amount_naira, status")
+      .select("id, status")
       .eq("id", data.payoutId)
       .single();
     if (!payout || payout.status !== "pending") throw new Error("Payout not found or not pending.");
@@ -915,8 +1086,74 @@ export const approvePayout = createServerFn({ method: "POST" })
       })
       .eq("id", data.payoutId);
     if (error) throw new Error("Failed to approve payout.");
-    return { ok: true };
+
+    const result = await runPayoutTransfer(data.payoutId);
+    return { ok: true, transferStatus: result.transferStatus, message: result.message };
   });
+
+/**
+ * Admin: retry or refresh a payout transfer.
+ */
+export const retryPayoutTransfer = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ payoutId: z.string().uuid() }).parse(input))
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: roles } = await db
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId);
+    const isAdmin = roles?.some((r: { role: string }) => r.role === "admin" || r.role === "super_admin");
+    if (!isAdmin) throw new Error("Unauthorized: admin access required.");
+    const { data: payout } = await db
+      .from("payout_requests")
+      .select("status")
+      .eq("id", data.payoutId)
+      .single();
+    if (!payout || payout.status !== "approved") throw new Error("Payout must be approved first.");
+    const result = await runPayoutTransfer(data.payoutId);
+    return { ok: true, transferStatus: result.transferStatus, message: result.message };
+  });
+
+/**
+ * Settles a payout transfer from a Paystack webhook or a manual check.
+ * Exported as a plain function so the webhook route can call it.
+ */
+export async function settlePayoutTransferByReference(reference: string): Promise<"paid" | "pending" | "unknown"> {
+  const db = marketerDb();
+  const { data: payout } = await db
+    .from("payout_requests")
+    .select("id, marketer_id, amount_naira")
+    .eq("transfer_reference", reference)
+    .maybeSingle();
+  if (!payout) return "unknown";
+  try {
+    const verified = await verifyTransfer(reference);
+    if (verified.status === "success") {
+      await finalizePayoutPaid(db, payout.id as string, payout.marketer_id as string, payout.amount_naira as number);
+      return "paid";
+    }
+    await db
+      .from("payout_requests")
+      .update({ transfer_status: verified.status, transfer_attempted_at: new Date().toISOString() })
+      .eq("id", payout.id);
+    return "pending";
+  } catch (error) {
+    console.error("[payout] settle by reference failed", error);
+    return "unknown";
+  }
+}
+
+/**
+ * Marks a failed transfer on a payout row.
+ */
+export async function markPayoutTransferFailed(reference: string, message: string): Promise<void> {
+  const db = marketerDb();
+  await db
+    .from("payout_requests")
+    .update({ transfer_status: "failed", transfer_error: message, transfer_attempted_at: new Date().toISOString() })
+    .eq("transfer_reference", reference);
+}
 
 /**
  * Admin: mark a payout as paid (deducts from pending commission).
@@ -2136,18 +2373,40 @@ export const listMyTasks = createServerFn({ method: "POST" })
       .or(`marketer_id.eq.${profile.id},marketer_id.is.null`)
       .order("created_at", { ascending: false });
     if (error) throw new Error("Failed to load tasks.");
-    return ((data ?? []) as TaskListRow[]).map((t) => ({
-      id: t.id,
-      marketer_id: t.marketer_id,
-      title: t.title,
-      description: t.description,
-      priority: t.priority,
-      status: t.status,
-      due_at: t.due_at,
-      completed_at: t.completed_at,
-      created_at: t.created_at,
-      marketer_name: (t.marketer_profiles?.full_name as string) ?? "All partners",
-    }));
+
+    const { data: submissions } = await db
+      .from("marketer_task_submissions")
+      .select("task_id, status, created_at, review_notes")
+      .eq("marketer_id", profile.id)
+      .order("created_at", { ascending: false });
+    const latestByTask = new Map<string, { status: string; created_at: string; review_notes: string | null }>();
+    for (const sub of (submissions ?? []) as Array<{
+      task_id: string;
+      status: string;
+      created_at: string;
+      review_notes: string | null;
+    }>) {
+      if (!latestByTask.has(sub.task_id)) latestByTask.set(sub.task_id, sub);
+    }
+
+    return ((data ?? []) as TaskListRow[]).map((t) => {
+      const mine = latestByTask.get(t.id);
+      return {
+        id: t.id,
+        marketer_id: t.marketer_id,
+        title: t.title,
+        description: t.description,
+        priority: t.priority,
+        status: t.status,
+        due_at: t.due_at,
+        completed_at: t.completed_at,
+        created_at: t.created_at,
+        marketer_name: (t.marketer_profiles?.full_name as string) ?? "All partners",
+        my_submission_status: mine?.status ?? null,
+        my_submission_at: mine?.created_at ?? null,
+        my_review_notes: mine?.review_notes ?? null,
+      };
+    });
   });
 
 /** Marketer: submit completion for a task. */
@@ -2171,6 +2430,17 @@ export const submitTask = createServerFn({ method: "POST" })
       .maybeSingle();
     if (!profile) throw new Error("Marketer profile not found.");
 
+    const { data: existing } = await db
+      .from("marketer_task_submissions")
+      .select("id, status")
+      .eq("task_id", data.taskId)
+      .eq("marketer_id", profile.id)
+      .order("created_at", { ascending: false })
+      .limit(1);
+    const latest = (existing ?? [])[0] as { id: string; status: string } | undefined;
+    if (latest?.status === "pending")
+      throw new Error("You already submitted this task and it is waiting for review.");
+
     const { error } = await db.from("marketer_task_submissions").insert({
       task_id: data.taskId,
       marketer_id: profile.id,
@@ -2179,12 +2449,6 @@ export const submitTask = createServerFn({ method: "POST" })
       status: "pending",
     });
     if (error) throw new Error("Failed to submit task.");
-
-    // Mark task in_progress/submitted.
-    await db
-      .from("marketer_tasks")
-      .update({ status: "submitted", updated_at: new Date().toISOString() })
-      .eq("id", data.taskId);
 
     return { ok: true };
   });
@@ -2236,17 +2500,34 @@ export const listAllTasks = createServerFn({ method: "POST" })
       .select("*, marketer_profiles(full_name, marketer_id)")
       .order("created_at", { ascending: false });
     if (error) throw new Error("Failed to load tasks.");
-    return ((data ?? []) as TaskListRow[]).map((t) => ({
-      id: t.id,
-      marketer_id: t.marketer_id,
-      title: t.title,
-      description: t.description,
-      priority: t.priority,
-      status: t.status,
-      due_at: t.due_at,
-      created_at: t.created_at,
-      marketer_name: (t.marketer_profiles?.full_name as string) ?? "All partners",
-    }));
+
+    const { data: submissions } = await db
+      .from("marketer_task_submissions")
+      .select("task_id, status");
+    const counts = new Map<string, { pending: number; approved: number }>();
+    for (const sub of (submissions ?? []) as Array<{ task_id: string; status: string }>) {
+      const current = counts.get(sub.task_id) ?? { pending: 0, approved: 0 };
+      if (sub.status === "pending") current.pending += 1;
+      if (sub.status === "approved") current.approved += 1;
+      counts.set(sub.task_id, current);
+    }
+
+    return ((data ?? []) as TaskListRow[]).map((t) => {
+      const c = counts.get(t.id) ?? { pending: 0, approved: 0 };
+      return {
+        id: t.id,
+        marketer_id: t.marketer_id,
+        title: t.title,
+        description: t.description,
+        priority: t.priority,
+        status: t.status,
+        due_at: t.due_at,
+        created_at: t.created_at,
+        marketer_name: (t.marketer_profiles?.full_name as string) ?? "All partners",
+        pending_submissions: c.pending,
+        approved_submissions: c.approved,
+      };
+    });
   });
 
 /** Admin: create a task. */
@@ -2271,16 +2552,38 @@ export const createTask = createServerFn({ method: "POST" })
       .eq("user_id", context.userId);
     if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
 
-    const { error } = await db.from("marketer_tasks").insert({
-      title: data.title,
-      description: data.description || null,
-      priority: data.priority,
-      marketer_id: data.marketerId ? data.marketerId : null,
-      assigned_by: context.userId,
-      due_at: data.dueAt ? new Date(data.dueAt).toISOString() : null,
-      status: "open",
-    });
+    const { data: inserted, error } = await db
+      .from("marketer_tasks")
+      .insert({
+        title: data.title,
+        description: data.description || null,
+        priority: data.priority,
+        marketer_id: data.marketerId ? data.marketerId : null,
+        assigned_by: context.userId,
+        due_at: data.dueAt ? new Date(data.dueAt).toISOString() : null,
+        status: "open",
+      })
+      .select("id")
+      .single();
     if (error) throw new Error("Failed to create task.");
+
+    // Broadcast tasks do not trigger the per-partner notification, so fan out.
+    if (!data.marketerId && inserted?.id) {
+      const { data: marketers } = await db
+        .from("marketer_profiles")
+        .select("id")
+        .eq("status", "approved");
+      const rows = (marketers ?? []).map((m: { id: string }) => ({
+        marketer_id: m.id,
+        title: "New task for all partners",
+        body: data.title,
+        notification_type: "task",
+        link: "/growth/tasks",
+      }));
+      if (rows.length) {
+        await db.from("marketer_notifications").insert(rows);
+      }
+    }
     return { ok: true };
   });
 
@@ -2335,6 +2638,12 @@ export const reviewSubmission = createServerFn({ method: "POST" })
       .eq("user_id", context.userId);
     if (!isAdminRole(roles)) throw new Error("Unauthorized: admin access required.");
 
+    const { data: submission } = await db
+      .from("marketer_task_submissions")
+      .select("task_id, marketer_id")
+      .eq("id", data.submissionId)
+      .maybeSingle();
+
     const { error } = await db
       .from("marketer_task_submissions")
       .update({
@@ -2345,6 +2654,24 @@ export const reviewSubmission = createServerFn({ method: "POST" })
       })
       .eq("id", data.submissionId);
     if (error) throw new Error("Failed to review submission.");
+
+    if (submission) {
+      const { data: task } = await db
+        .from("marketer_tasks")
+        .select("marketer_id")
+        .eq("id", submission.task_id)
+        .maybeSingle();
+      if (task?.marketer_id && task.marketer_id === submission.marketer_id) {
+        await db
+          .from("marketer_tasks")
+          .update({
+            status: data.status === "approved" ? "completed" : "open",
+            completed_at: data.status === "approved" ? new Date().toISOString() : null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", submission.task_id);
+      }
+    }
     return { ok: true };
   });
 
