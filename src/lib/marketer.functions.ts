@@ -5,6 +5,8 @@ import { createHash } from "node:crypto";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { encryptText, decryptText } from "@/lib/crypto.server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { PARTNER_SUPPORT_EMAIL } from "@/lib/partner-support";
+import { payoutRequestEmail } from "@/lib/payout-email";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 /** Untyped client for the newer marketer tables, which are not in the generated Supabase types yet. */
@@ -155,6 +157,105 @@ export const getMarketerProfile = createServerFn({ method: "POST" })
     if (typeof row["bank_account_number"] === "string") row["bank_account_number"] = decryptText(row["bank_account_number"] as string);
     if (typeof row["bank_account_name"] === "string") row["bank_account_name"] = decryptText(row["bank_account_name"] as string);
     return row;
+  });
+
+/**
+ * Normalises a name so casing, punctuation and double spaces cannot block a
+ * match between the bank account name and the partner's profile name.
+ */
+function normalizeName(value: string | null | undefined): string {
+  return (value ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** A bank account is verified only while its account name still matches the profile name. */
+export function accountNameMatchesProfile(
+  accountName: string | null | undefined,
+  profileName: string | null | undefined,
+): boolean {
+  const account = normalizeName(accountName);
+  const profile = normalizeName(profileName);
+  return account.length > 0 && account === profile;
+}
+
+/**
+ * Reads the partner's payout bank account and whether its name still matches
+ * their profile name. Editing the profile name therefore un-verifies the bank
+ * until it is saved again.
+ */
+export const getPayoutBankAccount = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = marketerDb();
+    const { data } = await db
+      .from("marketer_profiles")
+      .select("full_name, bank_name, bank_account_number, bank_account_name")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    const row = (data ?? {}) as Record<string, string | null>;
+    const profileName = row["full_name"] ?? "";
+    const bankName = row["bank_name"] ? decryptText(row["bank_name"]) : null;
+    const accountNumber = row["bank_account_number"] ? decryptText(row["bank_account_number"]) : null;
+    const accountName = row["bank_account_name"] ? decryptText(row["bank_account_name"]) : null;
+
+    return {
+      profileName,
+      bankName,
+      accountNumber,
+      accountName,
+      verified: !!bankName && !!accountNumber && accountNameMatchesProfile(accountName, profileName),
+    };
+  });
+
+/**
+ * Saves the bank account commissions are paid into. The account name must
+ * match the name on the partner's profile, so a payout cannot be sent to
+ * somebody else's account.
+ */
+export const savePayoutBankAccount = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z
+      .object({
+        bankName: z.string().trim().min(2, "Enter the bank name").max(100),
+        accountNumber: z
+          .string()
+          .trim()
+          .regex(/^\d{10}$/, "Enter the 10-digit account number"),
+        accountName: z.string().trim().min(2, "Enter the account name").max(120),
+      })
+      .parse(input),
+  )
+  .handler(async ({ context, data }) => {
+    const db = marketerDb();
+    const { data: profile } = await db
+      .from("marketer_profiles")
+      .select("full_name")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    const profileName = ((profile as { full_name?: string } | null)?.full_name ?? "").trim();
+
+    if (!accountNameMatchesProfile(data.accountName, profileName)) {
+      throw new Error(
+        `The account name must match the name on your profile (${profileName || "your full name"}). If your profile name is wrong, edit it here first, then save the bank again.`,
+      );
+    }
+
+    const { error } = await db
+      .from("marketer_profiles")
+      .update({
+        bank_name: encryptText(data.bankName),
+        bank_account_number: encryptText(data.accountNumber),
+        bank_account_name: encryptText(data.accountName),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("user_id", context.userId);
+    if (error) throw new Error("Failed to save bank account.");
+
+    return { ok: true, verified: true };
   });
 
 /**
@@ -397,6 +498,36 @@ export const uploadMarketerPhoto = createServerFn({ method: "POST" })
     return { path };
   });
 
+/**
+ * Signs the marketer's stored profile photo, falling back to the picture on
+ * their sign-in account when they have not uploaded one yet.
+ */
+export const getMarketerPhotoUrl = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = marketerDb();
+    const { data } = await db
+      .from("marketer_profiles")
+      .select("profile_photo_url")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    const stored = (data as { profile_photo_url?: string | null } | null)?.profile_photo_url ?? null;
+
+    if (stored) {
+      if (/^https?:\/\//i.test(stored)) return { url: stored };
+      const { data: signed } = await supabaseAdmin.storage
+        .from("photos")
+        .createSignedUrl(stored, 60 * 60);
+      if (signed?.signedUrl) return { url: signed.signedUrl };
+    }
+
+    const claims = context.claims as {
+      user_metadata?: { avatar_url?: string; picture?: string };
+    };
+    const fromSignup = claims.user_metadata?.avatar_url ?? claims.user_metadata?.picture ?? null;
+    return { url: fromSignup };
+  });
+
 export const updateMarketerProfile = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) =>
@@ -567,11 +698,16 @@ export const requestPayout = createServerFn({ method: "POST" })
     const db = marketerDb();
     const { data: profile } = await db
       .from("marketer_profiles")
-      .select("id, bank_name, bank_account_number, bank_account_name, pending_commission_naira, status")
+      .select(
+        "id, marketer_id, full_name, email, bank_name, bank_account_number, bank_account_name, pending_commission_naira, status",
+      )
       .eq("user_id", context.userId)
       .maybeSingle();
     if (!profile) throw new Error("Marketer profile not found.");
     if (profile.status !== "approved") throw new Error("Only approved marketers can request payouts.");
+
+    if (!profile.bank_name || !profile.bank_account_number || !profile.bank_account_name)
+      throw new Error("Add your bank account in Wallet before requesting a payout.");
 
     const pending = (profile.pending_commission_naira as number) ?? 0;
     if (data.amountNaira > pending) throw new Error("Requested amount exceeds pending commission.");
@@ -591,6 +727,11 @@ export const requestPayout = createServerFn({ method: "POST" })
     const bankAccountNumber = profile.bank_account_number ? decryptText(profile.bank_account_number as string) : null;
     const bankAccountName = profile.bank_account_name ? decryptText(profile.bank_account_name as string) : null;
 
+    if (!accountNameMatchesProfile(bankAccountName, profile.full_name as string))
+      throw new Error(
+        "Your bank account name does not match your profile name. Verify your bank account in Wallet before requesting a payout.",
+      );
+
     const { error } = await db.from("payout_requests").insert({
       marketer_id: profile.id,
       amount_naira: data.amountNaira,
@@ -600,6 +741,34 @@ export const requestPayout = createServerFn({ method: "POST" })
       notes: data.notes || null,
     });
     if (error) throw new Error("Failed to create payout request.");
+
+    // Alert the GoGuard inbox. A mail hiccup must never lose the request, so
+    // the failure is logged and the partner still sees their request.
+    try {
+      const { emailConfigured, sendEmail } = await import("./email.server");
+      if (emailConfigured()) {
+        const mail = payoutRequestEmail(
+          {
+            partnerName: (profile.full_name as string) ?? "Partner",
+            partnerCode: (profile.marketer_id as string) ?? "",
+            partnerEmail: (profile.email as string) ?? "",
+            amountNaira: data.amountNaira,
+            bankName: bankName ?? "",
+            accountNumber: bankAccountNumber ?? "",
+            accountName: bankAccountName ?? "",
+            notes: data.notes || null,
+          },
+          process.env["URL"] || "https://goguard.ng",
+        );
+        await sendEmail({ to: PARTNER_SUPPORT_EMAIL, ...mail });
+      }
+    } catch (mailError) {
+      console.error(
+        "[payout] request alert email failed",
+        mailError instanceof Error ? mailError.message : mailError,
+      );
+    }
+
     return { ok: true };
   });
 
@@ -985,7 +1154,7 @@ interface AcquisitionListRow {
 }
 
 // ============================================================
-// Phase 3 — territories + school acquisition pipeline (app layer)
+// Phase 3: territories + school acquisition pipeline (app layer)
 // ============================================================
 
 function isAdminRole(roles: { role: string }[] | null | undefined): boolean {
@@ -1421,7 +1590,7 @@ export const updateSchoolAcquisition = createServerFn({ method: "POST" })
 /** Admin: list marketers (for filter dropdown reuse). Already exists as listMarketers. */
 
 // ============================================================
-// Phase 3 — fraud review (app layer)
+// Phase 3: fraud review (app layer)
 // ============================================================
 
 /** Admin: list acquisitions flagged for fraud review. */
@@ -1547,7 +1716,7 @@ export const logMarketerActivity = createServerFn({ method: "POST" })
   });
 
 // ============================================================
-// Phase 3 — school size rewards (app layer)
+// Phase 3: school size rewards (app layer)
 // ============================================================
 
 interface RewardListRow {
@@ -1586,7 +1755,7 @@ export const listMySchoolSizeRewards = createServerFn({ method: "POST" })
       id: r.id,
       marketer_id: r.marketer_id,
       organization_id: r.organization_id,
-      school_name: (r.organizations?.name as string) ?? "—",
+      school_name: (r.organizations?.name as string) ?? "-",
       pupil_count: r.pupil_count,
       reward_tier: r.reward_tier,
       reward_amount_naira: r.reward_amount_naira,
@@ -1617,7 +1786,7 @@ export const listAllSchoolSizeRewards = createServerFn({ method: "POST" })
       marketer_name: (r.marketer_profiles?.full_name as string) ?? "Unknown",
       marketer_code: (r.marketer_profiles?.marketer_id as string) ?? "",
       organization_id: r.organization_id,
-      school_name: (r.organizations?.name as string) ?? "—",
+      school_name: (r.organizations?.name as string) ?? "-",
       pupil_count: r.pupil_count,
       reward_tier: r.reward_tier,
       reward_amount_naira: r.reward_amount_naira,
@@ -1690,7 +1859,7 @@ export const updateSchoolSizeRewardStatus = createServerFn({ method: "POST" })
   });
 
 // ============================================================
-// Phase 3 — notifications (app layer)
+// Phase 3: notifications (app layer)
 // ============================================================
 
 interface NotificationRow {
@@ -1699,9 +1868,8 @@ interface NotificationRow {
   title: string;
   body: string | null;
   notification_type: string;
-  is_read: boolean;
   read_at: string | null;
-  link_url: string | null;
+  link: string | null;
   created_at: string;
 }
 
@@ -1742,7 +1910,7 @@ export const markNotificationRead = createServerFn({ method: "POST" })
 
     const { error } = await db
       .from("marketer_notifications")
-      .update({ is_read: true, read_at: new Date().toISOString() })
+      .update({ read_at: new Date().toISOString() })
       .eq("id", data.id)
       .eq("marketer_id", profile.id);
     if (error) throw new Error("Failed to mark read.");
@@ -1763,9 +1931,9 @@ export const markAllNotificationsRead = createServerFn({ method: "POST" })
 
     const { error } = await db
       .from("marketer_notifications")
-      .update({ is_read: true, read_at: new Date().toISOString() })
+      .update({ read_at: new Date().toISOString() })
       .eq("marketer_id", profile.id)
-      .eq("is_read", false);
+      .is("read_at", null);
     if (error) throw new Error("Failed to mark all read.");
     return { ok: true };
   });
@@ -1798,7 +1966,7 @@ export const sendNotification = createServerFn({ method: "POST" })
         title: data.title,
         body: data.body || null,
         notification_type: data.notificationType,
-        link_url: data.linkUrl || null,
+        link: data.linkUrl || null,
       });
       if (error) throw new Error("Failed to send notification.");
     } else {
@@ -1809,7 +1977,7 @@ export const sendNotification = createServerFn({ method: "POST" })
         title: data.title,
         body: data.body || null,
         notification_type: data.notificationType,
-        link_url: data.linkUrl || null,
+        link: data.linkUrl || null,
       }));
       if (rows.length === 0) return { ok: true };
       const { error } = await db.from("marketer_notifications").insert(rows);
@@ -1819,7 +1987,7 @@ export const sendNotification = createServerFn({ method: "POST" })
   });
 
 // ============================================================
-// Phase 3 — marketer tasks & submissions (app layer)
+// Phase 3: marketer tasks & submissions (app layer)
 // ============================================================
 
 interface TaskListRow {
@@ -2068,7 +2236,7 @@ export const reviewSubmission = createServerFn({ method: "POST" })
   });
 
 // ============================================================
-// Phase 3 — commission ledger (app layer)
+// Phase 3: commission ledger (app layer)
 // ============================================================
 
 interface CommissionListRow {
@@ -2274,7 +2442,7 @@ export const clawbackCommission = createServerFn({ method: "POST" })
 
 
 // ============================================================
-// Phase 3 — Wallet transactions
+// Phase 3: Wallet transactions
 // ============================================================
 
 interface WalletTxRow {
@@ -2396,7 +2564,7 @@ export const createWalletTransaction = createServerFn({ method: "POST" })
   });
 
 // ============================================================
-// Phase 3 — Secondary referral codes
+// Phase 3: Secondary referral codes
 // ============================================================
 
 interface ReferralCodeRow {
@@ -2505,7 +2673,7 @@ export const revokeReferralCode = createServerFn({ method: "POST" })
   });
 
 // ============================================================
-// Phase 3 — Performance tier recompute
+// Phase 3: Performance tier recompute
 // ============================================================
 
 export const recomputePerformanceTier = createServerFn({ method: "POST" })
