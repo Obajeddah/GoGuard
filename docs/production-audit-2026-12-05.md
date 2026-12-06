@@ -293,8 +293,30 @@ production database.
 4. Set the two values (Vault recommended, SQL at the top of 0031):
    `goguard_site_url` = production URL, `goguard_cron_secret` = the same
    `LOVABLE_CRON_SECRET` the app uses.
-5. Confirm `select * from public.email_cron_health;` shows recent
-   `last_dispatch_at` / `last_instant_at` after five minutes.
+5. Run `drizzle/migrations/0032_phase2_hardening.sql` (queue dead letters,
+   location retention, extended health view).
+6. Confirm `select * from public.email_cron_health;` shows recent
+   `last_dispatch_at` / `last_instant_at`, no unexpected dead letters, and a
+   sensible `oldest_pending_at` after five minutes.
+
+## Phase 2 fixes applied (P1 + operational debt)
+
+| Audit item                 | Fix                                                                                                                                                                                                                   |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1-2 mail timeout/retry    | `email.server.ts` adds a 12 s per-attempt timeout, three attempts with jittered backoff, `Retry-After` support and no retry on a bad address.                                                                          |
+| P1-2 bounded concurrency   | `concurrency.ts` runs recipients in small worker pools (mail 3, push 5) instead of one serial send per family.                                                                                                         |
+| P1-3 VAPID per device      | VAPID details are built once per process (`vapidContext`) instead of re-deriving the key and rewriting `web-push` state for every phone.                                                                               |
+| P1-3 serial push fan-out   | `sendPushToParent` sends a parent's devices concurrently and writes `last_used_at` / dead endpoints in one batch update.                                                                                              |
+| P1-4 silent queue loss     | `instant_email_queue.dead_lettered_at` + `0032` index; failed rows are dead-lettered after three attempts and counted in `email_cron_health`.                                                                          |
+| P1-5 trip-start N+1        | `sendPushToParents` reads preferences and devices for the whole bus in one query each, then fans out with bounded concurrency; `notifyTripStart` uses it.                                                              |
+| P1-7 location growth       | `0032` adds `bus_trip_points(recorded_at)` and `prune_bus_trip_points(14 days)`, scheduled daily through `pg_cron` (no-op if the extension is absent).                                                                |
+| P1-8 prefs fail-open       | Preference read failures are logged in both the single and batch senders while keeping the documented all-on default.                                                                                                 |
+| P2-1 two scanner routes    | `/scanner` and `/gate-scanner` now render the same `GuardApp`, so saving from either installs the guard manifest and offline worker.                                                                                   |
+| P2-2 cache clobbering      | Each service worker only deletes its own `goguard-{parent,bus,guard}-*` caches; the shared badge cache is preserved.                                                                                                   |
+| P2-6 inbox scale           | `getFamilyInbox` pages the family picker (100 at a time, max 500) with a server-side name/class search; the composer's "all parents" broadcast is resolved server-side so it reaches families beyond the loaded page. |
+| P2-7 serial school notices | `sendSchoolNotice` inserts in 500-row chunks, reads devices/preferences once, pushes with bounded concurrency, and marks every row handled in one update.                                                              |
+
+Verification: `bun run typecheck` clean, `bun x vitest run` 286/286, `bun run build` green.
 
 ## Fixed in the previous pass (`97615ec`)
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { formatDistanceToNow } from "date-fns";
@@ -54,14 +54,30 @@ export function FamilyInbox() {
   const [broadcast, setBroadcast] = useState("");
   const [broadcasting, setBroadcasting] = useState(false);
   const [open, setOpen] = useState<"arrivals" | "absences" | "messages" | null>(null);
+  const [familyLimit, setFamilyLimit] = useState(100);
+  const [familySearch, setFamilySearch] = useState("");
+
+  // Wait for a pause in typing before asking the server, so a search does not
+  // fire one request per letter at a large school.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setFamilySearch(search.trim());
+      setFamilyLimit(100);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   const query = useQuery({
-    queryKey: ["family-inbox"],
-    queryFn: () => inbox(),
+    queryKey: ["family-inbox", familyLimit, familySearch],
+    queryFn: () =>
+      inbox({
+        data: { q: familySearch, familyLimit, familyOffset: 0 },
+      }),
     refetchInterval: 30_000,
   });
 
   const families = query.data?.families ?? [];
+  const familiesTotal = query.data?.familiesTotal ?? families.length;
   const term = search.trim().toLowerCase();
   const matches = (row: InboxRow) =>
     !term ||
@@ -141,17 +157,20 @@ export function FamilyInbox() {
       toast.error("Write a short message first.");
       return;
     }
-    const ids =
-      recipient === "all"
-        ? families.map((f) => f.id)
-        : families.filter((f) => f.id === recipient).map((f) => f.id);
-    if (!ids.length) {
+    // "All" is resolved on the server, so a large school sends to every family
+    // even though the picker only loaded one page.
+    if (recipient === "all" && familiesTotal === 0) {
       toast.error("No family on the parent app matches that choice.");
       return;
     }
     setBroadcasting(true);
     try {
-      const res = await notice({ data: { memberIds: ids, message: body } });
+      const res = await notice({
+        data:
+          recipient === "all"
+            ? { all: true, message: body }
+            : { memberIds: [recipient], message: body },
+      });
       setBroadcast("");
       toast.success(
         recipient === "all"
@@ -472,7 +491,7 @@ export function FamilyInbox() {
                 className="w-full rounded-xl border bg-background px-3 py-2 text-sm"
                 aria-label="Who to message"
               >
-                <option value="all">All parents ({shownFamilies.length})</option>
+                <option value="all">All parents ({familiesTotal})</option>
                 {shownFamilies.map((f) => (
                   <option key={f.id} value={f.id}>
                     {f.name}
@@ -484,6 +503,17 @@ export function FamilyInbox() {
                 <p className="text-xs text-muted-foreground">
                   No family matches “{search.trim()}”, so there is nobody to send to.
                 </p>
+              )}
+              {query.data?.familiesHasMore && familyLimit < 500 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => setFamilyLimit((limit) => Math.min(limit + 100, 500))}
+                >
+                  Load more families
+                </Button>
               )}
               <Textarea
                 value={broadcast}

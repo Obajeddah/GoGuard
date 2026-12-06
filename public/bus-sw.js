@@ -27,7 +27,15 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((names) => Promise.all(names.filter((n) => n !== CACHE_NAME).map((n) => caches.delete(n))))
+      // Only retire old copies of this app. Deleting every other cache used to
+      // wipe the parent and guard apps' offline copies on the same phone.
+      .then((names) =>
+        Promise.all(
+          names
+            .filter((n) => n.startsWith("goguard-bus-") && n !== CACHE_NAME)
+            .map((n) => caches.delete(n)),
+        ),
+      )
       .then(() => self.clients.claim()),
   );
 });

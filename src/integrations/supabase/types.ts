@@ -823,6 +823,7 @@ export type Database = {
           attempts: number;
           claimed_at: string | null;
           created_at: string;
+          dead_lettered_at: string | null;
           id: string;
           org_id: string;
           priority: number;
@@ -834,6 +835,7 @@ export type Database = {
           attempts?: number;
           claimed_at?: string | null;
           created_at?: string;
+          dead_lettered_at?: string | null;
           id?: string;
           org_id: string;
           priority?: number;
@@ -845,6 +847,7 @@ export type Database = {
           attempts?: number;
           claimed_at?: string | null;
           created_at?: string;
+          dead_lettered_at?: string | null;
           id?: string;
           org_id?: string;
           priority?: number;

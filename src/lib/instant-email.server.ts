@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { billingState } from "./billing";
+import { mapWithConcurrency } from "./concurrency";
 import { emailConfigured, sendEmail, type OutgoingEmail } from "./email.server";
 import { emailLayout } from "./email-template";
 import { gateEmail } from "./gate-email";
@@ -113,9 +114,13 @@ async function deliver(
   messages: OutgoingEmail[],
   pending: Set<string>,
 ): Promise<boolean> {
-  for (const message of messages) {
+  const seen = new Set<string>();
+  const outcomes = await mapWithConcurrency(messages, 3, async (message) => {
     const key = emailIndex(message.to);
-    if (key && pending.has(key)) continue;
+    if (key) {
+      if (pending.has(key) || seen.has(key)) return true;
+      seen.add(key);
+    }
     try {
       await sendEmail(message);
       // Record as we go: a later failure must not re-mail the parents who
@@ -124,12 +129,13 @@ async function deliver(
         await recordDelivery(sourceTable, sourceId, [message.to]);
         pending.add(key);
       }
+      return true;
     } catch (error) {
       console.error(`[instant-email] ${sourceTable}/${sourceId} failed`, redactValue(error));
       return false;
     }
-  }
-  return true;
+  });
+  return outcomes.every(Boolean);
 }
 
 const asRecipients = (rows: GuardianRow[]): RecipientGuardian[] =>
@@ -167,6 +173,7 @@ export const processInstantEmailQueue = createServerFn({ method: "POST" })
       .from("instant_email_queue")
       .select("*")
       .is("processed_at", null)
+      .is("dead_lettered_at", null)
       .lt("attempts", 3)
       .or(`claimed_at.is.null,claimed_at.lt.${staleBefore}`)
       .order("priority", { ascending: false })
@@ -188,6 +195,7 @@ export const processInstantEmailQueue = createServerFn({ method: "POST" })
     let sent = 0;
     let skipped = 0;
     let failed = 0;
+    let deadLettered = 0;
 
     for (const item of queueItems) {
       // One worker owns this row. The conditional update loses cleanly to a
@@ -485,11 +493,20 @@ export const processInstantEmailQueue = createServerFn({ method: "POST" })
             const { releaseNotice } = await import("./bus-email.server");
             await releaseNotice(claimedNoticeId);
           }
-          // Increment attempts and hand the lease back for the next run.
+          // Increment attempts and hand the lease back for the next run. After
+          // the third failure the row is dead-lettered instead of vanishing:
+          // the health view and an operator can still see it.
+          const attempts = item.attempts + 1;
+          const dead = attempts >= 3;
           await supabaseAdmin
             .from("instant_email_queue")
-            .update({ attempts: item.attempts + 1, claimed_at: null })
+            .update({
+              attempts,
+              claimed_at: null,
+              ...(dead ? { dead_lettered_at: new Date().toISOString() } : {}),
+            })
             .eq("id", item.id);
+          if (dead) deadLettered++;
           failed++;
         }
       } catch (err) {
@@ -498,15 +515,22 @@ export const processInstantEmailQueue = createServerFn({ method: "POST" })
           const { releaseNotice } = await import("./bus-email.server");
           await releaseNotice(claimedNoticeId);
         }
+        const attempts = item.attempts + 1;
+        const dead = attempts >= 3;
         await supabaseAdmin
           .from("instant_email_queue")
-          .update({ attempts: item.attempts + 1, claimed_at: null })
+          .update({
+            attempts,
+            claimed_at: null,
+            ...(dead ? { dead_lettered_at: new Date().toISOString() } : {}),
+          })
           .eq("id", item.id);
+        if (dead) deadLettered++;
         failed++;
       }
     }
 
-    return { sent, skipped, failed };
+    return { sent, skipped, failed, deadLettered };
   });
 
 /**

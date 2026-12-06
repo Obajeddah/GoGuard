@@ -550,27 +550,25 @@ export const notifyTripStart = createServerFn({ method: "POST" })
       }
     }
 
-    const { sendPushToParent, eventPush } = await import("./push-notifications.server");
-    let sent = 0;
-    for (const p of pupils ?? []) {
-      if (!p.parent_link_token) continue;
-      try {
+    const { sendPushToParents, eventPush } = await import("./push-notifications.server");
+    // One preferences read and one device read for the whole bus, then a small
+    // number of sends in flight. A single slow phone no longer delays the rest.
+    const targets = (pupils ?? [])
+      .filter((p) => p.parent_link_token)
+      .map((p) => {
         const token = tokenByMember.get(p.id);
         const url = token ? `/parent/app/${token}` : "/parent/app";
-        await sendPushToParent(
-          p.parent_link_token,
-          {
+        return {
+          parentLinkToken: p.parent_link_token!,
+          category: "ride_updates" as const,
+          payload: {
             ...eventPush(org?.name, p.full_name, event),
             icon: "/icons/icon-192x192.png",
             tag: `trip-start-${data.tripId}-${p.id}`,
             data: { type: event, url },
           },
-          "ride_updates",
-        );
-        sent++;
-      } catch {
-        // push is optional
-      }
-    }
+        };
+      });
+    const sent = await sendPushToParents(targets);
     return { sent };
   });

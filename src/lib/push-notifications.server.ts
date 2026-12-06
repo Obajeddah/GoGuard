@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { billingState } from "./billing";
+import { mapWithConcurrency } from "./concurrency";
 import {
   alertAllowed,
   DEFAULT_ALERT_PREFS,
@@ -78,6 +79,39 @@ async function loadWebPush() {
   return webpush;
 }
 
+/**
+ * `web-push` keeps the VAPID details on the module, so setting them on every
+ * send re-derives the key pair and rewrites global state for each device. Build
+ * it once per process; a key rotation restarts the function anyway.
+ */
+type VapidContext = { webpush: Awaited<ReturnType<typeof loadWebPush>> };
+let vapidContextPromise: Promise<VapidContext | null> | null = null;
+
+async function vapidContext(): Promise<VapidContext | null> {
+  if (!vapidContextPromise) {
+    vapidContextPromise = (async () => {
+      const { publicKey, privateKey } = vapidKeys();
+      if (!privateKey) {
+        console.error("[push] no VAPID private key on the server; alert not sent");
+        return null;
+      }
+      const signingKey = (await publicKeyFor(privateKey)) || publicKey;
+      if (!signingKey) {
+        console.error("[push] no usable VAPID public key; alert not sent");
+        return null;
+      }
+      const webpush = await loadWebPush();
+      webpush.setVapidDetails("mailto:admin@goguard.ng", signingKey, privateKey);
+      return { webpush };
+    })().catch((error) => {
+      console.error("[push] could not prepare the VAPID context:", error);
+      vapidContextPromise = null;
+      return null;
+    });
+  }
+  return vapidContextPromise;
+}
+
 interface PushSubscription {
   endpoint: string;
   keys: {
@@ -86,7 +120,7 @@ interface PushSubscription {
   };
 }
 
-interface PushPayload {
+export interface PushPayload {
   title: string;
   body: string;
   icon?: string;
@@ -109,22 +143,11 @@ async function sendWebPush(
   subscription: PushSubscription,
   payload: PushPayload,
 ): Promise<PushResult> {
-  const { publicKey, privateKey } = vapidKeys();
-  if (!privateKey) {
-    console.error("[push] no VAPID private key on the server; alert not sent");
-    return "failed";
-  }
-  const signingKey = (await publicKeyFor(privateKey)) || publicKey;
-  if (!signingKey) {
-    console.error("[push] no usable VAPID public key; alert not sent");
-    return "failed";
-  }
+  const context = await vapidContext();
+  if (!context) return "failed";
 
   try {
-    const webpush = await loadWebPush();
-    webpush.setVapidDetails("mailto:admin@goguard.ng", signingKey, privateKey);
-
-    await webpush.sendNotification(
+    await context.webpush.sendNotification(
       {
         endpoint: subscription.endpoint,
         keys: subscription.keys,
@@ -276,12 +299,69 @@ export const unsubscribePush = createServerFn({ method: "POST" })
  */
 export async function parentAlertPrefs(parentLinkToken: string): Promise<AlertPrefs> {
   if (!parentLinkToken) return { ...DEFAULT_ALERT_PREFS };
-  const { data } = await supabaseAdmin
+  const { data, error } = await supabaseAdmin
     .from("parent_alert_prefs")
     .select("bus_approaching, ride_updates, gate_scans")
     .eq("parent_link_token", parentLinkToken)
     .maybeSingle();
+  if (error) {
+    console.warn("[push] could not read alert preferences; using defaults:", error.message);
+  }
   return normalizeAlertPrefs(data);
+}
+
+interface DeviceRow {
+  parent_link_token: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
+interface DeliveryOutcome {
+  sent: string[];
+  gone: string[];
+}
+
+/**
+ * Sends to every device on one row set and records the result. Kept separate so
+ * a single family and a whole-bus fan-out use exactly the same delivery path.
+ */
+async function deliverToDevices(
+  subs: readonly DeviceRow[],
+  payload: PushPayload,
+): Promise<DeliveryOutcome> {
+  // A slow or dead device must not hold up the parent's other phones.
+  const results = await mapWithConcurrency(subs, 5, async (sub) => ({
+    endpoint: sub.endpoint,
+    result: await sendWebPush(
+      {
+        endpoint: sub.endpoint,
+        keys: { p256dh: sub.p256dh, auth: sub.auth },
+      },
+      payload,
+    ),
+  }));
+
+  return {
+    sent: results.filter((r) => r.result === "sent").map((r) => r.endpoint),
+    gone: results.filter((r) => r.result === "gone").map((r) => r.endpoint),
+  };
+}
+
+/** One write for every device that worked, one delete for every dead one. */
+async function recordDeviceOutcomes(outcomes: DeliveryOutcome[]): Promise<void> {
+  const sentEndpoints = [...new Set(outcomes.flatMap((o) => o.sent))];
+  const goneEndpoints = [...new Set(outcomes.flatMap((o) => o.gone))];
+
+  if (sentEndpoints.length) {
+    await supabaseAdmin
+      .from("push_subscriptions")
+      .update({ last_used_at: new Date().toISOString() })
+      .in("endpoint", sentEndpoints);
+  }
+  if (goneEndpoints.length) {
+    await supabaseAdmin.from("push_subscriptions").delete().in("endpoint", goneEndpoints);
+  }
 }
 
 export async function sendPushToParent(
@@ -308,27 +388,96 @@ export async function sendPushToParent(
     return 0;
   }
 
-  let sent = 0;
-  for (const sub of subs) {
-    const result = await sendWebPush(
-      {
-        endpoint: sub.endpoint,
-        keys: { p256dh: sub.p256dh, auth: sub.auth },
-      },
-      payload,
-    );
-    if (result === "sent") {
-      await supabaseAdmin
-        .from("push_subscriptions")
-        .update({ last_used_at: new Date().toISOString() })
-        .eq("endpoint", sub.endpoint);
-      sent++;
-    } else if (result === "gone") {
-      await supabaseAdmin.from("push_subscriptions").delete().eq("endpoint", sub.endpoint);
-    }
-  }
+  const outcome = await deliverToDevices(
+    subs.map((sub) => ({ ...sub, parent_link_token: parentLinkToken })),
+    payload,
+  );
+  await recordDeviceOutcomes([outcome]);
+
+  const sent = outcome.sent.length;
   if (!sent) {
     console.warn(`[push] nothing delivered for ${parentLinkToken} (${subs.length} device(s))`);
+  }
+  return sent;
+}
+
+export interface PushTarget {
+  parentLinkToken: string;
+  payload: PushPayload;
+  category?: AlertCategory;
+}
+
+/**
+ * A whole bus or a whole school at once.
+ *
+ * The per-family helper reads alert preferences and devices for one parent.
+ * Calling it in a loop meant two database round-trips for every pupil, twice a
+ * day, at every school. This reads both tables in one query each, then fans out
+ * with a small number of sends in flight.
+ */
+export async function sendPushToParents(targets: readonly PushTarget[]): Promise<number> {
+  const list = targets.filter((t) => t.parentLinkToken);
+  if (!list.length) return 0;
+
+  const tokens = [...new Set(list.map((t) => t.parentLinkToken))];
+  const needsPrefs = list.some((t) => (t.category ?? "always") !== "always");
+
+  let prefsByToken = new Map<string, AlertPrefs>();
+  if (needsPrefs) {
+    const { data, error } = await supabaseAdmin
+      .from("parent_alert_prefs")
+      .select("parent_link_token, bus_approaching, ride_updates, gate_scans")
+      .in("parent_link_token", tokens);
+    if (error) {
+      // A failed read must not silently turn every alert on or off. Keep the
+      // documented default (all on) but leave a trail.
+      console.warn("[push] could not read alert preferences; using defaults:", error.message);
+    }
+    for (const row of data ?? []) {
+      if (row.parent_link_token) prefsByToken.set(row.parent_link_token, normalizeAlertPrefs(row));
+    }
+  }
+
+  const allowed = list.filter((target) => {
+    const category = target.category ?? "always";
+    if (category === "always") return true;
+    return alertAllowed(prefsByToken.get(target.parentLinkToken) ?? DEFAULT_ALERT_PREFS, category);
+  });
+  if (!allowed.length) return 0;
+
+  const allowedTokens = [...new Set(allowed.map((t) => t.parentLinkToken))];
+  const devicesByToken = new Map<string, DeviceRow[]>();
+
+  // Supabase/PostgREST accepts a bounded IN list; chunk so a large school does
+  // not build a URL longer than the gateway allows.
+  for (let i = 0; i < allowedTokens.length; i += 500) {
+    const chunk = allowedTokens.slice(i, i + 500);
+    const { data, error } = await supabaseAdmin
+      .from("push_subscriptions")
+      .select("parent_link_token, endpoint, p256dh, auth")
+      .in("parent_link_token", chunk);
+    if (error) {
+      console.warn("[push] could not read alert devices:", error.message);
+      continue;
+    }
+    for (const row of (data ?? []) as DeviceRow[]) {
+      const rows = devicesByToken.get(row.parent_link_token) ?? [];
+      rows.push(row);
+      devicesByToken.set(row.parent_link_token, rows);
+    }
+  }
+
+  const outcomes = await mapWithConcurrency(allowed, 5, async (target) => {
+    const devices = devicesByToken.get(target.parentLinkToken) ?? [];
+    if (!devices.length) return { sent: [], gone: [] } satisfies DeliveryOutcome;
+    return deliverToDevices(devices, target.payload);
+  });
+
+  await recordDeviceOutcomes(outcomes);
+
+  const sent = outcomes.reduce((total, outcome) => total + outcome.sent.length, 0);
+  if (!sent) {
+    console.warn(`[push] nothing delivered for ${allowed.length} family target(s)`);
   }
   return sent;
 }

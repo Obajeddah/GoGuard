@@ -1,7 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { AppShell } from "@/components/app-shell";
-import { GateScanner } from "@/components/gate-scanner";
 
+import { GuardApp } from "@/components/guard-app";
+
+// The older `/scanner` link stays for bookmarks and the assistant's route
+// list, but it renders the same guard phone app so saving from it installs the
+// guard manifest and offline worker rather than the admin shell.
 export const Route = createFileRoute("/_authenticated/scanner")({
   head: () => ({
     meta: [
@@ -16,9 +19,5 @@ export const Route = createFileRoute("/_authenticated/scanner")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  component: () => (
-    <AppShell tone="dark">
-      <GateScanner />
-    </AppShell>
-  ),
+  component: GuardApp,
 });

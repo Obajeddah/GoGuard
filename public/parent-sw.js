@@ -57,7 +57,16 @@ self.addEventListener("activate", (event) => {
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames
-          .filter((name) => name !== CACHE_NAME && name !== META_CACHE)
+          // Only retire old parent-app copies (and keep the shared badge
+          // cache). Deleting every other cache wiped the bus and guard apps'
+          // offline copies on the same phone.
+          .filter(
+            (name) =>
+              (name.startsWith("goguard-parent-") || name === "goguard-badge-v1") &&
+              name !== CACHE_NAME &&
+              name !== META_CACHE &&
+              name !== BADGE_CACHE,
+          )
           .map((name) => caches.delete(name)),
       );
     }),

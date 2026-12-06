@@ -2,6 +2,7 @@
 // cron route; billing is re-checked on every run so lapsed schools stop sending.
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { billingState } from "./billing";
+import { mapWithConcurrency } from "./concurrency";
 import { emailConfigured, sendEmail, type OutgoingEmail } from "./email.server";
 import { emailLayout, emailFooter } from "./email-template";
 import { gateEmail } from "./gate-email";
@@ -111,24 +112,31 @@ async function deliver(
   messages: OutgoingEmail[],
   pending: Set<string>,
 ): Promise<boolean> {
-  for (const message of messages) {
+  // A few sends in flight at once, but never one per recipient at unbounded
+  // scale. A failure in one recipient does not stop the others.
+  const seen = new Set<string>();
+  const outcomes = await mapWithConcurrency(messages, 3, async (message) => {
     const key = emailIndex(message.to);
-    if (key && pending.has(key)) continue;
+    if (key) {
+      if (pending.has(key) || seen.has(key)) return true;
+      seen.add(key);
+    }
     try {
       await sendEmail(message);
-      // Record each success at once. If the next recipient's send fails, the
-      // retry skips the people who already received it instead of mailing them
-      // the same notice twice.
+      // Record each success at once. If another recipient fails, the retry
+      // skips the people who already received it instead of mailing them the
+      // same notice twice.
       if (key) {
         await recordDelivery(sourceTable, sourceId, [message.to]);
         pending.add(key);
       }
+      return true;
     } catch (error) {
       console.error(`[email] ${sourceTable}/${sourceId} failed`, redactValue(error));
       return false;
     }
-  }
-  return true;
+  });
+  return outcomes.every(Boolean);
 }
 
 /**

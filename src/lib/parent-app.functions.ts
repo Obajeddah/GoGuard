@@ -1405,7 +1405,17 @@ async function requireSchoolAdmin(userId: string): Promise<string> {
 /** Messages, arrivals and absences from families, newest first. */
 export const getFamilyInbox = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
+  .validator((input: unknown) =>
+    z
+      .object({
+        /** Narrow the family picker without loading every child in the school. */
+        q: z.string().trim().max(80).optional(),
+        familyLimit: z.number().int().min(1).max(500).optional(),
+        familyOffset: z.number().int().min(0).max(100_000).optional(),
+      })
+      .parse(input ?? {}),
+  )
+  .handler(async ({ data, context }) => {
     const orgId = await requireSchoolAdmin(context.userId);
     const todayIso = lagosTodayStart();
     const twoWeeksAgo = new Date(Date.now() - 14 * 24 * 3_600_000).toISOString();
@@ -1454,23 +1464,39 @@ export const getFamilyInbox = createServerFn({ method: "GET" })
         createdAt: row.created_at,
         direction,
       }));
-    const { data: familyRows } = await supabaseAdmin
+    // The composer only needs one page of families. At a large school the old
+    // 1,000-row list was rebuilt on every 30-second inbox poll; a search term
+    // and a range keep the response small while still finding any child.
+    const familyLimit = data.familyLimit ?? 100;
+    const familyOffset = data.familyOffset ?? 0;
+    let familyQuery = supabaseAdmin
       .from("members")
-      .select("id, full_name, identifier_code")
+      .select("id, full_name, identifier_code", { count: "exact" })
       .eq("org_id", orgId)
       .not("parent_link_token", "is", null)
       .order("full_name")
-      .limit(1000);
+      .range(familyOffset, familyOffset + familyLimit - 1);
+    const search = (data.q ?? "").replace(/[%_,()]/g, " ").trim();
+    if (search) {
+      familyQuery = familyQuery.or(
+        `full_name.ilike.%${search}%,identifier_code.ilike.%${search}%`,
+      );
+    }
+    const { data: familyRows, count: familyCount } = await familyQuery;
+    const families = (familyRows ?? []).map((row) => ({
+      id: row.id,
+      name: row.full_name,
+      className: row.identifier_code,
+    }));
+    const familiesTotal = familyCount ?? families.length;
     return {
       messages: shape(messages, "received"),
       sent: shape(sent, "sent"),
       arrivals: shape(arrivals, "received"),
       absences: shape(absences, "received"),
-      families: (familyRows ?? []).map((row) => ({
-        id: row.id,
-        name: row.full_name,
-        className: row.identifier_code,
-      })),
+      families,
+      familiesTotal,
+      familiesHasMore: familyOffset + families.length < familiesTotal,
     };
   });
 
@@ -1557,45 +1583,119 @@ export const sendSchoolNotice = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     z
       .object({
-        memberIds: z.array(uuid).min(1).max(1000),
+        memberIds: z.array(uuid).max(1000).optional(),
+        /** Send to every family that has the app, not only the loaded page. */
+        all: z.boolean().optional(),
         message: z.string().trim().min(2, "Write a short message").max(1000),
+      })
+      .refine((value) => value.all || (value.memberIds?.length ?? 0) > 0, {
+        message: "Choose at least one family.",
       })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
     const orgId = await requireSchoolAdmin(context.userId);
-    const wanted = [...new Set(data.memberIds)];
-    const { data: members } = await supabaseAdmin
-      .from("members")
-      .select("id, org_id, branch_id")
-      .in("id", wanted)
-      .eq("org_id", orgId);
+    const wanted = [...new Set(data.memberIds ?? [])];
+
+    const { data: members } = data.all
+      ? await supabaseAdmin
+          .from("members")
+          .select("id, org_id, branch_id, full_name, parent_link_token")
+          .eq("org_id", orgId)
+          .not("parent_link_token", "is", null)
+      : await supabaseAdmin
+          .from("members")
+          .select("id, org_id, branch_id, full_name, parent_link_token")
+          .in("id", wanted)
+          .eq("org_id", orgId);
     const found = members ?? [];
     if (!found.length) throw new Error("Those children aren't in your school.");
-    const { data: saved, error } = await supabaseAdmin
-      .from("transport_notices")
-      .insert(
-        found.map((member) => ({
-          org_id: orgId,
-          branch_id: member.branch_id,
-          member_id: member.id,
-          kind: SCHOOL_NOTE_KIND,
-          message: data.message,
-        })),
-      )
-      .select("id, member_id");
-    if (error) throw new Error("That notice didn't send. Please try again.");
+
+    // Insert in bounded chunks so a whole-school broadcast stays inside the
+    // request-size limit. The notice ids come back for the one emailed_at sweep.
+    const savedIds: string[] = [];
+    for (let i = 0; i < found.length; i += 500) {
+      const chunk = found.slice(i, i + 500);
+      const { data: saved, error } = await supabaseAdmin
+        .from("transport_notices")
+        .insert(
+          chunk.map((member) => ({
+            org_id: orgId,
+            branch_id: member.branch_id,
+            member_id: member.id,
+            kind: SCHOOL_NOTE_KIND,
+            message: data.message,
+          })),
+        )
+        .select("id");
+      if (error) throw new Error("That notice didn't send. Please try again.");
+      for (const row of saved ?? []) savedIds.push(row.id);
+    }
 
     // One phone alert per family, written by the office, so it never goes
-    // unnoticed. The note also sits in the child's inbox.
+    // unnoticed. The note also sits in the child's inbox. Preferences and
+    // devices are read once for the whole broadcast, not once per family.
     let pushed = 0;
-    for (const row of saved ?? []) {
-      if (!row.member_id) continue;
-      if (await pushSchoolNote(row.member_id, data.message)) pushed++;
+    const withApp = found.filter((m) => m.parent_link_token);
+    if (withApp.length) {
+      const { sendPushToParents } = await import("./push-notifications.server");
+      const { data: org } = await supabaseAdmin
+        .from("organizations")
+        .select("name")
+        .eq("id", orgId)
+        .maybeSingle();
+      const orgName = org?.name ?? "Your school";
+      const { data: tokens } = await supabaseAdmin
+        .from("parent_pwa_tokens")
+        .select("member_id, pwa_token")
+        .in(
+          "member_id",
+          withApp.map((m) => m.id),
+        );
+      const tokenByMember = new Map<string, string>();
+      for (const row of tokens ?? []) {
+        if (row.member_id && row.pwa_token) tokenByMember.set(row.member_id, row.pwa_token);
+      }
+      pushed = await sendPushToParents(
+        withApp.map((member) => {
+          const token = tokenByMember.get(member.id);
+          return {
+            parentLinkToken: member.parent_link_token!,
+            payload: {
+              title: `${orgName} · via GoGuard`,
+              body:
+                data.message.length > 140
+                  ? `${data.message.slice(0, 137)}...`
+                  : data.message,
+              icon: "/icons/icon-192x192.png",
+              badge: "/icons/icon-72x72.png",
+              tag: `school-note-${member.id}-${Date.now()}`,
+              data: {
+                type: "message",
+                url: token
+                  ? `/parent/app/${token}?tab=inbox&child=${member.id}`
+                  : "/parent/app",
+                childName: member.full_name,
+              },
+            },
+          };
+        }),
+      );
+    }
+
+    // A family with the app open sees the note at once, inbox and count.
+    if (withApp.length) {
+      const { pingFamilies } = await import("./realtime.server");
+      await pingFamilies(withApp.map((m) => m.id));
+    }
+
+    // The office's note is a phone/inbox message, not an email; mark every row
+    // handled in one update so the email sweep never mails it as a ride notice.
+    if (savedIds.length) {
       await supabaseAdmin
         .from("transport_notices")
         .update({ emailed_at: new Date().toISOString() })
-        .eq("id", row.id);
+        .in("id", savedIds);
     }
     return { sent: found.length, emailed: false, pushed };
   });
