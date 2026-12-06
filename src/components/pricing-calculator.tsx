@@ -1,6 +1,6 @@
 import { GoGuardLoader } from "@/components/goguard-loader";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearch } from "@tanstack/react-router";
+import { useSearch } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -144,26 +144,6 @@ export function PricingCalculator({ config = DEFAULT_PRICING }: { config?: Prici
       cycle,
     });
   }, [config, plan, pupils, activeSchools, activeBuses, branchPupils, cycle, noBuses]);
-
-  // The exact estimate the visitor is looking at, carried through login and
-  // signup and back to the calculator.
-  const returnTo = useMemo(() => {
-    const params = new URLSearchParams();
-    params.set("pupils", String(pupils));
-    params.set("buses", String(hasBuses ? buses : 0));
-    if (multiSchool) {
-      params.set("schools", String(Math.max(2, schools)));
-      params.set(
-        "branchPupils",
-        Array.from(
-          { length: Math.max(1, schools - 1) },
-          (_, index) => branchPupils[index] ?? 100,
-        ).join(","),
-      );
-    }
-    params.set("cycle", cycle);
-    return `/pricing?${params.toString()}#calculator`;
-  }, [pupils, hasBuses, buses, multiSchool, schools, branchPupils, cycle]);
 
   const checkout = async () => {
     setPaying(true);
@@ -597,13 +577,18 @@ export function PricingCalculator({ config = DEFAULT_PRICING }: { config?: Prici
             </div>
           ) : (
             <div className="mt-6 space-y-2">
-              <Link
-                to="/auth"
-                search={{ redirect: returnTo }}
+              <button
+                type="button"
+                onClick={() =>
+                  toast.info("Sign up your school first before making a payment.", {
+                    description:
+                      "No payment has been taken. Create the school account, then come back to this estimate to pay.",
+                  })
+                }
                 className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-signal px-4 py-3 text-sm font-semibold text-signal-foreground transition hover:opacity-90"
               >
-                Log in to pay <ArrowRight className="size-4" aria-hidden />
-              </Link>
+                Pay for {planLabel(plan)} <ArrowRight className="size-4" aria-hidden />
+              </button>
             </div>
           )}
           <p className="mt-3 text-xs text-ink-muted">
@@ -611,7 +596,7 @@ export function PricingCalculator({ config = DEFAULT_PRICING }: { config?: Prici
               ? `Signed in as ${me?.org?.name ?? "your school"}, so this pays for that school and its features turn on as soon as payment clears.`
               : signedIn
                 ? "No card or transfer is collected here for your account. Nothing on this page changed anything on your school."
-                : "Payment is tied to your school's account, so log in or register first. We bring you straight back here with this estimate, and every school gets one free month before the first payment."}
+                : "Payment is tied to a school account. Sign up first, then return to this estimate to pay. Every school gets one free month before the first payment."}
           </p>
         </div>
       </div>

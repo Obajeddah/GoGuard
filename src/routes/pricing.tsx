@@ -161,8 +161,10 @@ function Pricing() {
               <a href={homeFor(accessOf(me))}>Open dashboard</a>
             </Button>
           ) : (
-            <Button asChild size="sm">
-              <Link to="/auth">Sign in to pay and book a demo</Link>
+            // The public header is for booking a demo only. Payment belongs to
+            // a school account, so this button never sends a visitor to sign in.
+            <Button size="sm" onClick={() => setDemoOpen(true)}>
+              Book a demo
             </Button>
           )}
         </div>
