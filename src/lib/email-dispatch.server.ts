@@ -40,6 +40,9 @@ const ADMIN_NOTICE_KINDS = [
 // the ride and office notices behind them.
 const DELIVERABLE_NOTICE_KINDS = [...RIDE_NOTICE_KINDS, ...ADMIN_NOTICE_KINDS];
 
+/** Notice kinds the email sender actually mails; inbox-only rows are excluded. */
+export const deliverableNoticeKinds = DELIVERABLE_NOTICE_KINDS;
+
 type OrgRow = {
   id: string;
   name: string;

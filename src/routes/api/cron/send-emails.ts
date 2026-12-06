@@ -30,8 +30,11 @@ export const Route = createFileRoute("/api/cron/send-emails")({
         }
 
         // Queue depth in the response, so a monitor can alert on a growing
-        // backlog even when the endpoint itself keeps returning 200.
+        // backlog even when the endpoint itself keeps returning 200. Only the
+        // kinds this sender mails are counted: school notes and parent
+        // messages are inbox-only rows that stay unhandled by design.
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { deliverableNoticeKinds } = await import("@/lib/email-dispatch.server");
         const [gate, notices, emergencies] = await Promise.all([
           supabaseAdmin
             .from("gate_logs")
@@ -40,7 +43,8 @@ export const Route = createFileRoute("/api/cron/send-emails")({
           supabaseAdmin
             .from("transport_notices")
             .select("id", { count: "exact", head: true })
-            .is("emailed_at", null),
+            .is("emailed_at", null)
+            .in("kind", deliverableNoticeKinds),
           supabaseAdmin
             .from("bus_emergencies")
             .select("id", { count: "exact", head: true })
