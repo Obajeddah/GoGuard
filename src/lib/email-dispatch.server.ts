@@ -23,6 +23,23 @@ import {
 const BATCH = 20;
 const now = () => new Date().toISOString();
 
+const RIDE_NOTICE_KINDS = ["pupil_boarded", "pupil_dropped_off"] as const;
+// Only notices the school office actually acts on. Pupil ride notices go to
+// families, pick-up warnings are for families, and "the bus is here" taps are
+// for that one household -- the office must not get an email per child.
+const ADMIN_NOTICE_KINDS = [
+  "crew_change",
+  "driver_emergency",
+  "driver_logout",
+  "driver_tamper",
+  "driver_offline",
+] as const;
+// `transport_notices` also stores inbox-only rows (school notes, parent
+// messages, absences). They are marked handled when written, but old rows can
+// still be null; filtering here keeps them from filling the batch and starving
+// the ride and office notices behind them.
+const DELIVERABLE_NOTICE_KINDS = [...RIDE_NOTICE_KINDS, ...ADMIN_NOTICE_KINDS];
+
 type OrgRow = {
   id: string;
   name: string;
@@ -182,6 +199,7 @@ export async function sendPendingEmails(
     .from("transport_notices")
     .select("id, org_id, member_id, guardian_id, kind, message, created_at")
     .is("emailed_at", null)
+    .in("kind", DELIVERABLE_NOTICE_KINDS)
     .order("created_at", { ascending: true })
     .limit(BATCH);
   const { data: emergencies } = await supabaseAdmin
@@ -192,20 +210,12 @@ export async function sendPendingEmails(
     .limit(BATCH);
 
   const gateLogs = logs ?? [];
+  const rideKinds = new Set<string>(RIDE_NOTICE_KINDS);
+  const adminKinds = new Set<string>(ADMIN_NOTICE_KINDS);
   const rideNotices = (notices ?? []).filter(
-    (n) => n.member_id && (n.kind === "pupil_boarded" || n.kind === "pupil_dropped_off"),
+    (n) => n.member_id && rideKinds.has(n.kind),
   );
-  // Only notices the school office actually acts on. Pupil ride notices go to
-  // families, pick-up warnings are for families, and "the bus is here" taps are
-  // for that one household -- the office must not get an email per child.
-  const ADMIN_KINDS = new Set([
-    "crew_change",
-    "driver_emergency",
-    "driver_logout",
-    "driver_tamper",
-    "driver_offline",
-  ]);
-  const adminNotices = (notices ?? []).filter((n) => ADMIN_KINDS.has(n.kind));
+  const adminNotices = (notices ?? []).filter((n) => adminKinds.has(n.kind));
   const alerts = emergencies ?? [];
 
   const orgs = await loadOrgs([

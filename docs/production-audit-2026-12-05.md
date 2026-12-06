@@ -295,9 +295,15 @@ production database.
    `LOVABLE_CRON_SECRET` the app uses.
 5. Run `drizzle/migrations/0032_phase2_hardening.sql` (queue dead letters,
    location retention, extended health view).
-6. Confirm `select * from public.email_cron_health;` shows recent
+6. Run `drizzle/migrations/0033_notice_queue_starvation.sql` (only deliverable
+   notice kinds are counted/swept, with a partial pending index).
+7. Confirm `select * from public.email_cron_health;` shows recent
    `last_dispatch_at` / `last_instant_at`, no unexpected dead letters, and a
    sensible `oldest_pending_at` after five minutes.
+8. Deploy the app after setting `LOVABLE_CRON_SECRET` in the host environment.
+   The secret must match the Supabase Vault value `goguard_cron_secret`; without
+   a redeploy the cron endpoints return `500 Server configuration error` even
+   though the schedule is running.
 
 ## Phase 2 fixes applied (P1 + operational debt)
 
@@ -315,6 +321,7 @@ production database.
 | P2-2 cache clobbering      | Each service worker only deletes its own `goguard-{parent,bus,guard}-*` caches; the shared badge cache is preserved.                                                                                                   |
 | P2-6 inbox scale           | `getFamilyInbox` pages the family picker (100 at a time, max 500) with a server-side name/class search; the composer's "all parents" broadcast is resolved server-side so it reaches families beyond the loaded page. |
 | P2-7 serial school notices | `sendSchoolNotice` inserts in 500-row chunks, reads devices/preferences once, pushes with bounded concurrency, and marks every row handled in one update.                                                              |
+| Outbox starvation          | `0033` filters the email sweep to deliverable notice kinds and adds `transport_notices_pending_idx`, so old inbox-only rows cannot fill every batch and hide ride/office notices behind them.                         |
 
 Verification: `bun run typecheck` clean, `bun x vitest run` 286/286, `bun run build` green.
 
