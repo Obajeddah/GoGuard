@@ -305,6 +305,24 @@ production database.
    a redeploy the cron endpoints return `500 Server configuration error` even
    though the schedule is running.
 
+### Verified in production (2026-12-06)
+
+- `POST /api/cron/send-emails` and `POST /api/cron/instant-emails` return `200`
+  when called manually and from the scheduled `pg_cron` tick.
+- The same endpoints return `401` with no token or a wrong token.
+- `cron_runs` and `net._http_response` show a `200` for both endpoints on each
+  five-minute tick.
+- `/pricing` renders “Book a demo” in the public header and “Pay for …” in the
+  calculator; neither the header nor a signed-out payment tap navigates to auth.
+- Stale queue rows from Nov 27 – Dec 3 (50 instant-queue rows, 4 deliverable
+  notices, 2 emergency alerts, 21 inbox-only school notes) were marked handled
+  before the first successful tick, so no days-old alert was mailed.
+
+The instant-email route used to call a TanStack server function from a plain
+request handler, which failed in production with `Server function info not
+found`; the drain now lives in a plain `processInstantEmailQueueNow()` that the
+server function and the route both call.
+
 ## Phase 2 fixes applied (P1 + operational debt)
 
 | Audit item                 | Fix                                                                                                                                                                                                                   |
