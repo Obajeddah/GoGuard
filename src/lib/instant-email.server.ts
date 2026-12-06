@@ -150,371 +150,356 @@ const asRecipients = (rows: GuardianRow[]): RecipientGuardian[] =>
  * Process instant email queue - called frequently (every 30s via cron/edge function)
  * Sends emails immediately when gate/bus events happen instead of waiting for cron
  */
-export const processInstantEmailQueue = createServerFn({ method: "POST" })
-  .validator((input: unknown) =>
-    z
-      .object({
-        siteUrl: z.string().url(),
-        batchSize: z.number().int().positive().max(100).optional(),
-      })
-      .parse(input),
-  )
-  .handler(async ({ data }) => {
-    const { siteUrl, batchSize = BATCH_SIZE } = data;
+const queueInput = z.object({
+  siteUrl: z.string().url(),
+  batchSize: z.number().int().positive().max(100).optional(),
+});
 
-    if (!emailConfigured()) {
-      return { sent: 0, skipped: 0, reason: "Email not configured" };
-    }
+/**
+ * Drain the instant queue. Kept as a plain function as well as a server
+ * function: the cron route runs inside a plain request handler with no
+ * server-function context, so it calls this directly.
+ */
+export async function processInstantEmailQueueNow(input: {
+  siteUrl: string;
+  batchSize?: number | undefined;
+}) {
+  const { siteUrl, batchSize = BATCH_SIZE } = input;
 
-    // Get pending instant emails. A row another worker is holding is skipped
-    // unless its lease is stale (the worker died mid-send).
-    const staleBefore = new Date(Date.now() - 10 * 60_000).toISOString();
-    const { data: queueItems, error: queueError } = await supabaseAdmin
+  if (!emailConfigured()) {
+    return { sent: 0, skipped: 0, reason: "Email not configured" };
+  }
+
+  // Get pending instant emails. A row another worker is holding is skipped
+  // unless its lease is stale (the worker died mid-send).
+  const staleBefore = new Date(Date.now() - 10 * 60_000).toISOString();
+  const { data: queueItems, error: queueError } = await supabaseAdmin
+    .from("instant_email_queue")
+    .select("*")
+    .is("processed_at", null)
+    .is("dead_lettered_at", null)
+    .lt("attempts", 3)
+    .or(`claimed_at.is.null,claimed_at.lt.${staleBefore}`)
+    .order("priority", { ascending: false })
+    .order("created_at", { ascending: true })
+    .limit(batchSize);
+
+  if (queueError || !queueItems?.length) {
+    return { sent: 0, skipped: 0 };
+  }
+
+  const orgIds = [...new Set(queueItems.map((q) => q.org_id))];
+  const orgs = await loadOrgs(orgIds);
+
+  const allowed = (orgId: string) => {
+    const org = orgs.get(orgId);
+    return !!org && billingState(org).canSendEmails;
+  };
+
+  let sent = 0;
+  let skipped = 0;
+  let failed = 0;
+  let deadLettered = 0;
+
+  for (const item of queueItems) {
+    // One worker owns this row. The conditional update loses cleanly to a
+    // worker that claimed it first.
+    const { data: leased } = await supabaseAdmin
       .from("instant_email_queue")
-      .select("*")
-      .is("processed_at", null)
-      .is("dead_lettered_at", null)
-      .lt("attempts", 3)
+      .update({ claimed_at: new Date().toISOString() })
+      .eq("id", item.id)
       .or(`claimed_at.is.null,claimed_at.lt.${staleBefore}`)
-      .order("priority", { ascending: false })
-      .order("created_at", { ascending: true })
-      .limit(batchSize);
+      .select("id");
+    if (!leased?.length) continue;
 
-    if (queueError || !queueItems?.length) {
-      return { sent: 0, skipped: 0 };
+    if (!allowed(item.org_id)) {
+      skipped++;
+      // Mark as processed to avoid retry loop for billing-blocked orgs
+      await supabaseAdmin
+        .from("instant_email_queue")
+        .update({ processed_at: new Date().toISOString() })
+        .eq("id", item.id);
+      continue;
     }
 
-    const orgIds = [...new Set(queueItems.map((q) => q.org_id))];
-    const orgs = await loadOrgs(orgIds);
+    const org = orgs.get(item.org_id)!;
+    let messages: OutgoingEmail[] = [];
+    let pending = new Set<string>();
+    let success = false;
+    let claimedNoticeId: string | null = null;
 
-    const allowed = (orgId: string) => {
-      const org = orgs.get(orgId);
-      return !!org && billingState(org).canSendEmails;
-    };
+    try {
+      if (item.source_table === "gate_logs") {
+        const { data: log } = await supabaseAdmin
+          .from("gate_logs")
+          .select(
+            "id, org_id, member_id, guardian_id, action_type, member_name, verified_guardian_name, timestamp",
+          )
+          .eq("id", item.source_id)
+          .maybeSingle();
 
-    let sent = 0;
-    let skipped = 0;
-    let failed = 0;
-    let deadLettered = 0;
-
-    for (const item of queueItems) {
-      // One worker owns this row. The conditional update loses cleanly to a
-      // worker that claimed it first.
-      const { data: leased } = await supabaseAdmin
-        .from("instant_email_queue")
-        .update({ claimed_at: new Date().toISOString() })
-        .eq("id", item.id)
-        .or(`claimed_at.is.null,claimed_at.lt.${staleBefore}`)
-        .select("id");
-      if (!leased?.length) continue;
-
-      if (!allowed(item.org_id)) {
-        skipped++;
-        // Mark as processed to avoid retry loop for billing-blocked orgs
-        await supabaseAdmin
-          .from("instant_email_queue")
-          .update({ processed_at: new Date().toISOString() })
-          .eq("id", item.id);
-        continue;
-      }
-
-      const org = orgs.get(item.org_id)!;
-      let messages: OutgoingEmail[] = [];
-      let pending = new Set<string>();
-      let success = false;
-      let claimedNoticeId: string | null = null;
-
-      try {
-        if (item.source_table === "gate_logs") {
-          const { data: log } = await supabaseAdmin
-            .from("gate_logs")
-            .select(
-              "id, org_id, member_id, guardian_id, action_type, member_name, verified_guardian_name, timestamp",
-            )
-            .eq("id", item.source_id)
-            .maybeSingle();
-
-          if (!log) {
-            await supabaseAdmin
-              .from("instant_email_queue")
-              .update({ processed_at: new Date().toISOString() })
-              .eq("id", item.id);
-            continue;
-          }
-
-          const member = (await loadMembers([log.member_id])).get(log.member_id);
-          const guardians = (await loadGuardians([log.member_id])).get(log.member_id) ?? [];
-
-          // Get parent app link for this child
-          const { data: pwaTokenRow } = await supabaseAdmin
-            .from("parent_pwa_tokens")
-            .select("pwa_token")
-            .eq("member_id", log.member_id)
-            .maybeSingle();
-          const parentAppLink: string | undefined = pwaTokenRow?.pwa_token
-            ? `${siteUrl.replace(/\/$/, "")}/parent/${pwaTokenRow.pwa_token}`
-            : undefined;
-
-          // The day's two gate emails are enforced here too, so a retry of a
-          // queued scan cannot go over the ceiling.
-          const { canEmailGate } = await import("./notification-caps.server");
-          if (!(await canEmailGate(log.member_id, log.action_type))) {
-            await supabaseAdmin
-              .from("instant_email_queue")
-              .update({ processed_at: new Date().toISOString() })
-              .eq("id", item.id);
-            continue;
-          }
-
-          pending = await deliveredTo("gate_logs", log.id);
-          const recipients = gateRecipients({
-            parentEmail: member?.primary_email,
-            parentName: member?.parent_or_owner_name ?? null,
-            actingGuardianId: log.guardian_id,
-            guardians: asRecipients(guardians),
-          });
-
-          messages = recipients.map((recipient) => ({
-            to: recipient.email,
-            ...gateEmail({
-              action: log.action_type === "check_in" ? "check_in" : "check_out",
-              memberName: log.member_name || member?.full_name || "your child",
-              guardianName: log.verified_guardian_name || "a guardian",
-              orgName: org.name,
-              emergencyPhone: org.emergency_phone,
-              siteUrl,
-              recipient,
-              ...(parentAppLink ? { parentAppLink } : {}),
-            }),
-          }));
-        } else if (item.source_table === "transport_notices") {
-          const { data: notice } = await supabaseAdmin
-            .from("transport_notices")
-            .select("id, org_id, member_id, guardian_id, kind, message, created_at")
-            .eq("id", item.source_id)
-            .maybeSingle();
-
-          if (!notice || !notice.member_id) {
-            await supabaseAdmin
-              .from("instant_email_queue")
-              .update({ processed_at: new Date().toISOString() })
-              .eq("id", item.id);
-            continue;
-          }
-
-          const member = (await loadMembers([notice.member_id])).get(notice.member_id)!;
-          const guardians = (await loadGuardians([notice.member_id])).get(notice.member_id) ?? [];
-
-          // Get parent app link for this child
-          const { data: pwaTokenRow } = await supabaseAdmin
-            .from("parent_pwa_tokens")
-            .select("pwa_token")
-            .eq("member_id", notice.member_id)
-            .maybeSingle();
-          const parentAppLink: string | undefined = pwaTokenRow?.pwa_token
-            ? `${siteUrl.replace(/\/$/, "")}/parent/${pwaTokenRow.pwa_token}`
-            : undefined;
-
-          // The bus device also mails a ride notice the moment it happens.
-          // Claim the notice first: whoever claims it is the only sender, so a
-          // drop-off is not emailed twice.
-          const { claimNotice } = await import("./bus-email.server");
-          if (!(await claimNotice(notice.id))) {
-            await supabaseAdmin
-              .from("instant_email_queue")
-              .update({ processed_at: new Date().toISOString() })
-              .eq("id", item.id);
-            continue;
-          }
-          claimedNoticeId = notice.id;
-
-          pending = await deliveredTo("transport_notices", notice.id);
-          const recipients = busRideRecipients({
-            parentEmail: member.primary_email,
-            parentName: member.parent_or_owner_name ?? null,
-            handoverGuardianId: notice.guardian_id,
-            guardians: asRecipients(guardians),
-          });
-
-          const content = rideEmail({
-            kind: notice.kind as "pupil_boarded" | "pupil_dropped_off",
-            message: notice.message,
-            childName: member.full_name,
-            orgName: org.name,
-            emergencyPhone: org.emergency_phone,
-            trackToken: member.bus_track_token,
-            siteUrl,
-            ...(parentAppLink ? { parentAppLink } : {}),
-          });
-
-          messages = recipients.map((recipient) => ({
-            to: recipient.email,
-            subject: content.subject,
-            text: [content.message, ...content.links.map((l) => `${l.label}: ${l.href}`)].join(
-              "\n\n",
-            ),
-            html: rideEmailHtml(content, { orgName: org.name, siteUrl }),
-          }));
-        } else if (item.source_table === "bus_emergencies") {
-          pending = await deliveredTo("bus_emergencies", item.source_id);
-          messages = [
-            {
-              to: org.admin_email,
-              subject: `Bus emergency: ${org.name}`,
-              text: `A driver pressed the emergency button on a school bus. Open GoGuard now to see the bus and its last location: ${siteUrl}/dashboard`,
-              html: emailLayout({
-                orgName: org.name,
-                label: "Bus emergency",
-                preheader: "A driver pressed the emergency button on a school bus.",
-                heading: "A driver needs help",
-                intro: "The emergency button was pressed on one of your school buses.",
-                body: `<p style="margin:0;font:400 14px/21px Helvetica,Arial,sans-serif;color:#1f3733;">Open GoGuard now to see the bus, the driver and the last location we have for it.</p>`,
-                siteUrl,
-              }),
-            },
-          ];
-        }
-
-        success = await deliver(item.source_table, item.source_id, messages, pending);
-
-        if (success) {
-          await supabaseAdmin
-            .from(item.source_table as "gate_logs" | "transport_notices" | "bus_emergencies")
-            .update({ emailed_at: new Date().toISOString() })
-            .eq("id", item.source_id);
+        if (!log) {
           await supabaseAdmin
             .from("instant_email_queue")
             .update({ processed_at: new Date().toISOString() })
             .eq("id", item.id);
-          sent++;
+          continue;
+        }
 
-          // Also send push notification if parent has PWA
-          try {
-            let memberId: string | null = null;
-            if (item.source_table === "gate_logs") {
-              const { data: log } = await supabaseAdmin
-                .from("gate_logs")
-                .select("member_id")
-                .eq("id", item.source_id)
-                .maybeSingle();
-              memberId = log?.member_id ?? null;
-            } else if (item.source_table === "transport_notices") {
-              const { data: notice } = await supabaseAdmin
-                .from("transport_notices")
-                .select("member_id")
-                .eq("id", item.source_id)
-                .maybeSingle();
-              memberId = notice?.member_id ?? null;
-            }
+        const member = (await loadMembers([log.member_id])).get(log.member_id);
+        const guardians = (await loadGuardians([log.member_id])).get(log.member_id) ?? [];
 
-            if (memberId) {
-              const { data: pwaTokenRow } = await supabaseAdmin
-                .from("parent_pwa_tokens")
-                .select("pwa_token, parent_link_token")
-                .eq("member_id", memberId)
-                .maybeSingle();
+        // Get parent app link for this child
+        const { data: pwaTokenRow } = await supabaseAdmin
+          .from("parent_pwa_tokens")
+          .select("pwa_token")
+          .eq("member_id", log.member_id)
+          .maybeSingle();
+        const parentAppLink: string | undefined = pwaTokenRow?.pwa_token
+          ? `${siteUrl.replace(/\/$/, "")}/parent/${pwaTokenRow.pwa_token}`
+          : undefined;
 
-              if (pwaTokenRow?.parent_link_token) {
-                if (item.source_table === "gate_logs") {
-                  const { data: log } = await supabaseAdmin
-                    .from("gate_logs")
-                    .select("member_name, action_type, timestamp")
-                    .eq("id", item.source_id)
-                    .maybeSingle();
-                  if (log) {
-                    await sendPushToParent(
-                      pwaTokenRow.parent_link_token,
-                      {
-                        ...eventPush(
-                          org.name,
-                          log.member_name,
-                          log.action_type === "check_in" ? "arrived" : "picked_up",
-                        ),
-                        icon: "/icons/icon-192x192.png",
-                        badge: "/icons/icon-72x72.png",
-                        tag: `gate-${log.action_type}-${log.timestamp}`,
-                        data: {
-                          type: "gate",
-                          url: pwaTokenRow.pwa_token
-                            ? `/parent/app/${pwaTokenRow.pwa_token}`
-                            : "/parent",
-                        },
-                      },
-                      "gate_scans",
-                    );
-                  }
-                } else if (item.source_table === "transport_notices") {
-                  const { data: notice } = await supabaseAdmin
-                    .from("transport_notices")
-                    .select("kind, message, guardian_id")
-                    .eq("id", item.source_id)
-                    .maybeSingle();
-                  if (notice) {
-                    const { data: child } = await supabaseAdmin
-                      .from("members")
-                      .select("full_name")
-                      .eq("id", memberId)
-                      .maybeSingle();
-                    await sendPushToParent(
-                      pwaTokenRow.parent_link_token,
-                      {
-                        ...eventPush(
-                          org.name,
-                          child?.full_name,
-                          notice.kind === "pupil_boarded"
-                            ? "boarded"
-                            : notice.guardian_id
-                              ? "dropped_home"
-                              : "dropped_school",
-                        ),
-                        icon: "/icons/icon-192x192.png",
-                        badge: "/icons/icon-72x72.png",
-                        tag: `bus-${notice.kind}-${Date.now()}`,
-                        data: {
-                          type: "bus",
-                          url: pwaTokenRow.pwa_token
-                            ? `/parent/app/${pwaTokenRow.pwa_token}`
-                            : "/parent",
-                        },
-                      },
-                      "ride_updates",
-                    );
-                  }
-                }
-              }
-            } // Close try block for push notifications
-          } catch (pushErr) {
-            console.warn("[instant-email] Push notification failed:", redactValue(pushErr));
-            // Don't fail the whole process if push fails
-          }
-        } else {
-          // Hand the notice back so a later run can try again.
-          if (claimedNoticeId) {
-            const { releaseNotice } = await import("./bus-email.server");
-            await releaseNotice(claimedNoticeId);
-          }
-          // Increment attempts and hand the lease back for the next run. After
-          // the third failure the row is dead-lettered instead of vanishing:
-          // the health view and an operator can still see it.
-          const attempts = item.attempts + 1;
-          const dead = attempts >= 3;
+        // The day's two gate emails are enforced here too, so a retry of a
+        // queued scan cannot go over the ceiling.
+        const { canEmailGate } = await import("./notification-caps.server");
+        if (!(await canEmailGate(log.member_id, log.action_type))) {
           await supabaseAdmin
             .from("instant_email_queue")
-            .update({
-              attempts,
-              claimed_at: null,
-              ...(dead ? { dead_lettered_at: new Date().toISOString() } : {}),
-            })
+            .update({ processed_at: new Date().toISOString() })
             .eq("id", item.id);
-          if (dead) deadLettered++;
-          failed++;
+          continue;
         }
-      } catch (err) {
-        console.error("[instant-email] Processing failed for", item.id, redactValue(err));
+
+        pending = await deliveredTo("gate_logs", log.id);
+        const recipients = gateRecipients({
+          parentEmail: member?.primary_email,
+          parentName: member?.parent_or_owner_name ?? null,
+          actingGuardianId: log.guardian_id,
+          guardians: asRecipients(guardians),
+        });
+
+        messages = recipients.map((recipient) => ({
+          to: recipient.email,
+          ...gateEmail({
+            action: log.action_type === "check_in" ? "check_in" : "check_out",
+            memberName: log.member_name || member?.full_name || "your child",
+            guardianName: log.verified_guardian_name || "a guardian",
+            orgName: org.name,
+            emergencyPhone: org.emergency_phone,
+            siteUrl,
+            recipient,
+            ...(parentAppLink ? { parentAppLink } : {}),
+          }),
+        }));
+      } else if (item.source_table === "transport_notices") {
+        const { data: notice } = await supabaseAdmin
+          .from("transport_notices")
+          .select("id, org_id, member_id, guardian_id, kind, message, created_at")
+          .eq("id", item.source_id)
+          .maybeSingle();
+
+        if (!notice || !notice.member_id) {
+          await supabaseAdmin
+            .from("instant_email_queue")
+            .update({ processed_at: new Date().toISOString() })
+            .eq("id", item.id);
+          continue;
+        }
+
+        const member = (await loadMembers([notice.member_id])).get(notice.member_id)!;
+        const guardians = (await loadGuardians([notice.member_id])).get(notice.member_id) ?? [];
+
+        // Get parent app link for this child
+        const { data: pwaTokenRow } = await supabaseAdmin
+          .from("parent_pwa_tokens")
+          .select("pwa_token")
+          .eq("member_id", notice.member_id)
+          .maybeSingle();
+        const parentAppLink: string | undefined = pwaTokenRow?.pwa_token
+          ? `${siteUrl.replace(/\/$/, "")}/parent/${pwaTokenRow.pwa_token}`
+          : undefined;
+
+        // The bus device also mails a ride notice the moment it happens.
+        // Claim the notice first: whoever claims it is the only sender, so a
+        // drop-off is not emailed twice.
+        const { claimNotice } = await import("./bus-email.server");
+        if (!(await claimNotice(notice.id))) {
+          await supabaseAdmin
+            .from("instant_email_queue")
+            .update({ processed_at: new Date().toISOString() })
+            .eq("id", item.id);
+          continue;
+        }
+        claimedNoticeId = notice.id;
+
+        pending = await deliveredTo("transport_notices", notice.id);
+        const recipients = busRideRecipients({
+          parentEmail: member.primary_email,
+          parentName: member.parent_or_owner_name ?? null,
+          handoverGuardianId: notice.guardian_id,
+          guardians: asRecipients(guardians),
+        });
+
+        const content = rideEmail({
+          kind: notice.kind as "pupil_boarded" | "pupil_dropped_off",
+          message: notice.message,
+          childName: member.full_name,
+          orgName: org.name,
+          emergencyPhone: org.emergency_phone,
+          trackToken: member.bus_track_token,
+          siteUrl,
+          ...(parentAppLink ? { parentAppLink } : {}),
+        });
+
+        messages = recipients.map((recipient) => ({
+          to: recipient.email,
+          subject: content.subject,
+          text: [content.message, ...content.links.map((l) => `${l.label}: ${l.href}`)].join(
+            "\n\n",
+          ),
+          html: rideEmailHtml(content, { orgName: org.name, siteUrl }),
+        }));
+      } else if (item.source_table === "bus_emergencies") {
+        pending = await deliveredTo("bus_emergencies", item.source_id);
+        messages = [
+          {
+            to: org.admin_email,
+            subject: `Bus emergency: ${org.name}`,
+            text: `A driver pressed the emergency button on a school bus. Open GoGuard now to see the bus and its last location: ${siteUrl}/dashboard`,
+            html: emailLayout({
+              orgName: org.name,
+              label: "Bus emergency",
+              preheader: "A driver pressed the emergency button on a school bus.",
+              heading: "A driver needs help",
+              intro: "The emergency button was pressed on one of your school buses.",
+              body: `<p style="margin:0;font:400 14px/21px Helvetica,Arial,sans-serif;color:#1f3733;">Open GoGuard now to see the bus, the driver and the last location we have for it.</p>`,
+              siteUrl,
+            }),
+          },
+        ];
+      }
+
+      success = await deliver(item.source_table, item.source_id, messages, pending);
+
+      if (success) {
+        await supabaseAdmin
+          .from(item.source_table as "gate_logs" | "transport_notices" | "bus_emergencies")
+          .update({ emailed_at: new Date().toISOString() })
+          .eq("id", item.source_id);
+        await supabaseAdmin
+          .from("instant_email_queue")
+          .update({ processed_at: new Date().toISOString() })
+          .eq("id", item.id);
+        sent++;
+
+        // Also send push notification if parent has PWA
+        try {
+          let memberId: string | null = null;
+          if (item.source_table === "gate_logs") {
+            const { data: log } = await supabaseAdmin
+              .from("gate_logs")
+              .select("member_id")
+              .eq("id", item.source_id)
+              .maybeSingle();
+            memberId = log?.member_id ?? null;
+          } else if (item.source_table === "transport_notices") {
+            const { data: notice } = await supabaseAdmin
+              .from("transport_notices")
+              .select("member_id")
+              .eq("id", item.source_id)
+              .maybeSingle();
+            memberId = notice?.member_id ?? null;
+          }
+
+          if (memberId) {
+            const { data: pwaTokenRow } = await supabaseAdmin
+              .from("parent_pwa_tokens")
+              .select("pwa_token, parent_link_token")
+              .eq("member_id", memberId)
+              .maybeSingle();
+
+            if (pwaTokenRow?.parent_link_token) {
+              if (item.source_table === "gate_logs") {
+                const { data: log } = await supabaseAdmin
+                  .from("gate_logs")
+                  .select("member_name, action_type, timestamp")
+                  .eq("id", item.source_id)
+                  .maybeSingle();
+                if (log) {
+                  await sendPushToParent(
+                    pwaTokenRow.parent_link_token,
+                    {
+                      ...eventPush(
+                        org.name,
+                        log.member_name,
+                        log.action_type === "check_in" ? "arrived" : "picked_up",
+                      ),
+                      icon: "/icons/icon-192x192.png",
+                      badge: "/icons/icon-72x72.png",
+                      tag: `gate-${log.action_type}-${log.timestamp}`,
+                      data: {
+                        type: "gate",
+                        url: pwaTokenRow.pwa_token
+                          ? `/parent/app/${pwaTokenRow.pwa_token}`
+                          : "/parent",
+                      },
+                    },
+                    "gate_scans",
+                  );
+                }
+              } else if (item.source_table === "transport_notices") {
+                const { data: notice } = await supabaseAdmin
+                  .from("transport_notices")
+                  .select("kind, message, guardian_id")
+                  .eq("id", item.source_id)
+                  .maybeSingle();
+                if (notice) {
+                  const { data: child } = await supabaseAdmin
+                    .from("members")
+                    .select("full_name")
+                    .eq("id", memberId)
+                    .maybeSingle();
+                  await sendPushToParent(
+                    pwaTokenRow.parent_link_token,
+                    {
+                      ...eventPush(
+                        org.name,
+                        child?.full_name,
+                        notice.kind === "pupil_boarded"
+                          ? "boarded"
+                          : notice.guardian_id
+                            ? "dropped_home"
+                            : "dropped_school",
+                      ),
+                      icon: "/icons/icon-192x192.png",
+                      badge: "/icons/icon-72x72.png",
+                      tag: `bus-${notice.kind}-${Date.now()}`,
+                      data: {
+                        type: "bus",
+                        url: pwaTokenRow.pwa_token
+                          ? `/parent/app/${pwaTokenRow.pwa_token}`
+                          : "/parent",
+                      },
+                    },
+                    "ride_updates",
+                  );
+                }
+              }
+            }
+          } // Close try block for push notifications
+        } catch (pushErr) {
+          console.warn("[instant-email] Push notification failed:", redactValue(pushErr));
+          // Don't fail the whole process if push fails
+        }
+      } else {
+        // Hand the notice back so a later run can try again.
         if (claimedNoticeId) {
           const { releaseNotice } = await import("./bus-email.server");
           await releaseNotice(claimedNoticeId);
         }
+        // Increment attempts and hand the lease back for the next run. After
+        // the third failure the row is dead-lettered instead of vanishing:
+        // the health view and an operator can still see it.
         const attempts = item.attempts + 1;
         const dead = attempts >= 3;
         await supabaseAdmin
@@ -528,10 +513,33 @@ export const processInstantEmailQueue = createServerFn({ method: "POST" })
         if (dead) deadLettered++;
         failed++;
       }
+    } catch (err) {
+      console.error("[instant-email] Processing failed for", item.id, redactValue(err));
+      if (claimedNoticeId) {
+        const { releaseNotice } = await import("./bus-email.server");
+        await releaseNotice(claimedNoticeId);
+      }
+      const attempts = item.attempts + 1;
+      const dead = attempts >= 3;
+      await supabaseAdmin
+        .from("instant_email_queue")
+        .update({
+          attempts,
+          claimed_at: null,
+          ...(dead ? { dead_lettered_at: new Date().toISOString() } : {}),
+        })
+        .eq("id", item.id);
+      if (dead) deadLettered++;
+      failed++;
     }
+  }
 
-    return { sent, skipped, failed, deadLettered };
-  });
+  return { sent, skipped, failed, deadLettered };
+}
+
+export const processInstantEmailQueue = createServerFn({ method: "POST" })
+  .validator((input: unknown) => queueInput.parse(input))
+  .handler(async ({ data }) => processInstantEmailQueueNow(data));
 
 /**
  * Send a single gate email immediately (for webhook/trigger use)
