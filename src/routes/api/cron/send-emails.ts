@@ -29,7 +29,34 @@ export const Route = createFileRoute("/api/cron/send-emails")({
           intelligencePurged = 0;
         }
 
-        return Response.json({ ...result, trialReminders: trials.sent, intelligencePurged });
+        // Queue depth in the response, so a monitor can alert on a growing
+        // backlog even when the endpoint itself keeps returning 200.
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const [gate, notices, emergencies] = await Promise.all([
+          supabaseAdmin
+            .from("gate_logs")
+            .select("id", { count: "exact", head: true })
+            .is("emailed_at", null),
+          supabaseAdmin
+            .from("transport_notices")
+            .select("id", { count: "exact", head: true })
+            .is("emailed_at", null),
+          supabaseAdmin
+            .from("bus_emergencies")
+            .select("id", { count: "exact", head: true })
+            .is("emailed_at", null),
+        ]);
+
+        return Response.json({
+          ...result,
+          trialReminders: trials.sent,
+          intelligencePurged,
+          pending: {
+            gate: gate.count ?? 0,
+            notices: notices.count ?? 0,
+            emergencies: emergencies.count ?? 0,
+          },
+        });
       },
     },
   },

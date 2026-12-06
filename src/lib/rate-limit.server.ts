@@ -13,12 +13,13 @@
  * would refuse to build. Taking the `Request` as an argument keeps this module
  * portable and unit-testable.
  *
- * Storage is process memory: on Netlify Functions each warm instance keeps its
- * own counters, so the limits below are per instance, not global. That still
- * stops single-source enumeration (the realistic abuse: scripted token/hash
- * guessing), and the seam is one object, swap the registry for a shared table
- * when the volume justifies it. Fail-open everywhere: a limiter fault or a
- * missing client IP must never take a parent-facing page down.
+ * Storage is the shared `rate_limits` table through `consume_rate_limit`, so
+ * every server instance counts against the same window. The in-process registry
+ * is only a fallback for when the database call fails; on Netlify Functions a
+ * per-instance counter alone would let a scripted attacker multiply its budget
+ * by the number of warm instances. Missing client IP still falls back to the
+ * process registry rather than blocking a legitimate parent behind a proxy.
+ * Fail-open on infrastructure faults, but the fallback is bounded.
  */
 import {
   RateLimiterRegistry,
@@ -37,8 +38,13 @@ export const ANONYMOUS_RULES = {
   "pass-lookup": { limit: 40, windowMs: 60_000 },
   "register-read": { limit: 30, windowMs: 60_000 },
   "bus-track": { limit: 40, windowMs: 60_000 },
-  /** Anonymous server-function reads (pass, bus, link lookups). */
-  "server-fn-read": { limit: 120, windowMs: 60_000 },
+  /**
+   * Anonymous server-function reads (pass, bus, link lookups). This is shared
+   * per client address, and many parents can sit behind one carrier NAT during
+   * pick-up, so the read budget is deliberately generous; the write budget is
+   * what stops enumeration.
+   */
+  "server-fn-read": { limit: 600, windowMs: 60_000 },
   /** Anonymous server-function writes (registration, checkout, invites). */
   "server-fn-write": { limit: 20, windowMs: 60_000 },
 } satisfies Record<string, RateLimitRule>;
@@ -90,26 +96,83 @@ export function bucketForRequest(request: Request): LimitBucket | null {
   return method === "GET" || method === "HEAD" ? "server-fn-read" : "server-fn-write";
 }
 
+let warnedShared = false;
+
+/**
+ * Count this request in the shared table. Returns null when the store cannot be
+ * reached, so the caller can fall back to the per-process registry. Never
+ * throws: a limiter fault must not take a parent-facing page down.
+ */
+async function sharedDecision(
+  bucket: LimitBucket,
+  key: string,
+  rule: RateLimitRule,
+): Promise<RateLimitDecision | null> {
+  // Unit tests must stay deterministic and offline; the pure limiter is what
+  // they exercise. Production and preview use the shared table.
+  if (process.env["VITEST"]) return null;
+
+  try {
+    const { createHash } = await import("node:crypto");
+    const digest = createHash("sha256").update(key).digest("hex").slice(0, 40);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await supabaseAdmin.rpc("consume_rate_limit", {
+      _bucket: bucket,
+      _key: digest,
+      _limit: rule.limit,
+      _window_ms: rule.windowMs,
+    });
+    if (error) {
+      if (!warnedShared) {
+        warnedShared = true;
+        console.warn("[rate-limit] shared store failed, using local fallback", error.message);
+      }
+      return null;
+    }
+    const row = (
+      data as Array<{ ok: boolean; remaining: number; retry_after_ms: number }> | null
+    )?.[0];
+    if (!row) return null;
+    return {
+      ok: !!row.ok,
+      remaining: Math.max(0, row.remaining ?? 0),
+      retryAfterMs: Math.max(0, row.retry_after_ms ?? 0),
+      limit: rule.limit,
+    };
+  } catch (error) {
+    if (!warnedShared) {
+      warnedShared = true;
+      console.warn("[rate-limit] shared store unavailable, using local fallback", error);
+    }
+    return null;
+  }
+}
+
 /** Records the request against its budget. Never throws. */
-export function checkRequestLimit(request: Request): RateLimitDecision {
+export async function checkRequestLimit(request: Request): Promise<RateLimitDecision> {
   const bucket = bucketForRequest(request);
   if (!bucket) return ALLOWED;
 
+  const rule = ANONYMOUS_RULES[bucket];
   const ip = clientIpFromHeaders(request.headers);
   if (!ip) {
     if (!warnedMissingIp) {
       warnedMissingIp = true;
-      console.warn("[rate-limit] no client IP header; anonymous limits are not applied");
+      console.warn("[rate-limit] no client IP header; using the local limiter");
     }
-    return ALLOWED;
+    // Still bounded per instance, just not per visitor.
+    return registry.take(bucket, `unknown:${bucket}`);
   }
+
+  const shared = await sharedDecision(bucket, ip, rule);
+  if (shared) return shared;
 
   try {
     return registry.take(bucket, ip);
   } catch (error) {
     if (!warnedFailure) {
       warnedFailure = true;
-      console.warn("[rate-limit] store failed, allowing request", error);
+      console.warn("[rate-limit] local store failed, allowing request", error);
     }
     return ALLOWED;
   }
@@ -144,8 +207,11 @@ export function rateLimitResponse(
 /**
  * Returns the 429 to send, or null when the request may continue.
  */
-export function guardRequest(request: Request, format: RateLimitFormat = "json"): Response | null {
-  const decision = checkRequestLimit(request);
+export async function guardRequest(
+  request: Request,
+  format: RateLimitFormat = "json",
+): Promise<Response | null> {
+  const decision = await checkRequestLimit(request);
   if (decision.ok) return null;
   console.warn(`[rate-limit] blocked ${request.method} ${new URL(request.url).pathname}`);
   return rateLimitResponse(decision.retryAfterMs, format);

@@ -195,15 +195,15 @@ describe("guardRequest", () => {
   const page = (ip: string) =>
     new Request("https://goguard.app/pass/abc", { headers: { "x-forwarded-for": ip } });
 
-  it("fails open when the request carries no client address", () => {
-    expect(guardRequest(new Request("https://goguard.app/pass/abc"))).toBeNull();
+  it("falls back to the local limiter when the request carries no client address", async () => {
+    expect(await guardRequest(new Request("https://goguard.app/pass/abc"))).toBeNull();
   });
 
-  it("returns a branded 429 page once the page budget is spent", () => {
+  it("returns a branded 429 page once the page budget is spent", async () => {
     const ip = "198.51.100.201";
-    for (let i = 0; i < 40; i++) expect(guardRequest(page(ip), "html")).toBeNull();
+    for (let i = 0; i < 40; i++) expect(await guardRequest(page(ip), "html")).toBeNull();
 
-    const blocked = guardRequest(page(ip), "html");
+    const blocked = await guardRequest(page(ip), "html");
     expect(blocked?.status).toBe(429);
     expect(blocked?.headers.get("content-type")).toContain("text/html");
     expect(Number(blocked?.headers.get("retry-after"))).toBeGreaterThan(0);
@@ -217,20 +217,20 @@ describe("guardRequest", () => {
         headers: { "x-forwarded-for": ip },
       });
 
-    for (let i = 0; i < 20; i++) expect(guardRequest(rpc(), "json")).toBeNull();
+    for (let i = 0; i < 20; i++) expect(await guardRequest(rpc(), "json")).toBeNull();
 
-    const blocked = guardRequest(rpc(), "json");
+    const blocked = await guardRequest(rpc(), "json");
     expect(blocked?.status).toBe(429);
     expect(blocked?.headers.get("content-type")).toContain("application/json");
     expect(await blocked?.json()).toEqual({ error: expect.stringContaining("Too many attempts") });
   });
 
-  it("keeps budgets independent per address", () => {
+  it("keeps budgets independent per address", async () => {
     const first = "203.0.113.31";
     const second = "203.0.113.32";
-    for (let i = 0; i < 40; i++) guardRequest(page(first), "json");
+    for (let i = 0; i < 40; i++) await guardRequest(page(first), "json");
 
-    expect(guardRequest(page(first), "json")?.status).toBe(429);
-    expect(guardRequest(page(second), "json")).toBeNull();
+    expect((await guardRequest(page(first), "json"))?.status).toBe(429);
+    expect(await guardRequest(page(second), "json")).toBeNull();
   });
 });

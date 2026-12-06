@@ -195,6 +195,32 @@ export type Database = {
           },
         ];
       };
+      bus_trip_announcements: {
+        Row: {
+          created_at: string;
+          kind: string;
+          trip_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          kind: string;
+          trip_id: string;
+        };
+        Update: {
+          created_at?: string;
+          kind?: string;
+          trip_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "bus_trip_announcements_trip_id_fkey";
+            columns: ["trip_id"];
+            isOneToOne: false;
+            referencedRelation: "bus_trips";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       bus_trip_points: {
         Row: {
           branch_id: string | null;
@@ -714,6 +740,8 @@ export type Database = {
           otp_code: string | null;
           otp_expires_at: string | null;
           otp_verified_at: string | null;
+          otp_attempts: number;
+          otp_locked_until: string | null;
           parent_link_token: string;
           pwa_token: string;
           webauthn_credential_id: string | null;
@@ -727,6 +755,8 @@ export type Database = {
           otp_code?: string | null;
           otp_expires_at?: string | null;
           otp_verified_at?: string | null;
+          otp_attempts?: number;
+          otp_locked_until?: string | null;
           parent_link_token: string;
           pwa_token: string;
           webauthn_credential_id?: string | null;
@@ -740,6 +770,8 @@ export type Database = {
           otp_code?: string | null;
           otp_expires_at?: string | null;
           otp_verified_at?: string | null;
+          otp_attempts?: number;
+          otp_locked_until?: string | null;
           parent_link_token?: string;
           pwa_token?: string;
           webauthn_credential_id?: string | null;
@@ -789,6 +821,7 @@ export type Database = {
       instant_email_queue: {
         Row: {
           attempts: number;
+          claimed_at: string | null;
           created_at: string;
           id: string;
           org_id: string;
@@ -799,6 +832,7 @@ export type Database = {
         };
         Insert: {
           attempts?: number;
+          claimed_at?: string | null;
           created_at?: string;
           id?: string;
           org_id: string;
@@ -809,6 +843,7 @@ export type Database = {
         };
         Update: {
           attempts?: number;
+          claimed_at?: string | null;
           created_at?: string;
           id?: string;
           org_id?: string;
@@ -1362,6 +1397,19 @@ export type Database = {
       can_operate_trip: {
         Args: { _trip_id: string; _user_id: string };
         Returns: boolean;
+      };
+      consume_rate_limit: {
+        Args: {
+          _bucket: string;
+          _key: string;
+          _limit: number;
+          _window_ms: number;
+        };
+        Returns: {
+          ok: boolean;
+          remaining: number;
+          retry_after_ms: number;
+        }[];
       };
       edit_member: {
         Args: {

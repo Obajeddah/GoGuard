@@ -19,6 +19,7 @@ degrades or duplicates under load, or loses a message on a recoverable failure;
 ## P0 — fix before any 1,000-school rollout
 
 ### P0-1. Nothing in the repo schedules the email crons
+
 - Evidence: `src/routes/api/cron/send-emails.ts`, `src/routes/api/cron/instant-emails.ts`,
   `netlify.toml` (no `[functions."…"] schedule`), `README.md:28`,
   `docs/audit-handover.md:18`.
@@ -32,6 +33,7 @@ degrades or duplicates under load, or loses a message on a recoverable failure;
   and on `last successful run > 2× interval`.
 
 ### P0-2. Migration drift breaks siblings and parent RLS on a fresh database
+
 - `drizzle/migrations/0017_parent_pwa_and_instant_emails.sql:4` creates
   `members.parent_link_token` **UNIQUE**, but `registration.functions.ts:228`
   deliberately reuses one token for every child in a family. The repair exists
@@ -46,6 +48,7 @@ degrades or duplicates under load, or loses a message on a recoverable failure;
   numbered migration; add a migration smoke test on an empty database.
 
 ### P0-3. Anonymous rate limiting is per-instance and fail-open
+
 - `src/lib/rate-limit.server.ts:16-21` states storage is process memory; limits
   are per warm instance. `checkRequestLimit` returns `ALLOWED` when the IP header
   is missing (`:98-105`) or the store throws (`:107-115`).
@@ -58,6 +61,7 @@ degrades or duplicates under load, or loses a message on a recoverable failure;
   no attempt limit — `parent-pwa.functions.ts:678`).
 
 ### P0-4. Bus push functions authorize the org, not the crew
+
 - `bus-notify.functions.ts:56` (`notifyRideEvent`) checks only
   `trip.org_id === mine.org_id`; `:182` (`notifyBusArrival`) checks org and
   `in_transit` but not `is_bus_crew`/`can_operate_trip`; `:442`
@@ -73,6 +77,7 @@ degrades or duplicates under load, or loses a message on a recoverable failure;
   arrival, insert with `on conflict do nothing` before sending.
 
 ### P0-5. Email delivery is not idempotent under partial failure or parallel cron
+
 - `email-dispatch.server.ts:86-113` records deliveries only after **all**
   messages in a notice succeed. A partial failure retries the whole notice and
   re-mails recipients who already got it.
@@ -81,7 +86,7 @@ degrades or duplicates under load, or loses a message on a recoverable failure;
   `claimNotice` (`:254`). Two cron workers, or a cron plus the inline sender, can
   pick the same rows and double-send.
 - Fix: claim every source row with `update … set emailed_at = now() where id = ?
-  and emailed_at is null returning id` before sending; record per-recipient
+and emailed_at is null returning id` before sending; record per-recipient
   delivery inside the same transaction/after each send, not after the batch.
 
 ---
@@ -89,6 +94,7 @@ degrades or duplicates under load, or loses a message on a recoverable failure;
 ## P1 — will hurt at scale or lose messages on recoverable failures
 
 ### P1-1. Ride notices are marked handled before email eligibility is known
+
 - `bus-email.server.ts:119` claims `emailed_at`, then `:160` returns early when
   `emailAllowed` is false (lapsed plan, missing provider, no address). The
   release path (`:222`) only runs when a send was attempted.
@@ -99,6 +105,7 @@ degrades or duplicates under load, or loses a message on a recoverable failure;
   `!emailAllowed`; keep the deliberate "no address on file" case claimed.
 
 ### P1-2. Mail adapter has no timeout, retry or batching
+
 - `email.server.ts:50-69`: one `fetch` per recipient (`to: [mail.to]`), no
   `AbortSignal`/timeout, no retry/backoff. A slow provider stalls the whole
   sequential dispatch loop; a hung socket holds a function open.
@@ -108,6 +115,7 @@ degrades or duplicates under load, or loses a message on a recoverable failure;
   serial sends.
 
 ### P1-3. Push fan-out is serial and re-derives VAPID per device
+
 - `push-notifications.server.ts:312-323` awaits `sendWebPush` per subscription;
   `:108-125` re-derives the public key and calls `setVapidDetails` on every send;
   `:323` writes `last_used_at` per device.
@@ -117,12 +125,14 @@ degrades or duplicates under load, or loses a message on a recoverable failure;
   batch the `last_used_at` update, and treat provider 429/5xx with backoff.
 
 ### P1-4. Instant-email queue has no dead-letter or alert
+
 - `instant-email.server.ts:163` stops selecting at `attempts < 3`; `:470-485`
   increments and moves on. A message that fails three times disappears silently.
 - Fix: `dead_lettered_at` + admin alert/metric; expose queue depth and oldest
   pending age.
 
 ### P1-5. `notifyTripStart` is an N+1 with no cap
+
 - `bus-notify.functions.ts:459-475` loads all pupils for the org, then per pupil
   calls `familyAppUrl` (one query) and `sendPushToParent` (one query + device
   loop). A 300-pupil school means 300+ serial round-trips per ride start, twice a
@@ -131,9 +141,10 @@ degrades or duplicates under load, or loses a message on a recoverable failure;
   fan out with bounded concurrency; or move to a queue worker.
 
 ### P1-6. Stale/absent indexes on the parent hot path
+
 - Index inventory shows **no** index on `members(parent_link_token)`,
   `members(parent_email_hash)`, `gate_logs(member_id)`, `pupil_bus_logs(member_id,
-  timestamp)` or `transport_notices(member_id)`.
+timestamp)` or `transport_notices(member_id)`.
 - `familyMemberIds` (`parent-pwa.functions.ts:52,61`) and registration
   (`registration.functions.ts:209-223`) scan `members` by link/hash on every
   parent open. `getParentChildStatus` reads `gate_logs`/`pupil_bus_logs` by
@@ -146,6 +157,7 @@ degrades or duplicates under load, or loses a message on a recoverable failure;
   `transport_notices(member_id, created_at desc)`.
 
 ### P1-7. No retention for location history
+
 - `bus_trip_points` grows one row per ping per bus (roughly every 20 s while a
   ride runs) and has no purge job; only `bus_trip_points_trip_idx`. At 1,000
   schools this is the fastest-growing table and it feeds a 10 s fleet poll.
@@ -153,6 +165,7 @@ degrades or duplicates under load, or loses a message on a recoverable failure;
   aggregated daily trail if history is a product requirement.
 
 ### P1-8. Push category filter silently fails open
+
 - `parent_alert_prefs` defaults every category on, and `sendPushToParent` falls
   back to "all on" when the table/row is missing. That is the right default, but
   it means a failed prefs read cannot be distinguished from "parent wants
@@ -215,24 +228,25 @@ degrades or duplicates under load, or loses a message on a recoverable failure;
 
 ## Flow-by-flow result
 
-| Flow | Status | Main risk |
-| --- | --- | --- |
-| School → parent (notices, replies) | Works | serial push loop, client-only read state, no email by design |
-| Parent → school (messages, absence) | Works | parent message never emails office; no inbox pagination |
-| Parent → bus (tracking, arrival) | Works | arrival dedupe race; tracking token is the only credential |
-| Scanner → school (gate logs) | Works | no atomic claim → duplicate gate mail under parallel cron |
-| Scanner → bus (boarding/drop-off) | Works | log insert + notice trigger fine; notice email subject to P1-1 |
-| Bus → school (fleet, emergencies) | Works | 10 s poll + no point retention; emergency mail no claim |
-| Ride start/end notices | Fixed this pass | per-direction wording/progress; still no crew authz/dedupe (P0-4) |
-| Parent OTP / PWA | Works | no DB attempt cap; per-instance rate limit (P0-3) |
-| Email outbox / retries | At risk | cron unscheduled (P0-1); partial-failure duplicates (P0-5) |
-| Push delivery | At risk | serial fan-out + VAPID per send (P1-3); end-to-end unverified |
+| Flow                                | Status          | Main risk                                                         |
+| ----------------------------------- | --------------- | ----------------------------------------------------------------- |
+| School → parent (notices, replies)  | Works           | serial push loop, client-only read state, no email by design      |
+| Parent → school (messages, absence) | Works           | parent message never emails office; no inbox pagination           |
+| Parent → bus (tracking, arrival)    | Works           | arrival dedupe race; tracking token is the only credential        |
+| Scanner → school (gate logs)        | Works           | no atomic claim → duplicate gate mail under parallel cron         |
+| Scanner → bus (boarding/drop-off)   | Works           | log insert + notice trigger fine; notice email subject to P1-1    |
+| Bus → school (fleet, emergencies)   | Works           | 10 s poll + no point retention; emergency mail no claim           |
+| Ride start/end notices              | Fixed this pass | per-direction wording/progress; still no crew authz/dedupe (P0-4) |
+| Parent OTP / PWA                    | Works           | no DB attempt cap; per-instance rate limit (P0-3)                 |
+| Email outbox / retries              | At risk         | cron unscheduled (P0-1); partial-failure duplicates (P0-5)        |
+| Push delivery                       | At risk         | serial fan-out + VAPID per send (P1-3); end-to-end unverified     |
 
 ---
 
 ## Prioritized upgrade plan
 
 **Before 1,000 schools**
+
 1. Schedule both cron endpoints and alarm on backlog/staleness (P0-1).
 2. One migration: drop the `parent_link_token` unique, rewrite encrypted-contact
    RLS, add the six parent-path indexes (P0-2, P1-6).
@@ -242,16 +256,11 @@ degrades or duplicates under load, or loses a message on a recoverable failure;
    (P0-5).
 6. Release ride-notice claim when email is not currently allowed (P1-1).
 
-**Then**
-7. Timeout/retry/bounded concurrency in the mail adapter (P1-2).
-8. VAPID context once per process; concurrent push fan-out; batch
-   `last_used_at` (P1-3).
-9. Dead-letter + metrics for the instant queue (P1-4).
-10. Join-based trip-start fan-out; paginate the family inbox (P1-5, P2-6).
-11. Location-point retention job (P1-7).
-12. Consolidate scanner routes and scope SW cache cleanup (P2-1, P2-2).
+**Then** 7. Timeout/retry/bounded concurrency in the mail adapter (P1-2). 8. VAPID context once per process; concurrent push fan-out; batch
+`last_used_at` (P1-3). 9. Dead-letter + metrics for the instant queue (P1-4). 10. Join-based trip-start fan-out; paginate the family inbox (P1-5, P2-6). 11. Location-point retention job (P1-7). 12. Consolidate scanner routes and scope SW cache cleanup (P2-1, P2-2).
 
 **Verification gate**
+
 - Empty-database migration + RLS test.
 - Staging end-to-end: gate scan, ride start (both directions), boarding,
   drop-off, arrival tap, school note, parent message, emergency — confirm one
@@ -260,7 +269,34 @@ degrades or duplicates under load, or loses a message on a recoverable failure;
 
 ---
 
-## Fixed in this pass (`97615ec`)
+## Phase 1 fixes applied (after the audit)
+
+Code is in this branch; the two migrations still have to be applied to the
+production database.
+
+| Audit item                | Fix                                                                                                                                                                                           |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P0-1 cron unscheduled     | `0031_schedule_email_crons.sql`: `pg_cron` + `pg_net` call both endpoints every 5 minutes; `email_cron_health` view and `pending` counts in the `/api/cron/send-emails` response.             |
+| P0-2 migration drift      | `0030`: drops the `UNIQUE (parent_link_token)` constraint; removes client policies on `parent_pwa_tokens`/`push_subscriptions` (all access is service-role already).                          |
+| P0-3 per-instance limiter | Shared `rate_limits` table + `consume_rate_limit()`; `rate-limit.server.ts` calls it asynchronously with the local limiter as fallback. Read budget raised to 600/min to survive carrier NAT. |
+| P0-3 OTP guessing         | `otp_attempts` + `otp_locked_until` columns, 5 attempts then a 15-minute lock; `src/lib/otp.ts` + tests.                                                                                      |
+| P0-4 bus authz            | `isCrewOrAdmin()` checked in `notifyRideEvent`, `notifyBusArrival`, `notifyTripStart`, `alertFleet`; `checkBusHealth` is admin-only.                                                          |
+| P0-4 duplicate pushes     | `bus_trip_announcements` claim for trip start; unique `transport_notices(trip_id, member_id, kind)` for arrival/boarding/drop-off, with `23505` handling.                                     |
+| P0-5 duplicate email      | Atomic `emailed_at` claim on gate logs, admin notices and emergencies; per-recipient delivery recorded immediately; instant queue rows leased with `claimed_at`.                              |
+| P1-1 lost ride email      | A lapsed plan now returns before the claim, so a recent notice is not marked handled forever.                                                                                                 |
+
+### Apply order
+
+1. Enable `pg_cron` and `pg_net` in Supabase → Database → Extensions.
+2. Run `drizzle/migrations/0030_scale_hardening.sql`.
+3. Run `drizzle/migrations/0031_schedule_email_crons.sql`.
+4. Set the two values (Vault recommended, SQL at the top of 0031):
+   `goguard_site_url` = production URL, `goguard_cron_secret` = the same
+   `LOVABLE_CRON_SECRET` the app uses.
+5. Confirm `select * from public.email_cron_health;` shows recent
+   `last_dispatch_at` / `last_instant_at` after five minutes.
+
+## Fixed in the previous pass (`97615ec`)
 
 - `tripProgress(states, direction)` counts **picked up** pupils on the morning
   ride (`onboard + dropped`) and **dropped off** pupils on the afternoon ride,

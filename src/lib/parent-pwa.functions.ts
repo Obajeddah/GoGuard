@@ -6,6 +6,7 @@ import { PASS_CARD_SCAN_KIND } from "./pickup-pass";
 import { rideOutcome, type TripDirection } from "./bus";
 import { emailConfigured, sendEmail } from "./email.server";
 import { EMAIL, escapeHtml } from "./email-template";
+import { attemptsAfterExpiredLock, otpLocked, otpLockMessage, registerOtpFailure } from "./otp";
 
 const pwaTokenSchema = z.string().regex(/^[a-f0-9]{64}$/i, "Invalid token");
 const otpCodeSchema = z.string().regex(/^\d{6}$/, "Enter the 6-digit code");
@@ -333,27 +334,22 @@ async function buildChildStatus(
     .limit(1)
     .maybeSingle();
 
-  const latestBusLog = latestBusLogRaw as
-    | {
-        status: string;
-        timestamp: string;
-        guardian_name: string | null;
-        guardian_id: string | null;
-        recorded_by: string | null;
-        trip_id: string;
-        trip: { direction: string | null } | { direction: string | null }[] | null;
-      }
-    | null;
+  const latestBusLog = latestBusLogRaw as {
+    status: string;
+    timestamp: string;
+    guardian_name: string | null;
+    guardian_id: string | null;
+    recorded_by: string | null;
+    trip_id: string;
+    trip: { direction: string | null } | { direction: string | null }[] | null;
+  } | null;
   const busDirection = busTripDirection(latestBusLog);
 
   // The finished ride's meaning for this child: dropped at school/home, or a
   // missed tap the school can confirm. Shown calmly, never as a push.
   if (lastRide) {
     const logOnRide = latestBusLog?.trip_id === lastRide.id ? latestBusLog : null;
-    lastRide.outcome = rideOutcome(
-      lastRide.direction as TripDirection,
-      logOnRide?.status ?? null,
-    );
+    lastRide.outcome = rideOutcome(lastRide.direction as TripDirection, logOnRide?.status ?? null);
     lastRide.outcomeAt = logOnRide?.timestamp ?? null;
   }
 
@@ -370,16 +366,11 @@ async function buildChildStatus(
     crewRow = data ?? null;
   }
   const crewIds = Array.from(
-    new Set(
-      [tripLog?.recorded_by, latestBusLog?.recorded_by].filter((id): id is string => !!id),
-    ),
+    new Set([tripLog?.recorded_by, latestBusLog?.recorded_by].filter((id): id is string => !!id)),
   );
   const crewNames = new Map<string, string>();
   if (crewIds.length) {
-    const { data } = await supabaseAdmin
-      .from("profiles")
-      .select("id, full_name")
-      .in("id", crewIds);
+    const { data } = await supabaseAdmin.from("profiles").select("id, full_name").in("id", crewIds);
     for (const p of data ?? []) if (p.full_name) crewNames.set(p.id, p.full_name);
   }
 
@@ -400,10 +391,12 @@ async function buildChildStatus(
     const resolved = name ?? (role === "Driver" ? busRow?.driver_name : busRow?.attendant_name);
     return resolved ? { name: resolved, role } : null;
   };
-  const busRecorder = (row: {
-    guardian_name: string | null;
-    recorded_by: string | null;
-  } | null): RecordedBy | null => {
+  const busRecorder = (
+    row: {
+      guardian_name: string | null;
+      recorded_by: string | null;
+    } | null,
+  ): RecordedBy | null => {
     if (!row) return null;
     const guardian = row.guardian_name?.trim();
     if (guardian) return { name: guardian, role: "Guardian" };
@@ -438,9 +431,7 @@ async function buildChildStatus(
       statusAt = tripLog.timestamp;
     } else {
       gateStatus = "awaiting_bus";
-      statusNote = goingHome
-        ? "Waiting for the bus to drop off"
-        : "Waiting for the bus to pick up";
+      statusNote = goingHome ? "Waiting for the bus to drop off" : "Waiting for the bus to pick up";
       place = goingHome ? "In school" : "At home";
       statusAt = activeTrip.started_at;
     }
@@ -517,7 +508,8 @@ async function buildChildStatus(
     .order("created_at", { ascending: false })
     .limit(25);
   const cardAtLatestGate =
-    !!cardScans?.length && Math.abs(new Date(cardScans[0]!.created_at).getTime() - gateAt) < 120_000;
+    !!cardScans?.length &&
+    Math.abs(new Date(cardScans[0]!.created_at).getTime() - gateAt) < 120_000;
   if (cardAtLatestGate && statusNote) statusNote = `${statusNote} with a GoGuard Pass card`;
   // A gate line reads once, with the card noted on it, instead of twice.
   const cardScanTimes = (cardScans ?? []).map((c) => new Date(c.created_at).getTime());
@@ -656,7 +648,7 @@ export const verifyParentPwaOtp = createServerFn({ method: "POST" })
     const { data: tokenRow, error } = await supabaseAdmin
       .from("parent_pwa_tokens")
       .select(
-        "id, member_id, org_id, otp_code, otp_expires_at, otp_verified_at, webauthn_credential_id",
+        "id, member_id, org_id, otp_code, otp_expires_at, otp_verified_at, otp_attempts, otp_locked_until, webauthn_credential_id",
       )
       .eq("pwa_token", data.pwaToken)
       .maybeSingle();
@@ -675,7 +667,26 @@ export const verifyParentPwaOtp = createServerFn({ method: "POST" })
       };
     }
 
+    // A six-digit code must not be guessable indefinitely. An active lock stops
+    // the comparison before another attempt is made.
+    if (otpLocked(tokenRow.otp_locked_until)) {
+      throw new Error(otpLockMessage(Date.now(), tokenRow.otp_locked_until));
+    }
+
     if (!tokenRow.otp_code || tokenRow.otp_code !== data.otpCode) {
+      const attempts = attemptsAfterExpiredLock(
+        tokenRow.otp_attempts ?? 0,
+        tokenRow.otp_locked_until,
+      );
+      const failure = registerOtpFailure(attempts);
+      await supabaseAdmin
+        .from("parent_pwa_tokens")
+        .update({
+          otp_attempts: failure.attempts,
+          otp_locked_until: failure.lockedUntil,
+        })
+        .eq("id", tokenRow.id);
+      if (failure.lockedUntil) throw new Error(otpLockMessage(Date.now(), failure.lockedUntil));
       throw new Error("Incorrect code. Please try again.");
     }
 
@@ -683,10 +694,14 @@ export const verifyParentPwaOtp = createServerFn({ method: "POST" })
       throw new Error("Code has expired. Please request a new link.");
     }
 
-    // Mark OTP as verified
+    // Mark OTP as verified and clear the failure budget.
     await supabaseAdmin
       .from("parent_pwa_tokens")
-      .update({ otp_verified_at: new Date().toISOString() })
+      .update({
+        otp_verified_at: new Date().toISOString(),
+        otp_attempts: 0,
+        otp_locked_until: null,
+      })
       .eq("id", tokenRow.id);
 
     return {
@@ -765,7 +780,11 @@ export const getParentChildStatus = createServerFn({ method: "GET" })
       }
     }
 
-    const ids = await familyMemberIds(tokenRow.member_id, tokenRow.org_id, tokenRow.parent_link_token);
+    const ids = await familyMemberIds(
+      tokenRow.member_id,
+      tokenRow.org_id,
+      tokenRow.parent_link_token,
+    );
     const built = await Promise.all(
       ids.map((id) => buildChildStatus(id, allowCallDriver, allowCallAttendant)),
     );
@@ -835,7 +854,12 @@ export const resendParentPwaOtp = createServerFn({ method: "POST" })
 
     await supabaseAdmin
       .from("parent_pwa_tokens")
-      .update({ otp_code: otpCode, otp_expires_at: otpExpiresAt })
+      .update({
+        otp_code: otpCode,
+        otp_expires_at: otpExpiresAt,
+        otp_attempts: 0,
+        otp_locked_until: null,
+      })
       .eq("id", tokenRow.id);
 
     let emailed = false;
@@ -983,9 +1007,8 @@ async function sendParentPwaOtpEmail(pwaTokenId: string, otpCode: string): Promi
   const accessUrl = tokenRow.pwa_token
     ? `https://goguard.ng/parent/${tokenRow.pwa_token}`
     : "https://goguard.ng/parent";
-  const { emailButton, emailFooter, emailLayout, emailNote, emailParagraph } = await import(
-    "./email-template"
-  );
+  const { emailButton, emailFooter, emailLayout, emailNote, emailParagraph } =
+    await import("./email-template");
   const html = emailLayout({
     orgName: tokenRow.org?.name ?? null,
     label: "Parent app",
@@ -1053,6 +1076,8 @@ export const createParentPwaToken = createServerFn({ method: "POST" })
           .update({
             otp_code: otpCode,
             otp_expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+            otp_attempts: 0,
+            otp_locked_until: null,
           })
           .eq("id", existing.id);
         if (emailConfigured()) await sendParentPwaOtpEmail(existing.id, otpCode);

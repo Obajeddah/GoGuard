@@ -92,7 +92,9 @@ export async function deliverRideNotice(notice: RideNoticeRow): Promise<number> 
   const [{ data: orgRow }, { data: memberRow }] = await Promise.all([
     supabaseAdmin
       .from("organizations")
-      .select("id, name, admin_email, emergency_phone, emergency_phone_enc, plan, trial_ends_at, paid_until")
+      .select(
+        "id, name, admin_email, emergency_phone, emergency_phone_enc, plan, trial_ends_at, paid_until",
+      )
       .eq("id", notice.org_id)
       .maybeSingle(),
     supabaseAdmin
@@ -111,14 +113,19 @@ export async function deliverRideNotice(notice: RideNoticeRow): Promise<number> 
   // alert goes out before anything about email is checked: a family with no
   // address on file still needs to hear that their child boarded.
   const planLive = billingState(org).canSendEmails;
+  // A lapsed plan means neither the phone alert nor the email should leave, and
+  // the notice must stay unclaimed so a school that pays can still deliver a
+  // recent one. Claiming here used to mark it handled forever.
+  if (!planLive) return 0;
+
   // Checked before the claim, because a claim counts towards the day's four.
   const { canEmailRide } = await import("./notification-caps.server");
-  const emailAllowed = planLive && emailConfigured() && (await canEmailRide(member.id));
+  const emailAllowed = emailConfigured() && (await canEmailRide(member.id));
 
   // One sender at a time, and never the same address twice for this notice.
   if (!(await claimNotice(notice.id))) return 0;
   try {
-    if (planLive && member.parent_link_token) {
+    if (member.parent_link_token) {
       const { sendPushToParent, eventPush } = await import("./push-notifications.server");
       const { familyAppUrl } = await import("./realtime.server");
       // Tapping a ride alert opens the child's own screen, on that child.
@@ -233,7 +240,9 @@ export async function deliverArrivalNotice(notice: ArrivalNoticeRow): Promise<nu
   const [{ data: orgRow }, { data: memberRow }] = await Promise.all([
     supabaseAdmin
       .from("organizations")
-      .select("id, name, admin_email, emergency_phone, emergency_phone_enc, plan, trial_ends_at, paid_until")
+      .select(
+        "id, name, admin_email, emergency_phone, emergency_phone_enc, plan, trial_ends_at, paid_until",
+      )
       .eq("id", notice.org_id)
       .maybeSingle(),
     supabaseAdmin

@@ -53,18 +53,20 @@ async function loadOrgs(ids: string[]): Promise<Map<string, OrgRow>> {
   if (!ids.length) return new Map();
   const { data } = await supabaseAdmin
     .from("organizations")
-    .select("id, name, admin_email, emergency_phone, emergency_phone_enc, plan, trial_ends_at, paid_until")
+    .select(
+      "id, name, admin_email, emergency_phone, emergency_phone_enc, plan, trial_ends_at, paid_until",
+    )
     .in("id", ids);
-  return new Map(
-    (data ?? []).map((o) => [o.id, decryptOrgRow(o) as OrgRow]),
-  );
+  return new Map((data ?? []).map((o) => [o.id, decryptOrgRow(o) as OrgRow]));
 }
 
 async function loadMembers(ids: string[]): Promise<Map<string, MemberRow>> {
   if (!ids.length) return new Map();
   const { data } = await supabaseAdmin
     .from("members")
-    .select("id, full_name, primary_email, primary_email_enc, parent_or_owner_name, bus_track_token")
+    .select(
+      "id, full_name, primary_email, primary_email_enc, parent_or_owner_name, bus_track_token",
+    )
     .in("id", ids);
   return new Map((data ?? []).map((m) => [m.id, decryptMemberRow(m) as MemberRow]));
 }
@@ -111,19 +113,22 @@ async function deliver(
   messages: OutgoingEmail[],
   pending: Set<string>,
 ): Promise<boolean> {
-  const sentNow: string[] = [];
   for (const message of messages) {
     const key = emailIndex(message.to);
     if (key && pending.has(key)) continue;
     try {
       await sendEmail(message);
-      sentNow.push(message.to);
+      // Record as we go: a later failure must not re-mail the parents who
+      // already received this notice.
+      if (key) {
+        await recordDelivery(sourceTable, sourceId, [message.to]);
+        pending.add(key);
+      }
     } catch (error) {
       console.error(`[instant-email] ${sourceTable}/${sourceId} failed`, redactValue(error));
       return false;
     }
   }
-  await recordDelivery(sourceTable, sourceId, sentNow);
   return true;
 }
 
@@ -155,12 +160,15 @@ export const processInstantEmailQueue = createServerFn({ method: "POST" })
       return { sent: 0, skipped: 0, reason: "Email not configured" };
     }
 
-    // Get pending instant emails
+    // Get pending instant emails. A row another worker is holding is skipped
+    // unless its lease is stale (the worker died mid-send).
+    const staleBefore = new Date(Date.now() - 10 * 60_000).toISOString();
     const { data: queueItems, error: queueError } = await supabaseAdmin
       .from("instant_email_queue")
       .select("*")
       .is("processed_at", null)
       .lt("attempts", 3)
+      .or(`claimed_at.is.null,claimed_at.lt.${staleBefore}`)
       .order("priority", { ascending: false })
       .order("created_at", { ascending: true })
       .limit(batchSize);
@@ -182,6 +190,16 @@ export const processInstantEmailQueue = createServerFn({ method: "POST" })
     let failed = 0;
 
     for (const item of queueItems) {
+      // One worker owns this row. The conditional update loses cleanly to a
+      // worker that claimed it first.
+      const { data: leased } = await supabaseAdmin
+        .from("instant_email_queue")
+        .update({ claimed_at: new Date().toISOString() })
+        .eq("id", item.id)
+        .or(`claimed_at.is.null,claimed_at.lt.${staleBefore}`)
+        .select("id");
+      if (!leased?.length) continue;
+
       if (!allowed(item.org_id)) {
         skipped++;
         // Mark as processed to avoid retry loop for billing-blocked orgs
@@ -467,10 +485,10 @@ export const processInstantEmailQueue = createServerFn({ method: "POST" })
             const { releaseNotice } = await import("./bus-email.server");
             await releaseNotice(claimedNoticeId);
           }
-          // Increment attempts
+          // Increment attempts and hand the lease back for the next run.
           await supabaseAdmin
             .from("instant_email_queue")
-            .update({ attempts: item.attempts + 1 })
+            .update({ attempts: item.attempts + 1, claimed_at: null })
             .eq("id", item.id);
           failed++;
         }
@@ -482,7 +500,7 @@ export const processInstantEmailQueue = createServerFn({ method: "POST" })
         }
         await supabaseAdmin
           .from("instant_email_queue")
-          .update({ attempts: item.attempts + 1 })
+          .update({ attempts: item.attempts + 1, claimed_at: null })
           .eq("id", item.id);
         failed++;
       }
@@ -521,7 +539,9 @@ export async function sendGateEmailNow(logId: string, siteUrl: string) {
 
     const { data: orgRow } = await supabaseAdmin
       .from("organizations")
-      .select("id, name, admin_email, emergency_phone, emergency_phone_enc, plan, trial_ends_at, paid_until")
+      .select(
+        "id, name, admin_email, emergency_phone, emergency_phone_enc, plan, trial_ends_at, paid_until",
+      )
       .eq("id", log.org_id)
       .maybeSingle();
     const org = orgRow ? decryptOrgRow(orgRow) : null;
@@ -552,20 +572,24 @@ export async function sendGateEmailNow(logId: string, siteUrl: string) {
         : null;
       if (pwa?.parent_link_token) {
         const { sendPushToParent } = await import("./push-notifications.server");
-        await sendPushToParent(pwa.parent_link_token, {
-          ...eventPush(
-            org.name,
-            member?.full_name || log.member_name,
-            log.action_type === "check_in" ? "arrived" : "picked_up",
-          ),
-          icon: "/icons/icon-192x192.png",
-          badge: "/icons/icon-72x72.png",
-          tag: `gate-${log.action_type}-${log.id}`,
-          data: {
-            type: "gate",
-            url: pwa.pwa_token ? `/parent/app/${pwa.pwa_token}` : "/parent/app",
+        await sendPushToParent(
+          pwa.parent_link_token,
+          {
+            ...eventPush(
+              org.name,
+              member?.full_name || log.member_name,
+              log.action_type === "check_in" ? "arrived" : "picked_up",
+            ),
+            icon: "/icons/icon-192x192.png",
+            badge: "/icons/icon-72x72.png",
+            tag: `gate-${log.action_type}-${log.id}`,
+            data: {
+              type: "gate",
+              url: pwa.pwa_token ? `/parent/app/${pwa.pwa_token}` : "/parent/app",
+            },
           },
-        }, "gate_scans");
+          "gate_scans",
+        );
       }
     } catch (pushError) {
       console.error("[gate] push failed", redactValue(pushError));
@@ -595,6 +619,16 @@ export async function sendGateEmailNow(logId: string, siteUrl: string) {
       return { sent: 0 };
     }
 
+    // Claim the scan before mailing, so the cron drain cannot send the same
+    // gate notice while this inline path is in flight.
+    const { data: claimed } = await supabaseAdmin
+      .from("gate_logs")
+      .update({ emailed_at: new Date().toISOString() })
+      .eq("id", log.id)
+      .is("emailed_at", null)
+      .select("id");
+    if (!claimed?.length) return { sent: 0 };
+
     const pending = await deliveredTo("gate_logs", log.id);
     const messages = recipients.map((recipient) => ({
       to: recipient.email,
@@ -611,23 +645,20 @@ export async function sendGateEmailNow(logId: string, siteUrl: string) {
     }));
 
     let sent = 0;
-    for (const message of messages) {
-      // The delivery log holds blind indexes, so compare like with like.
-      const key = emailIndex(message.to);
-      if (key && pending.has(key)) continue;
-      await sendEmail(message);
-      sent++;
+    try {
+      for (const message of messages) {
+        // The delivery log holds blind indexes, so compare like with like.
+        const key = emailIndex(message.to);
+        if (key && pending.has(key)) continue;
+        await sendEmail(message);
+        if (key) await recordDelivery("gate_logs", log.id, [message.to]);
+        sent++;
+      }
+    } catch (error) {
+      // Give the claim back so a later retry can finish the remaining parents.
+      await supabaseAdmin.from("gate_logs").update({ emailed_at: null }).eq("id", log.id);
+      throw error;
     }
-
-    await recordDelivery(
-      "gate_logs",
-      log.id,
-      messages.map((m) => m.to),
-    );
-    await supabaseAdmin
-      .from("gate_logs")
-      .update({ emailed_at: new Date().toISOString() })
-      .eq("id", log.id);
 
     return { sent };
   }
@@ -653,7 +684,9 @@ export const sendInstantRideEmail = createServerFn({ method: "POST" })
 
     const { data: orgRow } = await supabaseAdmin
       .from("organizations")
-      .select("id, name, admin_email, emergency_phone, emergency_phone_enc, plan, trial_ends_at, paid_until")
+      .select(
+        "id, name, admin_email, emergency_phone, emergency_phone_enc, plan, trial_ends_at, paid_until",
+      )
       .eq("id", notice.org_id)
       .maybeSingle();
     const org = orgRow ? decryptOrgRow(orgRow) : null;
@@ -664,6 +697,10 @@ export const sendInstantRideEmail = createServerFn({ method: "POST" })
 
     const member = (await loadMembers([notice.member_id])).get(notice.member_id)!;
     const guardians = (await loadGuardians([notice.member_id])).get(notice.member_id) ?? [];
+
+    // One sender at a time, no matter which path reaches the notice first.
+    const { claimNotice, releaseNotice } = await import("./bus-email.server");
+    if (!(await claimNotice(notice.id))) return { sent: 0 };
 
     const pending = await deliveredTo("transport_notices", notice.id);
     const recipients = busRideRecipients({
@@ -691,22 +728,20 @@ export const sendInstantRideEmail = createServerFn({ method: "POST" })
       html: rideEmailHtml(content, { orgName: org.name, siteUrl: data.siteUrl }),
     }));
 
-    for (const message of messages) {
-      // The delivery log holds blind indexes, so compare like with like.
-      const key = emailIndex(message.to);
-      if (key && pending.has(key)) continue;
-      await sendEmail(message);
+    let sent = 0;
+    try {
+      for (const message of messages) {
+        // The delivery log holds blind indexes, so compare like with like.
+        const key = emailIndex(message.to);
+        if (key && pending.has(key)) continue;
+        await sendEmail(message);
+        if (key) await recordDelivery("transport_notices", notice.id, [message.to]);
+        sent++;
+      }
+    } catch (error) {
+      await releaseNotice(notice.id);
+      throw error;
     }
 
-    await recordDelivery(
-      "transport_notices",
-      notice.id,
-      messages.map((m) => m.to),
-    );
-    await supabaseAdmin
-      .from("transport_notices")
-      .update({ emailed_at: new Date().toISOString() })
-      .eq("id", notice.id);
-
-    return { sent: messages.length };
+    return { sent };
   });

@@ -30,7 +30,7 @@ const csrfMiddleware = createCsrfMiddleware({
 // and for unauthenticated server-function traffic. Runs at the request
 // boundary so it cannot be skipped by the client-side server-function stubs.
 const rateLimitMiddleware = createMiddleware().server(async ({ request, handlerType, next }) => {
-  const limited = guardRequest(request, handlerType === "router" ? "html" : "json");
+  const limited = await guardRequest(request, handlerType === "router" ? "html" : "json");
   if (limited) return limited;
   return next();
 });

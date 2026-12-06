@@ -52,18 +52,20 @@ async function loadOrgs(ids: string[]): Promise<Map<string, OrgRow>> {
   if (!ids.length) return new Map();
   const { data } = await supabaseAdmin
     .from("organizations")
-    .select("id, name, admin_email, emergency_phone, emergency_phone_enc, plan, trial_ends_at, paid_until")
+    .select(
+      "id, name, admin_email, emergency_phone, emergency_phone_enc, plan, trial_ends_at, paid_until",
+    )
     .in("id", ids);
-  return new Map(
-    (data ?? []).map((o) => [o.id, decryptOrgRow(o) as OrgRow]),
-  );
+  return new Map((data ?? []).map((o) => [o.id, decryptOrgRow(o) as OrgRow]));
 }
 
 async function loadMembers(ids: string[]): Promise<Map<string, MemberRow>> {
   if (!ids.length) return new Map();
   const { data } = await supabaseAdmin
     .from("members")
-    .select("id, full_name, primary_email, primary_email_enc, parent_or_owner_name, bus_track_token")
+    .select(
+      "id, full_name, primary_email, primary_email_enc, parent_or_owner_name, bus_track_token",
+    )
     .in("id", ids);
   return new Map((data ?? []).map((m) => [m.id, decryptMemberRow(m) as MemberRow]));
 }
@@ -109,20 +111,42 @@ async function deliver(
   messages: OutgoingEmail[],
   pending: Set<string>,
 ): Promise<boolean> {
-  const sentNow: string[] = [];
   for (const message of messages) {
     const key = emailIndex(message.to);
     if (key && pending.has(key)) continue;
     try {
       await sendEmail(message);
-      sentNow.push(message.to);
+      // Record each success at once. If the next recipient's send fails, the
+      // retry skips the people who already received it instead of mailing them
+      // the same notice twice.
+      if (key) {
+        await recordDelivery(sourceTable, sourceId, [message.to]);
+        pending.add(key);
+      }
     } catch (error) {
       console.error(`[email] ${sourceTable}/${sourceId} failed`, redactValue(error));
       return false;
     }
   }
-  await recordDelivery(sourceTable, sourceId, sentNow);
   return true;
+}
+
+/**
+ * Claim a source row before sending. `emailed_at` doubles as the claim marker,
+ * so two cron workers (or a cron and the inline sender) cannot both mail it.
+ */
+async function claimRow(table: "gate_logs" | "bus_emergencies", id: string): Promise<boolean> {
+  const { data } = await supabaseAdmin
+    .from(table)
+    .update({ emailed_at: now() })
+    .eq("id", id)
+    .is("emailed_at", null)
+    .select("id");
+  return !!data?.length;
+}
+
+async function releaseRow(table: "gate_logs" | "bus_emergencies", id: string): Promise<void> {
+  await supabaseAdmin.from(table).update({ emailed_at: null }).eq("id", id);
 }
 
 const asRecipients = (rows: GuardianRow[]): RecipientGuardian[] =>
@@ -207,6 +231,7 @@ export async function sendPendingEmails(
       actingGuardianId: log.guardian_id,
       guardians: asRecipients(list),
     });
+    if (!(await claimRow("gate_logs", log.id))) continue;
     const pending = await deliveredTo("gate_logs", log.id);
     const messages = recipients.map((recipient) => ({
       to: recipient.email,
@@ -220,8 +245,10 @@ export async function sendPendingEmails(
         recipient,
       }),
     }));
-    if (!(await deliver("gate_logs", log.id, messages, pending))) continue;
-    await supabaseAdmin.from("gate_logs").update({ emailed_at: now() }).eq("id", log.id);
+    if (!(await deliver("gate_logs", log.id, messages, pending))) {
+      await releaseRow("gate_logs", log.id);
+      continue;
+    }
     sent++;
   }
 
@@ -263,7 +290,7 @@ export async function sendPendingEmails(
       await releaseNotice(notice.id);
       continue;
     }
-    await supabaseAdmin.from("transport_notices").update({ emailed_at: now() }).eq("id", notice.id);
+    // `claimNotice` already wrote emailed_at; nothing more to mark.
     sent++;
   }
 
@@ -273,6 +300,8 @@ export async function sendPendingEmails(
       continue;
     }
     const org = orgs.get(notice.org_id)!;
+    const { claimNotice, releaseNotice } = await import("./bus-email.server");
+    if (!(await claimNotice(notice.id))) continue;
     const pending = await deliveredTo("transport_notices", notice.id);
     const messages = [
       {
@@ -291,8 +320,10 @@ export async function sendPendingEmails(
         }),
       },
     ];
-    if (!(await deliver("transport_notices", notice.id, messages, pending))) continue;
-    await supabaseAdmin.from("transport_notices").update({ emailed_at: now() }).eq("id", notice.id);
+    if (!(await deliver("transport_notices", notice.id, messages, pending))) {
+      await releaseNotice(notice.id);
+      continue;
+    }
     sent++;
   }
 
@@ -302,6 +333,7 @@ export async function sendPendingEmails(
       continue;
     }
     const org = orgs.get(alert.org_id)!;
+    if (!(await claimRow("bus_emergencies", alert.id))) continue;
     const pending = await deliveredTo("bus_emergencies", alert.id);
     const messages = [
       {
@@ -320,8 +352,10 @@ export async function sendPendingEmails(
         }),
       },
     ];
-    if (!(await deliver("bus_emergencies", alert.id, messages, pending))) continue;
-    await supabaseAdmin.from("bus_emergencies").update({ emailed_at: now() }).eq("id", alert.id);
+    if (!(await deliver("bus_emergencies", alert.id, messages, pending))) {
+      await releaseRow("bus_emergencies", alert.id);
+      continue;
+    }
     sent++;
   }
 

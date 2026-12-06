@@ -16,8 +16,30 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 type Admin = (typeof import("@/integrations/supabase/client.server"))["supabaseAdmin"];
 
 async function callerOrg(sb: Admin, userId: string) {
-  const { data } = await sb.from("profiles").select("org_id, branch_id").eq("id", userId).maybeSingle();
+  const { data } = await sb
+    .from("profiles")
+    .select("org_id, branch_id")
+    .eq("id", userId)
+    .maybeSingle();
   return data;
+}
+
+/**
+ * A bus event may only be raised by the crew assigned to that bus, or by an
+ * admin. Being in the same school is not enough: a guard or another driver
+ * must not be able to push a message to a bus they do not run.
+ */
+async function isCrewOrAdmin(sb: Admin, userId: string, busId: string): Promise<boolean> {
+  const [{ data: crew }, { data: admin }] = await Promise.all([
+    sb
+      .from("bus_crew")
+      .select("id")
+      .eq("bus_id", busId)
+      .or(`driver_profile_id.eq.${userId},attendant_profile_id.eq.${userId}`)
+      .maybeSingle(),
+    sb.from("user_roles").select("role").eq("user_id", userId).eq("role", "admin").maybeSingle(),
+  ]);
+  return !!crew || !!admin;
 }
 
 const timeText = (iso: string) =>
@@ -54,6 +76,7 @@ export const notifyRideEvent = createServerFn({ method: "POST" })
       .eq("id", data.tripId)
       .maybeSingle();
     if (!trip || trip.org_id !== mine.org_id) return { sent: 0 };
+    if (!(await isCrewOrAdmin(supabaseAdmin, context.userId, trip.bus_id))) return { sent: 0 };
 
     const [{ data: bus }, { data: member }, { data: org }] = await Promise.all([
       supabaseAdmin
@@ -70,7 +93,9 @@ export const notifyRideEvent = createServerFn({ method: "POST" })
         .maybeSingle(),
       supabaseAdmin
         .from("organizations")
-        .select("id, name, admin_email, emergency_phone, emergency_phone_enc, plan, trial_ends_at, paid_until")
+        .select(
+          "id, name, admin_email, emergency_phone, emergency_phone_enc, plan, trial_ends_at, paid_until",
+        )
         .eq("id", trip.org_id)
         .maybeSingle(),
     ]);
@@ -122,10 +147,26 @@ export const notifyRideEvent = createServerFn({ method: "POST" })
         .select("id")
         .single();
       if (error || !created) {
-        console.error("[bus] could not record ride notice", error);
-        return { sent: 0 };
+        // Two crew phones can pass the check above together. The unique index
+        // on (trip_id, member_id, kind) lets one win; the loser reuses it.
+        if (error?.code === "23505") {
+          const { data: raced } = await supabaseAdmin
+            .from("transport_notices")
+            .select("id, emailed_at")
+            .eq("trip_id", trip.id)
+            .eq("member_id", member.id)
+            .eq("kind", kind)
+            .maybeSingle();
+          if (raced?.emailed_at) return { sent: 0, already: true };
+          if (raced) noticeId = raced.id;
+        }
+        if (!noticeId) {
+          console.error("[bus] could not record ride notice", error);
+          return { sent: 0 };
+        }
+      } else {
+        noticeId = created.id;
       }
-      noticeId = created.id;
     } else {
       const { data: sentAlready } = await supabaseAdmin
         .from("transport_notices")
@@ -181,13 +222,11 @@ export const notifyBusArrival = createServerFn({ method: "POST" })
       .maybeSingle();
     if (!trip || trip.org_id !== mine.org_id || trip.status !== "in_transit")
       return { sent: 0, reason: "no_ride" as const };
+    if (!(await isCrewOrAdmin(supabaseAdmin, context.userId, trip.bus_id)))
+      return { sent: 0, reason: "not_found" as const };
 
     const [{ data: bus }, { data: member }] = await Promise.all([
-      supabaseAdmin
-        .from("buses")
-        .select("bus_number")
-        .eq("id", trip.bus_id)
-        .maybeSingle(),
+      supabaseAdmin.from("buses").select("bus_number").eq("id", trip.bus_id).maybeSingle(),
       supabaseAdmin
         .from("members")
         .select("id, org_id, full_name, bus_id, parent_link_token")
@@ -233,6 +272,8 @@ export const notifyBusArrival = createServerFn({ method: "POST" })
       .select("id")
       .single();
     if (error || !notice) {
+      // The unique index makes a second tap from another phone lose cleanly.
+      if (error?.code === "23505") return { sent: 0, reason: "recent" as const };
       console.error("[bus] could not record arrival notice", error);
       return { sent: 0, reason: "error" as const };
     }
@@ -285,21 +326,29 @@ export const alertFleet = createServerFn({ method: "POST" })
     const [{ data: bus }, { data: org }] = await Promise.all([
       supabaseAdmin
         .from("buses")
-        .select("id, org_id, branch_id, bus_number, plate_number, route_axis, driver_name, driver_phone")
+        .select(
+          "id, org_id, branch_id, bus_number, plate_number, route_axis, driver_name, driver_phone",
+        )
         .eq("id", data.busId)
         .maybeSingle(),
       supabaseAdmin
         .from("organizations")
-        .select("id, name, admin_email, emergency_phone, emergency_phone_enc, plan, trial_ends_at, paid_until")
+        .select(
+          "id, name, admin_email, emergency_phone, emergency_phone_enc, plan, trial_ends_at, paid_until",
+        )
         .eq("id", mine.org_id)
         .maybeSingle(),
     ]);
     const { decryptOrgRow } = await import("@/lib/contact-crypto.server");
     const orgDecrypted = org ? decryptOrgRow(org) : null;
     if (!bus || !orgDecrypted || bus.org_id !== orgDecrypted.id) return { alerted: false };
+    if (!(await isCrewOrAdmin(supabaseAdmin, context.userId, bus.id))) return { alerted: false };
 
     const at = timeText(new Date().toISOString());
-    const where = data.lat != null && data.lng != null ? ` Last location: https://maps.google.com/?q=${data.lat},${data.lng}` : "";
+    const where =
+      data.lat != null && data.lng != null
+        ? ` Last location: https://maps.google.com/?q=${data.lat},${data.lng}`
+        : "";
     const driver = bus.driver_name || "The driver";
     const message =
       data.kind === "driver_emergency"
@@ -350,11 +399,24 @@ const OFFLINE_AFTER_MIN = 10;
  */
 export const checkBusHealth = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((input: unknown) => z.object({}).optional().parse(input ?? {}) ?? {})
+  .validator(
+    (input: unknown) =>
+      z
+        .object({})
+        .optional()
+        .parse(input ?? {}) ?? {},
+  )
   .handler(async ({ context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const mine = await callerOrg(supabaseAdmin, context.userId);
     if (!mine) return { alerted: 0 };
+    const { data: admin } = await supabaseAdmin
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId)
+      .eq("role", "admin")
+      .maybeSingle();
+    if (!admin) return { alerted: 0 };
 
     const { data: trips } = await supabaseAdmin
       .from("bus_trips")
@@ -441,10 +503,27 @@ export const notifyTripStart = createServerFn({ method: "POST" })
     const mine = await callerOrg(supabaseAdmin, context.userId);
     if (!mine || mine.org_id !== data.orgId) return { sent: 0 };
 
+    const { data: trip } = await supabaseAdmin
+      .from("bus_trips")
+      .select("id, bus_id, org_id")
+      .eq("id", data.tripId)
+      .maybeSingle();
+    if (!trip || trip.org_id !== data.orgId || trip.bus_id !== data.busId) return { sent: 0 };
+    if (!(await isCrewOrAdmin(supabaseAdmin, context.userId, trip.bus_id))) return { sent: 0 };
+
     // The start-of-ride notice follows the ride's own task: the morning ride
     // tells parents boarding has begun, the afternoon ride tells them drop-off
     // has begun. The wording is chosen per direction, never shared.
     const event = data.direction === "to_school" ? "bus_coming" : "bus_dropoff";
+
+    // Claim the ride before any push leaves, so a retry or a second crew phone
+    // cannot buzz every family twice.
+    const { data: claimed, error: claimError } = await supabaseAdmin
+      .from("bus_trip_announcements")
+      .insert({ trip_id: data.tripId, kind: event })
+      .select("trip_id")
+      .maybeSingle();
+    if (claimError?.code === "23505" || !claimed) return { sent: 0, already: true };
 
     const { data: org } = await supabaseAdmin
       .from("organizations")
@@ -458,13 +537,26 @@ export const notifyTripStart = createServerFn({ method: "POST" })
       .eq("bus_id", data.busId)
       .eq("org_id", data.orgId);
 
+    // One query for every app link instead of one per pupil.
+    const tokenByMember = new Map<string, string>();
+    const ids = (pupils ?? []).map((p) => p.id);
+    if (ids.length) {
+      const { data: tokens } = await supabaseAdmin
+        .from("parent_pwa_tokens")
+        .select("member_id, pwa_token")
+        .in("member_id", ids);
+      for (const row of tokens ?? []) {
+        if (row.member_id && row.pwa_token) tokenByMember.set(row.member_id, row.pwa_token);
+      }
+    }
+
     const { sendPushToParent, eventPush } = await import("./push-notifications.server");
-    const { familyAppUrl } = await import("./realtime.server");
     let sent = 0;
     for (const p of pupils ?? []) {
       if (!p.parent_link_token) continue;
       try {
-        const url = await familyAppUrl(p.id);
+        const token = tokenByMember.get(p.id);
+        const url = token ? `/parent/app/${token}` : "/parent/app";
         await sendPushToParent(
           p.parent_link_token,
           {
