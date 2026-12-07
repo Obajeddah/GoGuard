@@ -127,8 +127,6 @@ function MembersPage() {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const schoolClasses = org.classes ?? [];
 
-
-
   const membersQuery = useQuery({
     queryKey: ["members", org.id, branchId],
     queryFn: async () => {
@@ -184,12 +182,7 @@ function MembersPage() {
       );
     if (!term) return list;
     return list.filter((m) =>
-      [
-        m.full_name,
-        m.identifier_code,
-        m.parent_or_owner_name,
-        ...m.guardians.map((g) => g.name),
-      ]
+      [m.full_name, m.identifier_code, m.parent_or_owner_name, ...m.guardians.map((g) => g.name)]
         .filter(Boolean)
         .some((v) => v!.toLowerCase().includes(term)),
     );
@@ -292,45 +285,43 @@ function MembersPage() {
             const key = g.label ?? "__none";
             const isCollapsed = collapsed.has(key);
             return (
-            <section key={key}>
-              <button
-                type="button"
-                onClick={() =>
-                  setCollapsed((prev) => {
-                    const next = new Set(prev);
-                    if (next.has(key)) next.delete(key);
-                    else next.add(key);
-                    return next;
-                  })
-                }
-                className="mb-2 flex w-full items-baseline gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground"
-              >
-                <ChevronDown
-                  className={cn("size-4 transition", isCollapsed && "-rotate-90")}
-                />
-                {g.label ?? `No ${terms.identifier.toLowerCase()}`}
-                <span className="font-mono text-xs font-medium">{g.members.length}</span>
-              </button>
-              {!isCollapsed && (
-              <ul className="space-y-3">
-                {g.members.map((m) => (
-                  <MemberCard
-                    key={m.id}
-                    member={m}
-                    terms={terms}
-                    orgName={org.name}
-                    photos={photos.data ?? {}}
-                    isAdmin={isAdmin}
-                    dup={dupes.get(m.id)}
-                    byId={byId}
-                    orgId={org.id}
-                  />
-                ))}
-              </ul>
-              )}
-            </section>
-          );
-        })}
+              <section key={key}>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCollapsed((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(key)) next.delete(key);
+                      else next.add(key);
+                      return next;
+                    })
+                  }
+                  className="mb-2 flex w-full items-baseline gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground"
+                >
+                  <ChevronDown className={cn("size-4 transition", isCollapsed && "-rotate-90")} />
+                  {g.label ?? `No ${terms.identifier.toLowerCase()}`}
+                  <span className="font-mono text-xs font-medium">{g.members.length}</span>
+                </button>
+                {!isCollapsed && (
+                  <ul className="space-y-3">
+                    {g.members.map((m) => (
+                      <MemberCard
+                        key={m.id}
+                        member={m}
+                        terms={terms}
+                        orgName={org.name}
+                        photos={photos.data ?? {}}
+                        isAdmin={isAdmin}
+                        dup={dupes.get(m.id)}
+                        byId={byId}
+                        orgId={org.id}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </section>
+            );
+          })}
         </div>
       )}
 
@@ -383,6 +374,7 @@ function MemberCard({
 }) {
   const [open, setOpen] = useState(false);
   const [pass, setPass] = useState<GuardianRow | null>(null);
+  const branch = useBranch();
   const [code, setCode] = useState<null | {
     title: string;
     description: string;
@@ -405,8 +397,7 @@ function MemberCard({
   }
   async function checkOnly(pin: string) {
     const result = await checkCode({ data: { pin } });
-    if (result === "locked")
-      throw new Error("Too many incorrect codes. Try again in 15 minutes.");
+    if (result === "locked") throw new Error("Too many incorrect codes. Try again in 15 minutes.");
     if (result !== "ok") throw new Error("Incorrect edit code.");
   }
 
@@ -468,8 +459,15 @@ function MemberCard({
             )}
           </p>
           <p className="truncate text-sm text-muted-foreground">
-            {[member.identifier_code, member.parent_or_owner_name].filter(Boolean).join(" · ") ||
-              "No class set"}
+            {[
+              member.identifier_code,
+              // When headquarters is looking at all branches at once, show which
+              // branch each child belongs to, so every child is placed in theirs.
+              branch.multi && !branch.branchId ? branch.nameOf(member.branch_id) : null,
+              member.parent_or_owner_name,
+            ]
+              .filter(Boolean)
+              .join(" · ") || "No class set"}
           </p>
         </div>
         <div className="flex -space-x-2">
@@ -508,8 +506,7 @@ function MemberCard({
                     <li key={id} className={cn(id === member.id && "font-medium text-foreground")}>
                       {id === member.id ? "This one" : o.full_name} ·{" "}
                       {o.identifier_code || `no ${terms.identifier.toLowerCase()}`} ·{" "}
-                      {format(new Date(o.created_at), "d MMM yyyy, HH:mm")} ·{" "}
-                      {o.guardians.length}{" "}
+                      {format(new Date(o.created_at), "d MMM yyyy, HH:mm")} · {o.guardians.length}{" "}
                       {o.guardians.length === 1
                         ? terms.guardian.toLowerCase()
                         : terms.guardians.toLowerCase()}
@@ -1141,8 +1138,8 @@ function ImportDialog({
                 busy && "opacity-60",
               )}
             >
-              {busy ? <GoGuardLoader className="size-4" /> : <FileUp className="size-4" />}{" "}
-              Choose CSV file
+              {busy ? <GoGuardLoader className="size-4" /> : <FileUp className="size-4" />} Choose
+              CSV file
             </span>
             <input
               type="file"

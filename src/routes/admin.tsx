@@ -158,7 +158,7 @@ function GrowthAdmin() {
                   <td className="py-3 px-4 font-mono text-xs">{m.marketer_id}</td>
                   <td className="py-3 px-4 font-medium">{m.full_name}</td>
                   <td className="py-3 px-4">{m.email}</td>
-                  <td className="py-3 px-4">{m.phone ?? "—"}</td>
+                  <td className="py-3 px-4">{m.phone ?? "-"}</td>
                   <td className="py-3 px-4">
                     <span
                       className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${

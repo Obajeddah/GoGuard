@@ -151,19 +151,10 @@ export const submitRegistration = createServerFn({ method: "POST" })
       (g) => g.email.trim().toLowerCase() === parentEmail,
     );
 
-    // A branch is required on every record. The link's own branch is used, and
-    // the school's main branch stands in if the link somehow has none.
-    let branchId: string | null = org.branchId;
-    if (!branchId) {
-      const { data: fallback } = await supabaseAdmin
-        .from("branches")
-        .select("id")
-        .eq("org_id", org.id)
-        .order("is_main", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      branchId = fallback?.id ?? null;
-    }
+    // Every child belongs to the branch whose link the parent used. There is
+    // deliberately no fallback to the main branch: a missing branch would file
+    // the child somewhere the branch staff cannot see them.
+    const branchId: string | null = org.branchId;
     if (!branchId)
       throw new Error(
         "This school has not finished setting up yet. Please ask the school office for help.",

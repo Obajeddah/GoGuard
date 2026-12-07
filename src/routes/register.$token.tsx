@@ -233,9 +233,8 @@ function RegisterPage() {
             </div>
           </div>
           <h1 className="mt-6 text-3xl font-extrabold leading-tight">{terms.registerTitle}</h1>
-          <p className="mt-2 text-ink-muted">{terms.registerIntro}</p>
           <p className="mt-3 text-sm text-ink-muted">
-            Takes about five minutes. No app or account needed.
+            Get your parent app in the confirmation email.
           </p>
         </div>
       </header>
@@ -256,11 +255,6 @@ function RegisterPage() {
           title={org.type === "school" ? "Your children" : `${terms.member} details`}
           {...(members.length > 1 ? { aside: `${members.length} children` } : {})}
         >
-          <p className="mb-4 text-sm text-muted-foreground">
-            Add two or three children here only if the same people collect them and they ride the
-            same school bus. If a child has a different {terms.guardian.toLowerCase()} or a
-            different bus, register them separately with a new form.
-          </p>
           <div className="space-y-4">
             {members.map((c, i) => (
               <div key={c.key} className="rounded-2xl border bg-background p-4">
@@ -356,10 +350,6 @@ function RegisterPage() {
         </Section>
 
         <Section step="2" title="Your details">
-          <p className="mb-4 text-sm text-muted-foreground">
-            You are the main account, and you collect your child like any other{" "}
-            {terms.guardian.toLowerCase()}. Your photo goes on your own gate pass.
-          </p>
           <div className="mb-4 flex gap-4">
             <div className="shrink-0">
               <PhotoPicker
@@ -416,13 +406,12 @@ function RegisterPage() {
           aside={`${guardians.length + 1} of ${MAX_GUARDIANS}`}
         >
           <p className="mb-4 text-sm text-muted-foreground">
-            You are guardian 1 for every child on this form. Add up to {MAX_EXTRA_GUARDIANS} more
-            people who may collect them, so a child never has more than {MAX_GUARDIANS} guardians.
+            Add up to {MAX_EXTRA_GUARDIANS} more people who may collect them.
           </p>
           <div className="space-y-4">
             {guardians.length === 0 && (
               <p className="rounded-2xl border border-dashed bg-muted/40 p-4 text-sm text-muted-foreground">
-                No extra {terms.guardians.toLowerCase()} yet. That's fine — your own pass comes from
+                No extra {terms.guardians.toLowerCase()} yet. That's fine. Your own pass comes from
                 your details above.
               </p>
             )}

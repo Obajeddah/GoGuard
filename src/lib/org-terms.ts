@@ -13,7 +13,6 @@ export interface OrgTerms {
   guardian: string;
   guardians: string;
   registerTitle: string;
-  registerIntro: string;
   checkIn: string;
   checkOut: string;
   checkInHint: string;
@@ -34,8 +33,6 @@ export const ORG_TERMS: Record<OrgType, OrgTerms> = {
     guardian: "Guardian",
     guardians: "Guardians",
     registerTitle: "Register your child's trusted guardians",
-    registerIntro:
-      "Add up to four people you trust to drop off and pick up your child. Each person receives a personal QR pass to show at the gate.",
     checkIn: "Check in",
     checkOut: "Check out",
     checkInHint: "Drop-off",
@@ -63,8 +60,6 @@ export const ORG_TERMS: Record<OrgType, OrgTerms> = {
     guardian: "Authorised person",
     guardians: "Authorised people",
     registerTitle: "Register your household's authorised people",
-    registerIntro:
-      "Add up to four people allowed through the gate on your behalf. Each person receives a personal QR pass.",
     checkIn: "Check in",
     checkOut: "Check out",
     checkInHint: "Entry",
@@ -83,8 +78,6 @@ export const ORG_TERMS: Record<OrgType, OrgTerms> = {
     guardian: "Authorised contact",
     guardians: "Authorised contacts",
     registerTitle: "Register your authorised contacts",
-    registerIntro:
-      "Add up to four people allowed to collect or escort you on site. Each person receives a personal QR pass.",
     checkIn: "Check in",
     checkOut: "Check out",
     checkInHint: "Arrival",

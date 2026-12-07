@@ -160,9 +160,9 @@ function PayoutsPage() {
                   </td>
                   <td className="py-3 px-4 font-semibold">{p.amount_naira.toLocaleString()}</td>
                   <td className="py-3 px-4 text-xs">
-                    <div>{p.bank_name ?? "—"}</div>
-                    <div>{p.bank_account_number ?? "—"}</div>
-                    <div>{p.bank_account_name ?? "—"}</div>
+                    <div>{p.bank_name ?? "-"}</div>
+                    <div>{p.bank_account_number ?? "-"}</div>
+                    <div>{p.bank_account_name ?? "-"}</div>
                   </td>
                   <td className="py-3 px-4">
                     <span
