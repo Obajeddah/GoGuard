@@ -304,6 +304,14 @@ production database.
    The secret must match the Supabase Vault value `goguard_cron_secret`; without
    a redeploy the cron endpoints return `500 Server configuration error` even
    though the schedule is running.
+9. When building locally to save build minutes, export the production `VITE_*`
+   variables first. `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`,
+   `VITE_TURNSTILE_SITE_KEY` and `VITE_VAPID_PUBLIC_KEY` are baked into the
+   client bundle at build time, so `netlify deploy --no-build` cannot add them
+   later. Server-only values (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, etc.)
+   are read at runtime and do not need a rebuild when they change.
+   `netlify env:list` masks secret values; `netlify env:get VITE_...` returns
+   the real value for a non-secret variable.
 
 ### Verified in production (2026-12-06)
 
