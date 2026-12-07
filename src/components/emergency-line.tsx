@@ -25,7 +25,7 @@ export function EmergencyLine({
       </span>
       <span className="min-w-0 text-sm">
         <span className="block font-medium">Something not right? Call {orgName}</span>
-        <span className="block text-muted-foreground">Emergency line · {phone}</span>
+        <span className="block text-muted-foreground">Tap to reach the school office</span>
       </span>
     </a>
   );

@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import type { Database } from "@/integrations/supabase/types";
-import { MAX_GUARDIANS } from "./org-terms";
+import { MAX_EXTRA_GUARDIANS } from "./org-terms";
 import { isAllowedClass } from "./classes";
 import { createParentPwaToken } from "./parent-pwa.functions";
 
@@ -40,17 +40,14 @@ export const getRegistrationOrg = createServerFn({ method: "GET" })
     const { data: rows, error } = await sb.rpc("get_registration_branch", { _token: data.token });
     if (error) throw new Error("We couldn't open this registration link.");
     const row = rows?.[0];
-    const { readContact, CONTACT_ORG_PHONE } = await import("@/lib/contact-crypto.server");
     return row
       ? {
           id: row.org_id,
           name: row.org_name,
           type: row.org_type,
-          emergencyPhone: readContact(
-            row.emergency_phone_enc,
-            row.emergency_phone,
-            CONTACT_ORG_PHONE,
-          ),
+          // Never send the school's contact details to a public page. The form
+          // only needs to know whether an emergency line exists.
+          hasEmergencyPhone: row.has_emergency_phone === true,
           // Branch name only matters when the school has more than one campus.
           branchName: row.branch_count > 1 ? row.branch_name : null,
           classes: row.classes ?? [],
@@ -89,7 +86,9 @@ const registrationSchema = z.object({
     // child too, so their own face gives them a guardian pass of their own.
     photo: photoDataUrl.optional(),
   }),
-  guardians: z.array(guardianSchema).min(1).max(MAX_GUARDIANS),
+  // The parent is guardian 1 and gets their own pass. These are the extra
+  // trusted people, so the whole family never goes over MAX_GUARDIANS.
+  guardians: z.array(guardianSchema).max(MAX_EXTRA_GUARDIANS).default([]),
 });
 
 export type RegistrationInput = z.input<typeof registrationSchema>;
@@ -108,11 +107,9 @@ export const submitRegistration = createServerFn({ method: "POST" })
     const {
       encryptContact,
       emailIndex,
-      readContact,
       CONTACT_MEMBER_EMAIL,
       CONTACT_MEMBER_PHONE,
       CONTACT_GUARDIAN_EMAIL,
-      CONTACT_ORG_PHONE,
       decryptGuardianRow,
     } = await import("@/lib/contact-crypto.server");
 
@@ -125,11 +122,6 @@ export const submitRegistration = createServerFn({ method: "POST" })
           id: link.org_id,
           name: link.org_name,
           type: link.org_type,
-          emergency_phone: readContact(
-            link.emergency_phone_enc,
-            link.emergency_phone,
-            CONTACT_ORG_PHONE,
-          ),
           classes: link.classes,
           transport: link.transport === true,
           branchId: link.branch_id,
@@ -389,7 +381,13 @@ export const submitRegistration = createServerFn({ method: "POST" })
               email: null,
               email_enc: encryptContact(g.email.toLowerCase(), CONTACT_GUARDIAN_EMAIL),
               email_hash: emailIndex(g.email),
-              receive_general_notifications: g.receive_general_notifications,
+              // If the parent listed themselves as an extra, that row is their
+              // own pass, so it must keep the "every update" setting the main
+              // account always has.
+              receive_general_notifications:
+                g.email.trim().toLowerCase() === parentEmail
+                  ? true
+                  : g.receive_general_notifications,
             })
             .select("id, name, relationship, email, email_enc, unique_qr_hash")
             .single();
@@ -461,7 +459,6 @@ export const submitRegistration = createServerFn({ method: "POST" })
       return {
         orgName: org.name,
         orgType: org.type,
-        emergencyPhone: org.emergency_phone,
         members: members.map((member, idx) => ({
           id: member.id,
           name: member.full_name,

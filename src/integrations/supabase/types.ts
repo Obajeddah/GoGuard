@@ -1435,8 +1435,7 @@ export type Database = {
           branch_id: string;
           branch_name: string;
           classes: string[];
-          emergency_phone: string;
-          emergency_phone_enc: string | null;
+          has_emergency_phone: boolean;
           org_id: string;
           org_name: string;
           org_type: Database["public"]["Enums"]["org_type"];

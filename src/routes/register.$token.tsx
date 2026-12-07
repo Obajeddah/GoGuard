@@ -2,17 +2,7 @@ import { GoGuardLoader } from "@/components/goguard-loader";
 import { useState } from "react";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import {
-  Bell,
-  BellOff,
-  Bus,
-  CheckCircle2,
-  Copy,
-  Mail,
-  Plus,
-  Share2,
-  Trash2,
-} from "lucide-react";
+import { Bell, BellOff, Bus, CheckCircle2, Copy, Mail, Plus, Share2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 
@@ -21,12 +11,11 @@ import {
   MAX_CHILDREN_PER_REGISTRATION,
   submitRegistration,
 } from "@/lib/registration.functions";
-import { MAX_GUARDIANS, termsFor } from "@/lib/org-terms";
+import { MAX_EXTRA_GUARDIANS, MAX_GUARDIANS, termsFor } from "@/lib/org-terms";
 import { Field } from "@/components/auth-frame";
 import { GateMark } from "@/components/brand";
 import { PassCard, passUrl } from "@/components/pass-card";
 import { PhotoPicker } from "@/components/photo-picker";
-import { EmergencyLine } from "@/components/emergency-line";
 import { ClassSelect } from "@/components/class-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,7 +24,9 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/register/$token")({
   loader: async ({ params }) => {
-    const org = await getRegistrationOrg({ data: { token: params.token } }).catch(() => null);
+    // A backend hiccup must not look like a dead link. Only a token with no
+    // matching branch is "not found"; other failures reach the error view.
+    const org = await getRegistrationOrg({ data: { token: params.token } });
     if (!org) throw notFound();
     return { org };
   },
@@ -63,6 +54,17 @@ export const Route = createFileRoute("/register/$token")({
         <h1 className="text-2xl font-bold">This link is no longer active</h1>
         <p className="mt-2 text-muted-foreground">
           Please ask your school for the current registration link.
+        </p>
+      </div>
+    </div>
+  ),
+  errorComponent: () => (
+    <div className="flex min-h-screen items-center justify-center px-6 text-center">
+      <div>
+        <h1 className="text-2xl font-bold">We couldn't open this link right now</h1>
+        <p className="mt-2 text-muted-foreground">
+          This is a temporary problem, not a cancelled link. Please refresh in a moment. If it keeps
+          happening, ask your school to send the link again.
         </p>
       </div>
     </div>
@@ -120,7 +122,7 @@ function RegisterPage() {
     phone: string;
     photo: string | null;
   }>({ name: "", email: "", phone: "", photo: null });
-  const [guardians, setGuardians] = useState<GuardianDraft[]>(() => [newGuardian(0)]);
+  const [guardians, setGuardians] = useState<GuardianDraft[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
@@ -206,7 +208,6 @@ function RegisterPage() {
     return (
       <Success
         result={result}
-        parentEmail={parent.email}
         photos={members.map(() =>
           guardians.some((g) => g.email.trim().toLowerCase() === parent.email.trim().toLowerCase())
             ? guardians.map((g) => g.photo)
@@ -412,9 +413,19 @@ function RegisterPage() {
         <Section
           step="3"
           title={`Trusted ${terms.guardians.toLowerCase()}`}
-          aside={`${guardians.length} of ${MAX_GUARDIANS}`}
+          aside={`${guardians.length + 1} of ${MAX_GUARDIANS}`}
         >
+          <p className="mb-4 text-sm text-muted-foreground">
+            You are guardian 1 for every child on this form. Add up to {MAX_EXTRA_GUARDIANS} more
+            people who may collect them, so a child never has more than {MAX_GUARDIANS} guardians.
+          </p>
           <div className="space-y-4">
+            {guardians.length === 0 && (
+              <p className="rounded-2xl border border-dashed bg-muted/40 p-4 text-sm text-muted-foreground">
+                No extra {terms.guardians.toLowerCase()} yet. That's fine — your own pass comes from
+                your details above.
+              </p>
+            )}
             {guardians.map((g, i) => (
               <div key={g.key} className="rounded-2xl border bg-background p-4">
                 <div className="mb-3 flex items-center justify-between">
@@ -516,7 +527,7 @@ function RegisterPage() {
               </div>
             ))}
 
-            {guardians.length < MAX_GUARDIANS && (
+            {guardians.length < MAX_EXTRA_GUARDIANS && (
               <Button
                 type="button"
                 variant="outline"
@@ -544,10 +555,9 @@ function RegisterPage() {
               Switch on "Send them every update" to keep a {terms.guardian.toLowerCase()} informed
               of everything.
             </li>
-            {org.emergencyPhone && (
+            {org.hasEmergencyPhone && (
               <li>
-                Every email includes {org.name}'s emergency line ({org.emergencyPhone}) in case
-                anything is unexpected.
+                Every email includes a way to call the school office if anything is unexpected.
               </li>
             )}
           </ul>
@@ -586,15 +596,7 @@ function Section({
   );
 }
 
-function Success({
-  result,
-  parentEmail,
-  photos,
-}: {
-  result: Result;
-  parentEmail: string;
-  photos: (string | null)[][];
-}) {
+function Success({ result, photos }: { result: Result; photos: (string | null)[][] }) {
   const terms = termsFor(result.orgType);
   const totalPasses = result.members.reduce((n, m) => n + m.passes.length, 0);
   const names = result.members.map((m) => m.name).join(" and ");
@@ -660,13 +662,9 @@ function Success({
           </div>
         ))}
         <p className="text-center text-sm text-muted-foreground">
-          {result.busTrackToken ? "Gate and bus updates" : "Gate updates"} will be sent to{" "}
-          <span className="font-medium text-foreground">{parentEmail}</span>. You can close this
-          page.
+          {result.busTrackToken ? "Gate and bus updates" : "Gate updates"} will be sent to the email
+          you gave us. You can close this page.
         </p>
-        {result.emergencyPhone && (
-          <EmergencyLine phone={result.emergencyPhone} orgName={result.orgName} />
-        )}
       </div>
     </div>
   );

@@ -98,3 +98,6 @@ export function termsFor(type: OrgType | null | undefined): OrgTerms {
 }
 
 export const MAX_GUARDIANS = 4;
+/** The parent filling the form is guardian 1, so only this many extra people
+ * can be added before a child reaches MAX_GUARDIANS. */
+export const MAX_EXTRA_GUARDIANS = MAX_GUARDIANS - 1;
