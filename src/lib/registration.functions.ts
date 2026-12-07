@@ -38,7 +38,13 @@ export const getRegistrationOrg = createServerFn({ method: "GET" })
       },
     });
     const { data: rows, error } = await sb.rpc("get_registration_branch", { _token: data.token });
-    if (error) throw new Error("We couldn't open this registration link.");
+    if (error) {
+      console.error(
+        "[registration] public link lookup failed",
+        JSON.stringify({ message: error.message, code: error.code, details: error.details }),
+      );
+      throw new Error("We couldn't open this registration link right now. Please refresh and try again.");
+    }
     const row = rows?.[0];
     return row
       ? {
@@ -113,9 +119,25 @@ export const submitRegistration = createServerFn({ method: "POST" })
       decryptGuardianRow,
     } = await import("@/lib/contact-crypto.server");
 
-    const { data: rows } = await supabaseAdmin.rpc("get_registration_branch", {
+    const { data: rows, error: linkError } = await supabaseAdmin.rpc("get_registration_branch", {
       _token: data.token,
     });
+    if (linkError) {
+      // A backend failure is not a cancelled link. Log the real reason and ask
+      // the parent to retry, so a temporary problem never tells them the link
+      // is dead.
+      console.error(
+        "[registration] link lookup failed",
+        JSON.stringify({
+          message: linkError.message,
+          code: linkError.code,
+          details: linkError.details,
+        }),
+      );
+      throw new Error(
+        "We couldn't check this registration link right now. Please refresh the page and try again.",
+      );
+    }
     const link = rows?.[0];
     const org = link
       ? {
@@ -481,13 +503,25 @@ export const getPass = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { readContact, CONTACT_ORG_PHONE } = await import("@/lib/contact-crypto.server");
-    const { data: g } = await supabaseAdmin
+    const { data: g, error: passError } = await supabaseAdmin
       .from("guardians")
       .select(
         "name, relationship, photo_path, unique_qr_hash, member:members(full_name, identifier_code, branch:branches(name)), org:organizations(name, type, emergency_phone, emergency_phone_enc)",
       )
       .eq("unique_qr_hash", data.hash)
       .maybeSingle();
+    if (passError) {
+      // A failed lookup must not look like a deleted pass.
+      console.error(
+        "[pass] lookup failed",
+        JSON.stringify({
+          message: passError.message,
+          code: passError.code,
+          details: passError.details,
+        }),
+      );
+      throw new Error("We couldn't load this pass right now. Please refresh and try again.");
+    }
     if (!g) return null;
     let photoUrl: string | null = null;
     if (g.photo_path) {
