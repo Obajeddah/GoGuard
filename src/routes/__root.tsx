@@ -3,6 +3,8 @@ import {
   Outlet,
   Link,
   createRootRouteWithContext,
+  useLocation,
+  useNavigate,
   useRouter,
   HeadContent,
   Scripts,
@@ -16,6 +18,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Toaster } from "@/components/ui/sonner";
 import { CookieConsent } from "@/components/cookie-consent";
 import { clearRememberChoice, sessionShouldEnd } from "@/lib/remember-me";
+import { phoneAppForPath } from "@/lib/app-scope";
 import { isBackendConfigured } from "@/lib/backend-config";
 import { OG_IMAGE, SITE_NAME, SITE_URL, structuredData } from "@/lib/seo";
 
@@ -120,27 +123,28 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       .find((m) => typeof m.routeId === "string" && m.routeId.startsWith("/parent"));
     const parentToken = (parentMatch?.params as { token?: string } | undefined)?.token;
     // The driver and the guard each get their own phone app: saving it from
-    // their page installs only that app, opening straight on that screen.
-    const phoneApp = [...matches]
-      .reverse()
-      .map((m) => m.routeId as string)
-      .find((id) => id === "/_authenticated/bus-app" || id === "/_authenticated/gate-scanner");
+    // their page installs only that app, opening straight on that screen. The
+    // path is used rather than the route id so the bus sign-in page, which is
+    // inside /bus-app, also carries the bus manifest.
+    const pathname = matches.at(-1)?.pathname ?? "";
+    const phoneApp = phoneAppForPath(pathname);
     const manifestHref = parentToken
       ? `/api/parent-manifest/${parentToken}`
       : parentMatch
         ? "/parent-manifest.json"
-        : phoneApp === "/_authenticated/bus-app"
+        : phoneApp === "bus"
           ? "/bus-manifest.json"
-          : phoneApp === "/_authenticated/gate-scanner"
+          : phoneApp === "guard"
             ? "/guard-manifest.json"
             : "/manifest.webmanifest";
-    const appTitle = parentToken || parentMatch
-      ? "GoGuard Parent"
-      : phoneApp === "/_authenticated/bus-app"
-        ? "GoGuard Bus"
-        : phoneApp === "/_authenticated/gate-scanner"
-          ? "GoGuard Gate"
-          : SITE_NAME;
+    const appTitle =
+      parentToken || parentMatch
+        ? "GoGuard Parent"
+        : phoneApp === "bus"
+          ? "GoGuard Bus"
+          : phoneApp === "guard"
+            ? "GoGuard Gate"
+            : SITE_NAME;
 
     return {
       meta: [
@@ -222,6 +226,38 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * A signed-in bus login never lands on the public front page. A home-screen
+ * icon saved before the bus app had its own sign-in may still start at "/",
+ * so send that phone straight to the bus console instead.
+ */
+function BusFrontPageRedirect() {
+  const navigate = useNavigate();
+  const pathname = useLocation({ select: (location) => location.pathname });
+
+  useEffect(() => {
+    if (pathname !== "/" || !isBackendConfigured()) return;
+    let cancelled = false;
+    (async () => {
+      const { data } = await supabase.auth.getSession();
+      if (!data.session || cancelled) return;
+      const { data: roles } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", data.session.user.id);
+      if (cancelled) return;
+      const isBus = !!roles?.some((role) => role.role === "bus");
+      const isAdmin = !!roles?.some((role) => role.role === "admin");
+      if (isBus && !isAdmin) navigate({ to: "/bus-app", replace: true });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname, navigate]);
+
+  return null;
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
@@ -259,6 +295,7 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <BusFrontPageRedirect />
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
       <Toaster position="top-center" richColors />

@@ -70,6 +70,9 @@ export const Route = createFileRoute("/_authenticated/bus-app")({
         content: "Start a school bus ride, board and drop off pupils, and share the bus location.",
       },
       { name: "theme-color", content: "#14251f" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-title", content: "GoGuard Bus" },
     ],
   }),
   component: BusAppPage,
@@ -122,7 +125,7 @@ function BusAppPage() {
     await queryClient.cancelQueries();
     queryClient.clear();
     await supabase.auth.signOut();
-    navigate({ to: "/auth", replace: true });
+    navigate({ to: "/bus-app/signin", replace: true });
   }
 
   const bus =

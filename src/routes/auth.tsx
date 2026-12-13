@@ -1,6 +1,6 @@
 import { GoGuardLoader } from "@/components/goguard-loader";
 import { useEffect, useState } from "react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import type { EmailOtpType } from "@supabase/supabase-js";
@@ -26,6 +26,11 @@ export const Route = createFileRoute("/auth")({
     redirect: z.string().optional().catch(undefined),
     app: z.enum(["guard", "bus"]).optional().catch(undefined),
   }),
+  beforeLoad: ({ search }) => {
+    // Old bus links and saved sign-in screens move to the bus app's own
+    // sign-in, which sits inside the bus app's saved scope.
+    if (search.app === "bus") throw redirect({ to: "/bus-app/signin", search: {}, replace: true });
+  },
   head: () =>
     pageSeo({
       title: "Sign in · GoGuard",

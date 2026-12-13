@@ -2,6 +2,7 @@
   "name": "GoGuard Bus",
   "short_name": "GoGuard Bus",
   "description": "Driver app for a GoGuard school bus: start a ride, board pupils and share the bus location.",
+  "id": "/bus-app",
   "start_url": "/bus-app",
   "display": "standalone",
   "background_color": "#f6f1e5",

@@ -30,6 +30,16 @@
   [headers.values]
     Content-Type = "application/manifest+json"
 
+[[headers]]
+  for = "/bus-manifest.json"
+  [headers.values]
+    Content-Type = "application/manifest+json"
+
+[[headers]]
+  for = "/guard-manifest.json"
+  [headers.values]
+    Content-Type = "application/manifest+json"
+
 # Token-bearing public pages must never be indexed.
 [[headers]]
   for = "/pass/*"
