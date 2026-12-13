@@ -18,6 +18,10 @@ describe("App routing", () => {
 
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
+  it("matches the bus app sign-in inside the saved bus app scope", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes("/bus-app/signin").at(-1)?.routeId).toBe("/bus-app/signin");
+  });
   it("matches the Growth pipeline page", () => {
     const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
     expect(router.matchRoutes("/growth/pipeline").at(-1)?.routeId).toBe("/growth/pipeline");
