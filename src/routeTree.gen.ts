@@ -42,6 +42,7 @@ import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedTeamRouteImport } from './routes/_authenticated/team'
 import { Route as AdminCommissionRouteImport } from './routes/admin.commission'
 import { Route as AdminPayoutsRouteImport } from './routes/admin.payouts'
+import { Route as BusAppSigninRouteImport } from './routes/bus-app.signin'
 import { Route as BusTokenRouteImport } from './routes/bus.$token'
 import { Route as GrowthIndexRouteImport } from './routes/growth.index'
 import { Route as GrowthAdminRouteImport } from './routes/growth.admin'
@@ -247,6 +248,11 @@ const AdminPayoutsRoute = AdminPayoutsRouteImport.update({
   id: '/payouts',
   path: '/payouts',
   getParentRoute: () => AdminRoute,
+} as any)
+const BusAppSigninRoute = BusAppSigninRouteImport.update({
+  id: '/bus-app/signin',
+  path: '/bus-app/signin',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const BusTokenRoute = BusTokenRouteImport.update({
   id: '/bus/$token',
@@ -479,6 +485,7 @@ export interface FileRoutesByFullPath {
   '/team': typeof AuthenticatedTeamRoute
   '/admin/commission': typeof AdminCommissionRoute
   '/admin/payouts': typeof AdminPayoutsRoute
+  '/bus-app/signin': typeof BusAppSigninRoute
   '/bus/$token': typeof BusTokenRoute
   '/growth/admin': typeof GrowthAdminRouteWithChildren
   '/growth/commissions': typeof GrowthCommissionsRoute
@@ -550,6 +557,7 @@ export interface FileRoutesByTo {
   '/team': typeof AuthenticatedTeamRoute
   '/admin/commission': typeof AdminCommissionRoute
   '/admin/payouts': typeof AdminPayoutsRoute
+  '/bus-app/signin': typeof BusAppSigninRoute
   '/bus/$token': typeof BusTokenRoute
   '/growth/admin': typeof GrowthAdminRouteWithChildren
   '/growth/commissions': typeof GrowthCommissionsRoute
@@ -625,6 +633,7 @@ export interface FileRoutesById {
   '/_authenticated/team': typeof AuthenticatedTeamRoute
   '/admin/commission': typeof AdminCommissionRoute
   '/admin/payouts': typeof AdminPayoutsRoute
+  '/bus-app/signin': typeof BusAppSigninRoute
   '/bus/$token': typeof BusTokenRoute
   '/growth/admin': typeof GrowthAdminRouteWithChildren
   '/growth/commissions': typeof GrowthCommissionsRoute
@@ -700,6 +709,7 @@ export interface FileRouteTypes {
     | '/team'
     | '/admin/commission'
     | '/admin/payouts'
+    | '/bus-app/signin'
     | '/bus/$token'
     | '/growth/admin'
     | '/growth/commissions'
@@ -771,6 +781,7 @@ export interface FileRouteTypes {
     | '/team'
     | '/admin/commission'
     | '/admin/payouts'
+    | '/bus-app/signin'
     | '/bus/$token'
     | '/growth/admin'
     | '/growth/commissions'
@@ -845,6 +856,7 @@ export interface FileRouteTypes {
     | '/_authenticated/team'
     | '/admin/commission'
     | '/admin/payouts'
+    | '/bus-app/signin'
     | '/bus/$token'
     | '/growth/admin'
     | '/growth/commissions'
@@ -904,6 +916,7 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignupRoute: typeof SignupRoute
   TermsRoute: typeof TermsRoute
+  BusAppSigninRoute: typeof BusAppSigninRoute
   BusTokenRoute: typeof BusTokenRoute
   GuardianInviteRoute: typeof GuardianInviteRoute
   OnboardGuardRoute: typeof OnboardGuardRoute
@@ -1151,6 +1164,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/payouts'
       preLoaderRoute: typeof AdminPayoutsRouteImport
       parentRoute: typeof AdminRoute
+    }
+    '/bus-app/signin': {
+      id: '/bus-app/signin'
+      path: '/bus-app/signin'
+      fullPath: '/bus-app/signin'
+      preLoaderRoute: typeof BusAppSigninRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/bus/$token': {
       id: '/bus/$token'
@@ -1586,6 +1606,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   SignupRoute: SignupRoute,
   TermsRoute: TermsRoute,
+  BusAppSigninRoute: BusAppSigninRoute,
   BusTokenRoute: BusTokenRoute,
   GuardianInviteRoute: GuardianInviteRoute,
   OnboardGuardRoute: OnboardGuardRoute,
