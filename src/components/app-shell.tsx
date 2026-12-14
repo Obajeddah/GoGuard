@@ -167,7 +167,9 @@ export function AppShell({
     await queryClient.cancelQueries();
     queryClient.clear();
     await supabase.auth.signOut();
-    navigate({ to: "/auth", replace: true });
+    // A saved phone app stays in its own sign-in instead of opening the site.
+    const to = simple ? "/gate-scanner/signin" : me?.isBus ? "/bus-app/signin" : "/auth";
+    navigate({ to, replace: true });
   }
 
   return (

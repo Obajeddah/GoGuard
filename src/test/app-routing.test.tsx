@@ -22,6 +22,12 @@ describe("App routing", () => {
     const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
     expect(router.matchRoutes("/bus-app/signin").at(-1)?.routeId).toBe("/bus-app/signin");
   });
+  it("matches the gate scanner sign-in inside the saved scanner app scope", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes("/gate-scanner/signin").at(-1)?.routeId).toBe(
+      "/gate-scanner/signin",
+    );
+  });
   it("matches the Growth pipeline page", () => {
     const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
     expect(router.matchRoutes("/growth/pipeline").at(-1)?.routeId).toBe("/growth/pipeline");

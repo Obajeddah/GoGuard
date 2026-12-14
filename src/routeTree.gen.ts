@@ -44,6 +44,7 @@ import { Route as AdminCommissionRouteImport } from './routes/admin.commission'
 import { Route as AdminPayoutsRouteImport } from './routes/admin.payouts'
 import { Route as BusAppSigninRouteImport } from './routes/bus-app.signin'
 import { Route as BusTokenRouteImport } from './routes/bus.$token'
+import { Route as GateScannerSigninRouteImport } from './routes/gate-scanner.signin'
 import { Route as GrowthIndexRouteImport } from './routes/growth.index'
 import { Route as GrowthAdminRouteImport } from './routes/growth.admin'
 import { Route as GrowthCommissionsRouteImport } from './routes/growth.commissions'
@@ -257,6 +258,11 @@ const BusAppSigninRoute = BusAppSigninRouteImport.update({
 const BusTokenRoute = BusTokenRouteImport.update({
   id: '/bus/$token',
   path: '/bus/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GateScannerSigninRoute = GateScannerSigninRouteImport.update({
+  id: '/gate-scanner/signin',
+  path: '/gate-scanner/signin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GrowthIndexRoute = GrowthIndexRouteImport.update({
@@ -487,6 +493,7 @@ export interface FileRoutesByFullPath {
   '/admin/payouts': typeof AdminPayoutsRoute
   '/bus-app/signin': typeof BusAppSigninRoute
   '/bus/$token': typeof BusTokenRoute
+  '/gate-scanner/signin': typeof GateScannerSigninRoute
   '/growth/admin': typeof GrowthAdminRouteWithChildren
   '/growth/commissions': typeof GrowthCommissionsRoute
   '/growth/dashboard': typeof GrowthDashboardRoute
@@ -559,6 +566,7 @@ export interface FileRoutesByTo {
   '/admin/payouts': typeof AdminPayoutsRoute
   '/bus-app/signin': typeof BusAppSigninRoute
   '/bus/$token': typeof BusTokenRoute
+  '/gate-scanner/signin': typeof GateScannerSigninRoute
   '/growth/admin': typeof GrowthAdminRouteWithChildren
   '/growth/commissions': typeof GrowthCommissionsRoute
   '/growth/dashboard': typeof GrowthDashboardRoute
@@ -635,6 +643,7 @@ export interface FileRoutesById {
   '/admin/payouts': typeof AdminPayoutsRoute
   '/bus-app/signin': typeof BusAppSigninRoute
   '/bus/$token': typeof BusTokenRoute
+  '/gate-scanner/signin': typeof GateScannerSigninRoute
   '/growth/admin': typeof GrowthAdminRouteWithChildren
   '/growth/commissions': typeof GrowthCommissionsRoute
   '/growth/dashboard': typeof GrowthDashboardRoute
@@ -711,6 +720,7 @@ export interface FileRouteTypes {
     | '/admin/payouts'
     | '/bus-app/signin'
     | '/bus/$token'
+    | '/gate-scanner/signin'
     | '/growth/admin'
     | '/growth/commissions'
     | '/growth/dashboard'
@@ -783,6 +793,7 @@ export interface FileRouteTypes {
     | '/admin/payouts'
     | '/bus-app/signin'
     | '/bus/$token'
+    | '/gate-scanner/signin'
     | '/growth/admin'
     | '/growth/commissions'
     | '/growth/dashboard'
@@ -858,6 +869,7 @@ export interface FileRouteTypes {
     | '/admin/payouts'
     | '/bus-app/signin'
     | '/bus/$token'
+    | '/gate-scanner/signin'
     | '/growth/admin'
     | '/growth/commissions'
     | '/growth/dashboard'
@@ -918,6 +930,7 @@ export interface RootRouteChildren {
   TermsRoute: typeof TermsRoute
   BusAppSigninRoute: typeof BusAppSigninRoute
   BusTokenRoute: typeof BusTokenRoute
+  GateScannerSigninRoute: typeof GateScannerSigninRoute
   GuardianInviteRoute: typeof GuardianInviteRoute
   OnboardGuardRoute: typeof OnboardGuardRoute
   ParentTokenRoute: typeof ParentTokenRoute
@@ -1177,6 +1190,13 @@ declare module '@tanstack/react-router' {
       path: '/bus/$token'
       fullPath: '/bus/$token'
       preLoaderRoute: typeof BusTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/gate-scanner/signin': {
+      id: '/gate-scanner/signin'
+      path: '/gate-scanner/signin'
+      fullPath: '/gate-scanner/signin'
+      preLoaderRoute: typeof GateScannerSigninRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/growth/': {
@@ -1608,6 +1628,7 @@ const rootRouteChildren: RootRouteChildren = {
   TermsRoute: TermsRoute,
   BusAppSigninRoute: BusAppSigninRoute,
   BusTokenRoute: BusTokenRoute,
+  GateScannerSigninRoute: GateScannerSigninRoute,
   GuardianInviteRoute: GuardianInviteRoute,
   OnboardGuardRoute: OnboardGuardRoute,
   ParentTokenRoute: ParentTokenRoute,

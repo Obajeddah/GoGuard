@@ -12,6 +12,7 @@ describe("Phone app scope", () => {
   });
   it("recognises both guard scanner addresses", () => {
     expect(phoneAppForPath("/gate-scanner")).toBe("guard");
+    expect(phoneAppForPath("/gate-scanner/signin")).toBe("guard");
     expect(phoneAppForPath("/scanner")).toBe("guard");
   });
   it("leaves the rest of the site on the main app", () => {

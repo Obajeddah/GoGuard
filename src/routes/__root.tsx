@@ -227,11 +227,11 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 /**
- * A signed-in bus login never lands on the public front page. A home-screen
- * icon saved before the bus app had its own sign-in may still start at "/",
- * so send that phone straight to the bus console instead.
+ * A signed-in bus or gate login never lands on the public front page. A
+ * home-screen icon saved before those apps had their own sign-in may still
+ * start at "/", so send that phone straight to its own app instead.
  */
-function BusFrontPageRedirect() {
+function PhoneAppFrontPageRedirect() {
   const navigate = useNavigate();
   const pathname = useLocation({ select: (location) => location.pathname });
 
@@ -246,9 +246,11 @@ function BusFrontPageRedirect() {
         .select("role")
         .eq("user_id", data.session.user.id);
       if (cancelled) return;
-      const isBus = !!roles?.some((role) => role.role === "bus");
-      const isAdmin = !!roles?.some((role) => role.role === "admin");
-      if (isBus && !isAdmin) navigate({ to: "/bus-app", replace: true });
+      const has = (role: string) => !!roles?.some((r) => r.role === role);
+      const isAdmin = has("admin");
+      if (isAdmin) return;
+      if (has("bus")) navigate({ to: "/bus-app", replace: true });
+      else if (has("guard")) navigate({ to: "/gate-scanner", replace: true });
     })();
     return () => {
       cancelled = true;
@@ -295,7 +297,7 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <BusFrontPageRedirect />
+      <PhoneAppFrontPageRedirect />
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
       <Toaster position="top-center" richColors />

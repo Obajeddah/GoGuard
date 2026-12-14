@@ -2,21 +2,24 @@
 // It only handles the gate scanner, so a guard's phone still opens straight to
 // the scanner with no admin pages behind it.
 
-const CACHE_NAME = "goguard-guard-v1";
+const CACHE_NAME = "goguard-guard-v2";
 const SCOPE_PATH = "/gate-scanner";
 const SHELL = "/gate-scanner";
-const PRECACHE = [
-  SHELL,
-  "/guard-manifest.json",
-  "/icons/icon-192x192.png",
-  "/icons/icon-512x512.png",
-];
+const PRECACHE = ["/guard-manifest.json", "/icons/icon-192x192.png", "/icons/icon-512x512.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      Promise.allSettled(PRECACHE.map((url) => cache.add(url))),
-    ),
+    caches.open(CACHE_NAME).then(async (cache) => {
+      await Promise.allSettled(PRECACHE.map((url) => cache.add(url)));
+      // The scanner needs a session, so a signed-out visit answers with a
+      // redirect to sign-in. Only a real scanner page can be the offline shell.
+      try {
+        const shell = await fetch(SHELL, { redirect: "follow" });
+        if (shell.ok && !shell.redirected) await cache.put(SHELL, shell.clone());
+      } catch {
+        // Installing while offline is fine; the first online visit fills this.
+      }
+    }),
   );
   self.skipWaiting();
 });
@@ -60,7 +63,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.ok) {
+          if (response.ok && !response.redirected) {
             const copy = response.clone();
             void caches.open(CACHE_NAME).then((cache) => cache.put(SHELL, copy));
           }

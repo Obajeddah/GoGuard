@@ -2,6 +2,7 @@
   "name": "GoGuard Gate",
   "short_name": "GoGuard Gate",
   "description": "Gate scanner for GoGuard: verify guardian QR passes and record pick-ups and drop-offs.",
+  "id": "/gate-scanner",
   "start_url": "/gate-scanner",
   "display": "standalone",
   "background_color": "#f6f1e5",

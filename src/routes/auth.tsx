@@ -27,9 +27,11 @@ export const Route = createFileRoute("/auth")({
     app: z.enum(["guard", "bus"]).optional().catch(undefined),
   }),
   beforeLoad: ({ search }) => {
-    // Old bus links and saved sign-in screens move to the bus app's own
-    // sign-in, which sits inside the bus app's saved scope.
+    // Old bus and scanner links, and saved sign-in screens, move to the phone
+    // app's own sign-in, which sits inside that app's saved scope.
     if (search.app === "bus") throw redirect({ to: "/bus-app/signin", search: {}, replace: true });
+    if (search.app === "guard")
+      throw redirect({ to: "/gate-scanner/signin", search: {}, replace: true });
   },
   head: () =>
     pageSeo({
