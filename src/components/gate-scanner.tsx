@@ -27,7 +27,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { checkPass, PASS_REJECTION } from "@/lib/pass-check";
-import { CAMERA_BLOCKED_HELP, cameraPermission, inEmbeddedFrame, requestCamera } from "@/lib/camera";
+import {
+  cameraErrorName,
+  cameraPermission,
+  cameraProblemMessage,
+  cameraRelease,
+  inEmbeddedFrame,
+  requestCamera,
+} from "@/lib/camera";
 
 interface ScanResult {
   guardian: { id: string; name: string; relationship: string; photoUrl: string | null };
@@ -155,6 +162,7 @@ export function GateScanner() {
     isScanning: boolean;
   } | null>(null);
   const busyRef = useRef(false);
+  const startingRef = useRef(false);
   const [cameraOn, setCameraOn] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   // True when the browser needs a real tap before it will ask for the camera.
@@ -287,58 +295,39 @@ export function GateScanner() {
     setCameraOn(false);
   }, []);
 
-  const startCamera = useCallback(async () => {
-    setCameraError(null);
-    setNeedsTap(false);
-    let permissionAsked = false;
-    try {
-      // A page shown inside another page (a preview frame) is not allowed to
-      // open the camera at all, and no prompt ever appears. Say so plainly.
-      if (inEmbeddedFrame()) {
-        setCameraError(
-          "This page is inside a preview window, which can't use the camera. Open GoGuard in your browser or the installed app to scan.",
-        );
-        setCameraOn(false);
-        return;
-      }
-      // Ask for the camera before anything else, while the tap that started
-      // this still counts. That is what makes the phone show its permission
-      // question: asking on page load is refused silently on iPhone.
-      const asked = await requestCamera();
-      permissionAsked = true;
-      if (asked !== "ok") {
-        const state = await cameraPermission();
-        if (state === "denied") {
-          setCameraError(CAMERA_BLOCKED_HELP);
-        } else if (asked === "busy") {
-          setCameraError("Another app is using the camera. Close it, then tap Try again.");
-        } else if (asked === "missing") {
+  const startCamera = useCallback(
+    async (options?: { probe?: boolean }) => {
+      if (startingRef.current) return;
+      startingRef.current = true;
+      setCameraError(null);
+      setNeedsTap(false);
+      try {
+        // A page shown inside another page (a preview frame) is not allowed to
+        // open the camera at all, and no prompt ever appears. Say so plainly.
+        if (inEmbeddedFrame()) {
           setCameraError(
-            "This browser can't open the camera. Try Chrome or Safari, or type the pass code instead.",
+            "This page is inside a preview window, which can't use the camera. Open GoGuard in your browser or the installed app to scan.",
           );
-        } else {
-          setNeedsTap(true);
+          setCameraOn(false);
+          return;
         }
-        setCameraOn(false);
-        return;
-      }
-      const { Html5Qrcode } = await import("html5-qrcode");
-      const scanner = new Html5Qrcode("qr-reader", {
-        verbose: false,
-        // Android and iPhone browsers have a fast built-in barcode reader.
-        useBarCodeDetectorIfSupported: true,
-      });
-      scannerRef.current = scanner as unknown as typeof scannerRef.current;
-      await scanner.start(
-        // Ask for the biggest, sharpest picture the phone can give. The old
-        // small preview is what made a slightly blurred code impossible to
-        // read and held parents up at the gate.
-        {
-          facingMode: { ideal: "environment" },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 },
-        } as MediaTrackConstraints,
-        {
+        // Ask for the camera before anything else, while the tap that started
+        // this still counts. That is what makes the phone show its permission
+        // question: asking on page load is refused silently on iPhone. When the
+        // phone already remembers the permission there is nothing to ask, so
+        // the extra camera open is skipped.
+        if (options?.probe !== false) {
+          const asked = await requestCamera();
+          if (asked !== "ok") {
+            setCameraError(cameraProblemMessage(asked));
+            setCameraOn(false);
+            return;
+          }
+          // iPhones need a moment to release the camera the check just used.
+          await cameraRelease();
+        }
+        const { Html5Qrcode } = await import("html5-qrcode");
+        const config = {
           // Read more frames a second and use the phone's own barcode reader
           // where it has one, so a code is picked up almost instantly.
           fps: 20,
@@ -348,45 +337,109 @@ export function GateScanner() {
           },
           aspectRatio: 1,
           disableFlip: true,
-        },
-        (text) => void handleCode(text),
-        () => {},
-      );
-      setCameraOn(true);
-      // Phone cameras often start with a soft fixed focus. Continuous autofocus
-      // is the difference between a blurry live picture and a sharp one.
-      const video = document.querySelector<HTMLVideoElement>("#qr-reader video");
-      const track = (video?.srcObject as MediaStream | null)?.getVideoTracks()[0];
-      if (track) {
-        try {
-          const caps = track.getCapabilities?.() as { focusMode?: string[] } | undefined;
-          if (caps?.focusMode?.includes("continuous")) {
-            await track.applyConstraints({
-              advanced: [{ focusMode: "continuous" } as unknown as MediaTrackConstraintSet],
-            });
+        };
+        // Ask for a big, sharp picture first. If the phone is still releasing
+        // the camera from the permission check, try once with simpler settings
+        // instead of making the guard walk away and come back.
+        const attempts: MediaTrackConstraints[] = [
+          {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+          { facingMode: { ideal: "environment" } },
+        ];
+        let opened = false;
+        let lastError: unknown = null;
+        for (const constraints of attempts) {
+          const scanner = new Html5Qrcode("qr-reader", {
+            verbose: false,
+            // Android and iPhone browsers have a fast built-in barcode reader.
+            useBarCodeDetectorIfSupported: true,
+          });
+          scannerRef.current = scanner as unknown as typeof scannerRef.current;
+          try {
+            await scanner.start(
+              constraints,
+              config,
+              (text) => void handleCode(text),
+              () => {},
+            );
+            opened = true;
+            break;
+          } catch (error) {
+            lastError = error;
+            const name = cameraErrorName(error);
+            try {
+              scanner.clear();
+            } catch {
+              // The viewfinder is already empty.
+            }
+            if (name !== "NotReadableError" && name !== "AbortError") break;
+            await cameraRelease(400);
           }
-        } catch {
-          // A phone that refuses the focus hint still scans normally.
         }
+        if (!opened) throw lastError;
+        setCameraOn(true);
+        // Phone cameras often start with a soft fixed focus. Continuous autofocus
+        // is the difference between a blurry live picture and a sharp one.
+        const video = document.querySelector<HTMLVideoElement>("#qr-reader video");
+        const track = (video?.srcObject as MediaStream | null)?.getVideoTracks()[0];
+        if (track) {
+          try {
+            const caps = track.getCapabilities?.() as { focusMode?: string[] } | undefined;
+            if (caps?.focusMode?.includes("continuous")) {
+              await track.applyConstraints({
+                advanced: [{ focusMode: "continuous" } as unknown as MediaTrackConstraintSet],
+              });
+            }
+          } catch {
+            // A phone that refuses the focus hint still scans normally.
+          }
+        }
+      } catch (error) {
+        const name = cameraErrorName(error);
+        if (name === "NotAllowedError" || name === "SecurityError") {
+          setCameraError(cameraProblemMessage("denied"));
+        } else if (
+          name === "NotReadableError" ||
+          name === "AbortError" ||
+          name === "TrackStartError"
+        ) {
+          setCameraError(cameraProblemMessage("busy"));
+        } else if (
+          name === "NotFoundError" ||
+          name === "DevicesNotFoundError" ||
+          name === "OverconstrainedError"
+        ) {
+          setCameraError(cameraProblemMessage("missing"));
+        } else {
+          // The permission check already proved the camera works, or this was
+          // the silent page-load attempt. Either way, one tap settles it.
+          setCameraError("The camera didn't start. Tap Try again.");
+        }
+        setCameraOn(false);
+      } finally {
+        startingRef.current = false;
       }
-    } catch {
-      const state = await cameraPermission();
-      if (state === "denied") {
-        setCameraError(CAMERA_BLOCKED_HELP);
-      } else if (!permissionAsked) {
-        setNeedsTap(true);
-      } else {
-        setCameraError(
-          "The camera isn't available. Allow camera access in your browser, or enter the code by hand.",
-        );
-      }
-      setCameraOn(false);
-    }
-  }, [handleCode]);
+    },
+    [handleCode],
+  );
 
   useEffect(() => {
-    void startCamera();
+    let cancelled = false;
+    (async () => {
+      // iPhone refuses a camera question that was not started by a tap, and a
+      // refused load-time request could leave the page looking blocked. Open
+      // the camera by itself only when the phone already remembers the camera
+      // is allowed; otherwise wait for one tap.
+      const state = await cameraPermission();
+      if (cancelled) return;
+      if (state === "granted") void startCamera({ probe: false });
+      else setNeedsTap(true);
+    })();
     return () => {
+      cancelled = true;
       void stopCamera();
     };
   }, [startCamera, stopCamera]);

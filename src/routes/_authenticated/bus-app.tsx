@@ -26,7 +26,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { accessOf, useMe } from "@/hooks/use-me";
 import { canOpenBusApp, sendsBusLocation } from "@/lib/access";
-import { CAMERA_BLOCKED_HELP, cameraPermission, requestCamera } from "@/lib/camera";
+import { cameraErrorName, cameraProblemMessage, cameraRelease, requestCamera } from "@/lib/camera";
 import {
   canDropAllAtSchool,
   DIRECTION_LABEL,
@@ -1390,15 +1390,12 @@ function HandoverSheet({
       // Ask from the tap itself, otherwise iPhone refuses without prompting.
       const asked = await requestCamera();
       if (asked !== "ok") {
-        const state = await cameraPermission();
         setScanning(false);
-        if (state === "denied") toast.error(CAMERA_BLOCKED_HELP);
-        else if (asked === "busy")
-          toast.error("Another app is using the camera. Close it, then try again.");
-        else if (asked === "missing") toast.error("This browser can't open the camera.");
-        else toast.error("Tap Scan their pass again and allow the camera when your phone asks.");
+        toast.error(cameraProblemMessage(asked));
         return;
       }
+      // iPhones need a moment to release the camera the check just used.
+      await cameraRelease();
       const { Html5Qrcode } = await import("html5-qrcode");
       const scanner = new Html5Qrcode("handover-reader", { verbose: false });
       scannerRef.current = scanner as unknown as typeof scannerRef.current;
@@ -1426,14 +1423,22 @@ function HandoverSheet({
         },
         () => {},
       );
-    } catch {
-      const state = await cameraPermission();
+    } catch (error) {
+      const name = cameraErrorName(error);
       setScanning(false);
-      toast.error(
-        state === "denied"
-          ? CAMERA_BLOCKED_HELP
-          : "The camera isn't available. Check the guardian against the photos instead.",
-      );
+      if (name === "NotAllowedError" || name === "SecurityError") {
+        toast.error(cameraProblemMessage("denied"));
+      } else if (
+        name === "NotReadableError" ||
+        name === "AbortError" ||
+        name === "TrackStartError"
+      ) {
+        toast.error(cameraProblemMessage("busy"));
+      } else {
+        toast.error(
+          "The camera didn't start. Tap Scan their pass again, or check the guardian against the photos instead.",
+        );
+      }
     }
   }
 
